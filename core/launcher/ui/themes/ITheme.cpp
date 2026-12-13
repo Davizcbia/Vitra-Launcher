@@ -39,13 +39,15 @@
 #include "Application.h"
 #include "HintOverrideProxyStyle.h"
 #include "rainbow.h"
+#include "ui/LauncherSkin.h"
 
 void ITheme::apply(bool)
 {
     APPLICATION->setStyleSheet(QString());
     QApplication::setStyle(new HintOverrideProxyStyle(QStyleFactory::create(qtTheme())));
     QApplication::setPalette(colorScheme());
-    APPLICATION->setStyleSheet(appStyleSheet());
+    // Prism themes set the palette only: the dialogs have the launcher's look.
+    LauncherSkin::restore();
     QDir::setSearchPaths("theme", searchPaths());
 }
 

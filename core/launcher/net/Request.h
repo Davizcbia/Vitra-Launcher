@@ -159,6 +159,8 @@ class Request : public Task {
     // Speed limit ("DownloadSpeedLimit"): read the rest of the buffer later.
     void scheduleThrottledRead();
     bool m_throttledReadPending = false;
+    bool m_throttleTailOpen = false;
+    qint64 m_throttledBytes = 0;
     virtual QNetworkReply* getReply(QNetworkRequest&);
 
    protected slots:

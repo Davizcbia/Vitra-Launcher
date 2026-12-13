@@ -21,9 +21,12 @@ void main() {
         vec2 q = max(abs(qt_TexCoord0 * size - size * 0.5) - size * 0.5 + extent, vec2(0.0)) / extent;
         // Cubic superellipse: zero curvature where each corner meets a line.
         float d = (pow(q.x*q.x*q.x + q.y*q.y*q.y, 1.0/3.0) - 1.0) * extent;
-        float aa = max(fwidth(d), 0.0001);
-        coverage = 1.0 - smoothstep(-0.5 * aa, 0.5 * aa, d);
-        if (rimWidth > 0.0) rim = smoothstep(-rimWidth - 0.5 * aa, -rimWidth + 0.5 * aa, d);
+        // Edge coverage: a linear ramp one pixel wide across the contour, measured along the
+        // gradient (its length, not fwidth's |dx| + |dy|, which widened diagonal edges by up to
+        // 1.4x), so straight and curved parts are equally soft and a 1 px rim keeps one width.
+        float aa = max(length(vec2(dFdx(d), dFdy(d))), 0.0001);
+        coverage = clamp(0.5 - d / aa, 0.0, 1.0);
+        if (rimWidth > 0.0) rim = clamp(0.5 + (d + rimWidth) / aa, 0.0, 1.0);
     }
     vec4 color = texture(source, qt_TexCoord0);
     if (inactive > 0.0) {

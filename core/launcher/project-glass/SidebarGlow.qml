@@ -4,6 +4,8 @@ import QtQuick.Effects
 
 Item {
     id: glow
+    // What the strip is taken from. Prefer a texture provider already drawn
+    // (a ShaderEffectSource of the scene): an item is drawn again, whole, each frame.
     property Item scene
     property real sceneLeft: 0
     property real sampleWidth: 240
@@ -22,11 +24,14 @@ Item {
         format: ShaderEffectSource.RGBA16F
         live: glow.active; visible: false; smooth: true
     }
+    // Size the blur runs at, relative to this item (the result is drawn stretched
+    // back over it). The radius is scaled with it, so it looks the same.
+    property real blurScale: 1
     MultiEffect {
         id: softened
-        anchors.fill: parent
+        width: Math.max(1, Math.ceil(glow.width * glow.blurScale)); height: Math.max(1, Math.ceil(glow.height * glow.blurScale))
         source: capture
-        blurEnabled: true; blur: glow.softness; blurMax: 64; blurMultiplier: 2
+        blurEnabled: true; blur: glow.softness; blurMax: Math.max(2, Math.round(64 * glow.blurScale)); blurMultiplier: 2
         autoPaddingEnabled: false; saturation: glow.saturation
         visible: false; layer.enabled: true; layer.smooth: true
         layer.format: ShaderEffectSource.RGBA16F

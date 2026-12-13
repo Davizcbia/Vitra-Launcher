@@ -38,3 +38,18 @@ for (const category of ['Mods', 'Resource packs', 'Shaders']) {
   assert.equal(logic.projectRows([rawPack], '', 'Fabric', category)[0].eligible, false);
 }
 console.log('Modpack creation eligibility and exact release payload checks passed');
+// Compatible only, one-tap downloads and names that wrap between words.
+{
+  const q = decodeURIComponent(logic.searchUrl('b', 'Mods', '', 'Featured', 0, 'Quilt', '', 0, '26.3'));
+  assert(q.includes('["categories:quilt","categories:fabric"]') && q.includes('["versions:26.3"]') && q.includes('limit=40'));
+  assert(!logic.searchUrl('b', 'Mods', '', 'Featured', 0, 'All loaders', '', 0, '').includes('versions'));
+  assert(logic.curseForgeFilesUrl('b', '1', 'Mods', 'Fabric', '26.3').endsWith('gameVersion=26.3&modLoaderType=4'));
+  assert(!logic.curseForgeFilesUrl('b', '1', 'Shaders', 'Fabric', '26.3').includes('modLoaderType'));
+  const v = (id, type, day, loader) => ({ id, version_type: type, date_published: '2026-01-' + day, game_versions: ['26.3'], loaders: [loader] });
+  const best = list => (logic.bestRelease(logic.projectRows(list, '26.3', 'Fabric', 'Mods')) || {}).id;
+  assert.equal(best([v('a', 'release', '01', 'fabric'), v('b', 'beta', '09', 'fabric'), v('c', 'release', '05', 'fabric'), v('d', 'release', '20', 'forge')]), 'c');
+  assert.equal(best([v('b', 'beta', '09', 'fabric')]), 'b');
+  assert.equal(best([v('d', 'release', '20', 'forge')]), undefined);
+  assert.equal(logic.softBreaks('FerriteCore'), 'Ferrite\u200BCore');
+  assert.equal(logic.softBreaks('Minecraft 1.21.4'), 'Minecraft 1.21.4');
+}

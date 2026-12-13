@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 Item {
@@ -10,6 +10,7 @@ Item {
     property color ink: "white"
     property color muted: "#AAB8CC"
     property color accent: "#65D9D1"
+    property color accentInk: "white"
     property bool dark: true
     property var catImageFor: function(id) { return "" }
     property url clipShader: "qrc:/pgshaders/continuousclip.frag.qsb"
@@ -75,9 +76,11 @@ Item {
                 GlassText { x: 12; y: 139; width: parent.width-24; text: card.modelData.builtIn ? qsTranslate("ProjectGlass","Official") : (card.modelData.author || qsTranslate("ProjectGlass","Player theme")); color: gallery.muted; font.pixelSize: 11; elide: Text.ElideRight; textFormat: Text.PlainText }
                 Rectangle {
                     anchors.right: parent.right; anchors.rightMargin: 12; y: 117
-                    width: 18; height: 18; radius: 9; color: card.chosen ? gallery.accent : "transparent"
-                    border.width: 1; border.color: card.chosen ? gallery.accent : gallery.muted
-                    GlassText { anchors.centerIn: parent; visible: card.chosen; text: "✓"; color: "#15232C"; font.pixelSize: 12 }
+                    // Radio button (Glisse, macOS).
+                    width: 20; height: 20; radius: 10
+                    color: card.chosen ? gallery.accent : gallery.dark ? "#1AFFFFFF" : "#1A000000"
+                    border.width: card.chosen ? 0 : 1; border.color: gallery.dark ? "#14FFFFFF" : "#14000000"
+                    Rectangle { anchors.centerIn: parent; visible: card.chosen; width: 7.5; height: 7.5; radius: 3.75; color: gallery.accentInk }
                 }
                 HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: { card.forceActiveFocus(); gallery.selected(card.modelData.id) } }

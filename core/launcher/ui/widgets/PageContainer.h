@@ -93,6 +93,7 @@ class PageContainer : public QWidget, public BasePageContainer {
     void hidePageList() { m_pageList->hide(); }
 
    private:
+    void alignPages();
     void createUI();
     void retranslate();
 

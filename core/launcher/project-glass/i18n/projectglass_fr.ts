@@ -3375,5 +3375,265 @@
         <source>Text shadow</source>
         <translation>Ombre du texte</translation>
     </message>
+    <message>
+        <source>Use startup animation</source>
+        <translation>Utiliser l’animation de démarrage</translation>
+    </message>
+    <message>
+        <source>Popular</source>
+        <translation>Populaires</translation>
+    </message>
+    <message>
+        <source>Optimization</source>
+        <translation>Optimisation</translation>
+    </message>
+    <message>
+        <source>Utility</source>
+        <translation>Utilitaires</translation>
+    </message>
+    <message>
+        <source>Libraries</source>
+        <translation>Bibliothèques</translation>
+    </message>
+    <message>
+        <source>Technology</source>
+        <translation>Technologie</translation>
+    </message>
+    <message>
+        <source>Magic</source>
+        <translation>Magie</translation>
+    </message>
+    <message>
+        <source>Adventure</source>
+        <translation>Aventure</translation>
+    </message>
+    <message>
+        <source>Decoration</source>
+        <translation>Décoration</translation>
+    </message>
+    <message>
+        <source>World Generation</source>
+        <translation>Génération de monde</translation>
+    </message>
+    <message>
+        <source>Mobs</source>
+        <translation>Créatures</translation>
+    </message>
+    <message>
+        <source>Equipment</source>
+        <translation>Équipement</translation>
+    </message>
+    <message>
+        <source>Food</source>
+        <translation>Nourriture</translation>
+    </message>
+    <message>
+        <source>Transportation</source>
+        <translation>Transport</translation>
+    </message>
+    <message>
+        <source>Realistic</source>
+        <translation>Réaliste</translation>
+    </message>
+    <message>
+        <source>Vanilla-like</source>
+        <translation>Style vanilla</translation>
+    </message>
+    <message>
+        <source>Fantasy</source>
+        <translation>Fantastique</translation>
+    </message>
+    <message>
+        <source>Cartoon</source>
+        <translation>Dessin animé</translation>
+    </message>
+    <message>
+        <source>Path Tracing</source>
+        <translation>Path tracing</translation>
+    </message>
+    <message>
+        <source>Low-end PCs</source>
+        <translation>PC modestes</translation>
+    </message>
+    <message>
+        <source>Simplistic</source>
+        <translation>Épuré</translation>
+    </message>
+    <message>
+        <source>Themed</source>
+        <translation>Thématique</translation>
+    </message>
+    <message>
+        <source>Interface</source>
+        <translation>Interface</translation>
+    </message>
+    <message>
+        <source>Models</source>
+        <translation>Modèles</translation>
+    </message>
+    <message>
+        <source>Tweaks</source>
+        <translation>Ajustements</translation>
+    </message>
+    <message>
+        <source>Challenging</source>
+        <translation>Difficile</translation>
+    </message>
+    <message>
+        <source>Quests</source>
+        <translation>Quêtes</translation>
+    </message>
+    <message>
+        <source>Kitchen Sink</source>
+        <translation>Tout compris</translation>
+    </message>
+    <message>
+        <source>Lightweight</source>
+        <translation>Léger</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>Multijoueur</translation>
+    </message>
+    <message>
+        <source>See All</source>
+        <translation>Tout afficher</translation>
+    </message>
+    <message>
+        <source>Most Downloaded</source>
+        <translation>Les plus téléchargés</translation>
+    </message>
+    <message>
+        <source>Card corners</source>
+        <translation>Coins des cartes</translation>
+    </message>
+    <message>
+        <source>Space between cards</source>
+        <translation>Espace entre les cartes</translation>
+    </message>
+    <message>
+        <source>Tight</source>
+        <translation>Serré</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <translation>Large</translation>
+    </message>
+    <message>
+        <source>Rows per section</source>
+        <translation>Rangées par section</translation>
+    </message>
+    <message>
+        <source>Summaries on cards</source>
+        <translation>Résumés sur les cartes</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>Carrés</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <translation>Arrondis</translation>
+    </message>
+    <message>
+        <source>Compatible only</source>
+        <translation>Compatibles uniquement</translation>
+    </message>
+    <message>
+        <source>Waiting…</source>
+        <translation>En attente…</translation>
+    </message>
+    <message>
+        <source>Version…</source>
+        <translation>Version…</translation>
+    </message>
+    <message>
+        <source>Nothing here works with %1</source>
+        <translation>Rien ici ne fonctionne avec %1</translation>
+    </message>
+    <message>
+        <source>Clear Search</source>
+        <translation>Effacer la recherche</translation>
+    </message>
+    <message>
+        <source>%1 downloads</source>
+        <translation>%1 téléchargements</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>Mis à jour le %1</translation>
+    </message>
+    <message>
+        <source>Apple-style font (Inter + MiSans)</source>
+        <translation>Police style Apple (Inter + MiSans)</translation>
+    </message>
+    <message>
+        <source>Include Liquid Glass settings</source>
+        <translation>Inclure les réglages Liquid Glass</translation>
+    </message>
+    <message>
+        <source>Downloading… %1%</source>
+        <translation>Téléchargement… %1%</translation>
+    </message>
+    <message>
+        <source>%1 MB download</source>
+        <translation>Téléchargement de %1 Mo</translation>
+    </message>
+    <message>
+        <source>The downloaded font was damaged and has been discarded. Turn the switch on to try again.</source>
+        <translation>La police téléchargée était endommagée et a été supprimée. Activez l’interrupteur pour réessayer.</translation>
+    </message>
+    <message>
+        <source>The font could not be downloaded. Check your network connection, then turn the switch on again.</source>
+        <translation>La police n’a pas pu être téléchargée. Vérifiez votre connexion réseau, puis réactivez l’interrupteur.</translation>
+    </message>
+    <message>
+        <source>The font could not be saved. The launcher's folder may be read-only, or the disk may be full.</source>
+        <translation>La police n’a pas pu être enregistrée. Le dossier du launcher est peut-être en lecture seule ou le disque est plein.</translation>
+    </message>
+    <message>
+        <source>Download complete</source>
+        <translation>Téléchargement terminé</translation>
+    </message>
+    <message>
+        <source>Updated 1 file</source>
+        <translation>1 fichier mis à jour</translation>
+    </message>
+    <message>
+        <source>Updated %1 files</source>
+        <translation>%1 fichiers mis à jour</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Oui</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Non</translation>
+    </message>
+    <message>
+        <source>Abort</source>
+        <translation>Abandonner</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>Ignorer</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Appliquer</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Aide</translation>
+    </message>
+    <message>
+        <source>Show Details…</source>
+        <translation>Afficher les détails…</translation>
+    </message>
 </context>
 </TS>

@@ -638,6 +638,8 @@ set(PRISMUPDATER_SOURCES
     net/HeaderProxy.h
     net/RawHeaderProxy.h
 
+    ui/LauncherSkin.cpp
+    ui/LauncherSkin.h
     ui/dialogs/ProgressDialog.cpp
     ui/dialogs/ProgressDialog.h
     ui/widgets/SubTaskProgressBar.h
@@ -1061,6 +1063,8 @@ SET(LAUNCHER_SOURCES
     ui/dialogs/NewsDialog.h
     ui/pagedialog/PageDialog.cpp
     ui/pagedialog/PageDialog.h
+    ui/LauncherSkin.cpp
+    ui/LauncherSkin.h
     ui/dialogs/ProgressDialog.cpp
     ui/dialogs/ProgressDialog.h
     ui/dialogs/ReviewMessageBox.cpp
@@ -1561,3 +1565,11 @@ else()
 endif()
 
 add_subdirectory(project-glass)
+if(WIN32)
+    # The Apple-style interface font and its licenses, beside the program (project-glass/InterfaceFont.h).
+    # Only in the build folder: package_windows.ps1 leaves them out, and the launcher downloads them
+    # when the switch is turned on (project-glass/InterfaceFontInstall.h).
+    add_custom_command(TARGET ${Launcher_Name} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+            ${CMAKE_CURRENT_SOURCE_DIR}/project-glass/assets/fonts $<TARGET_FILE_DIR:${Launcher_Name}>/fonts VERBATIM)
+endif()

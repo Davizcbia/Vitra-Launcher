@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <QIcon>
 #include <QProxyStyle>
 #include <iostream>
 
@@ -31,4 +32,5 @@ class HintOverrideProxyStyle : public QProxyStyle {
                   const QStyleOption* option = nullptr,
                   const QWidget* widget = nullptr,
                   QStyleHintReturn* returnData = nullptr) const override;
+    QPixmap generatedIconPixmap(QIcon::Mode mode, const QPixmap& pixmap, const QStyleOption* option) const override;
 };

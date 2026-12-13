@@ -40,8 +40,12 @@ New-Item $stage -ItemType Directory | Out-Null
 # Program files only: the build folder holds no user data (that is in
 # %APPDATA%), but leave out the redistributable installer, the QML debugger
 # plugins, debug symbols, executables left from the old "prismlauncher" name and
-# old builds moved aside while they were running.
-Get-ChildItem $release | Where-Object { $_.Name -notin 'vc_redist.x64.exe', 'qmltooling' -and $_.Extension -ne '.pdb' -and $_.Name -notlike 'prismlauncher*' -and $_.Name -notlike '*.running-old*' } |
+# old builds moved aside while they were running, and stray copies of the
+# program such as VitraLauncher-GlowPreview.exe (a preview build left in the
+# folder; the updater and file-link helpers use "_", not "-"). The fonts folder
+# stays out too: the launcher downloads it when the Apple-style font is turned
+# on (core\launcher\project-glass\InterfaceFontInstall.h).
+Get-ChildItem $release | Where-Object { $_.Name -notin 'vc_redist.x64.exe', 'qmltooling', 'fonts' -and $_.Extension -ne '.pdb' -and $_.Name -notlike 'prismlauncher*' -and $_.Name -notlike '*.running-old*' -and $_.Name -notlike 'VitraLauncher-*.exe' } |
     Copy-Item -Destination $stage -Recurse
 
 # The VC++ runtime next to the executable (app-local deployment), so the zip

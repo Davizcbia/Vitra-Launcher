@@ -15,9 +15,15 @@
 #include <QMessageBox>
 #include <QInputDialog>
 #include <QSettings>
+#ifdef Q_OS_WIN
+#include "InterfaceFont.h"
+#include "InterfaceFontInstall.h"
+#endif
+#include "AppIcon.h"
 #include "minecraft/auth/AccountList.h"
 #include "minecraft/auth/MinecraftAccount.h"
 #include "Application.h"
+#include "ui/LauncherSkin.h"
 #include "ui/dialogs/MSALoginDialog.h"
 #include "minecraft/VanillaInstanceCreationTask.h"
 #include "meta/Version.h"
@@ -26,6 +32,12 @@
 #include "PgTranslate.h"
 #include "MemoryOptimizer.h"
 #include "LaunchDiagnosis.h"
+#include "ModScan.h"
+#include "WorldBackups.h"
+#include "ForeignInstances.h"
+#include "HardwareInfo.h"
+#include <QCryptographicHash>
+#include <QSaveFile>
 #include "ModpackDrop.h"
 #include "DownloadSourceProbe.h"
 #include "InstanceBackground.h"
@@ -99,8 +111,14 @@ class PrismBridge final : public QObject {
     Q_PROPERTY(int languageRevision READ languageRevision NOTIFY languageChanged)
     Q_PROPERTY(bool memoryOptimizerAvailable READ memoryOptimizerAvailable CONSTANT)
     Q_PROPERTY(bool optimizingMemory READ optimizingMemory NOTIFY changed)
+    Q_PROPERTY(bool backingUpWorlds READ backingUpWorlds NOTIFY changed)
+    Q_PROPERTY(bool interfaceFontInstalling READ interfaceFontInstalling NOTIFY interfaceFontChanged)
+    Q_PROPERTY(double interfaceFontProgress READ interfaceFontProgress NOTIFY interfaceFontChanged)
+    Q_PROPERTY(QString interfaceFontError READ interfaceFontError NOTIFY interfaceFontChanged)
     Q_PROPERTY(QString availableUpdate READ availableUpdate NOTIFY updateStateChanged)
     // Instance editor: newer releases of installed mods / packs.
+    // A modal QWidget dialog is open: the window dims itself as under its own sheets.
+    Q_PROPERTY(bool dialogOpen READ dialogOpen NOTIFY dialogOpenChanged)
     Q_PROPERTY(bool checkingResourceUpdates READ checkingResourceUpdates NOTIFY resourceUpdatesChanged)
     Q_PROPERTY(QString resourceUpdateStatus READ resourceUpdateStatus NOTIFY resourceUpdatesChanged)
     Q_PROPERTY(QVariantList resourceUpdates READ resourceUpdates NOTIFY resourceUpdatesChanged)
@@ -127,6 +145,17 @@ public:
         connect(m_modParser,&QTimer::timeout,this,&PrismBridge::parseQueuedMods);
         m_refreshSoon=new QTimer(this);m_refreshSoon->setSingleShot(true);m_refreshSoon->setInterval(0);
         connect(m_refreshSoon,&QTimer::timeout,this,&PrismBridge::refresh);
+        // The mod scan cache of earlier sessions (ModScan::saveCache).
+        {QFile cacheFile(scanCachePath());if(cacheFile.open(QIODevice::ReadOnly))m_scanCache=ModScan::loadCache(cacheFile.readAll());}
+        m_scanCacheSave=new QTimer(this);m_scanCacheSave->setSingleShot(true);m_scanCacheSave->setInterval(3000);
+        connect(m_scanCacheSave,&QTimer::timeout,this,[this]{
+            QSaveFile out(scanCachePath());
+            if(out.open(QIODevice::WriteOnly)){out.write(ModScan::saveCache(m_scanCache));out.commit();}
+        });
+        // Development: VITRA_DEMO_SHEET=check|missing|java|memory|mixin|graphics|duplicate opens that
+        // sheet with sample data for an instance that does not exist, so no fix can touch real files.
+        if(const QString demo=qEnvironmentVariable("VITRA_DEMO_SHEET");!demo.isEmpty())
+            QTimer::singleShot(4000,this,[this,demo]{showDemoSheet(demo);});
         auto *timer=new QTimer(this);timer->setInterval(1500);
         connect(timer,&QTimer::timeout,this,&PrismBridge::refresh);timer->start();refresh();
     }
@@ -230,8 +259,7 @@ public:
         m_launchRetried=false;
         auto *instance=lookup(key);if(!instance){m_status=pgTr("Instance unavailable. Refresh the list.");emit changed();return false;}
         if(instance->isRunning() || !instance->canLaunch()){m_status=pgTr("Instance is running or busy.");emit changed();return false;}
-        if(deferForMemory([this,key]{launchNow(key);}))return true;
-        return launchNow(key);
+        return prepareLaunch(key,[this,key]{launchNow(key);});
     }
     // ---- Settings › Memory: optimize memory (Windows) ----
     bool memoryOptimizerAvailable()const{return MemoryOptimizer::supported();}
@@ -283,51 +311,329 @@ private:
     void rememberLaunch(const QString &key,std::function<void()> again){
         m_launchKey=key;m_launchStarted=QDateTime::currentDateTime();m_launchAgain=std::move(again);
     }
-    void launchFailed(const QString &reason){
-        using LaunchDiagnosis::Kind;
-        m_status=pgTr("Launch failed · ")+reason;
-        auto *instance=lookup(m_launchKey);
-        const auto diagnosis=instance?LaunchDiagnosis::diagnose(instance->gameRoot(),m_launchStarted):LaunchDiagnosis::Result{};
-        if(diagnosis.kind==Kind::EarlyWindowRace && !m_launchRetried) {
-            m_launchRetried=true;m_status=pgTr("NeoForge stopped at a startup timing fault. Starting again…");emit changed();
-            QTimer::singleShot(1500,this,[this]{if(m_launchAgain)m_launchAgain();});
-            return;
+    // ---- Before a launch: mod check, world backups, memory pass (each may wait) ----
+    bool prepareLaunch(const QString &key,std::function<void()> go,int stage=0){
+        auto *instance=lookup(key);if(!instance)return false;
+        if(stage<1 && m_checkBeforeLaunch) {
+            if(m_scanning)return false;
+            runLaunchCheck(key,[this,key,go](const QVariantList &issues){
+                if(issues.isEmpty()){prepareLaunch(key,go,1);return;}
+                m_pendingLaunch=go;m_pendingLaunchKey=key;
+                m_status=pgTr("Check the mods before starting");emit changed();
+                emit preLaunchIssues(key,issues);
+            });
+            return true;
         }
-        emit changed();
-        // After this signal has finished: the core is still ending the launch task.
-        if(diagnosis.kind!=Kind::Unknown)QTimer::singleShot(0,this,[this,key=m_launchKey,diagnosis]{explainFailure(key,diagnosis);});
+        if(stage<2 && m_backupWorlds) {
+            const QString root=instance->instanceRoot(),saves=instance->worldDir();const int keep=m_backupKeep;
+            if(WorldBackups::anyChanged(root,saves)) {
+                m_status=pgTr("Backing up worlds…");emit changed();
+                auto *worker=QThread::create([root,saves,keep,this]{m_backupResult=WorldBackups::backUpChanged(root,saves,keep);});
+                connect(worker,&QThread::finished,this,[this,worker,key,go]{
+                    worker->deleteLater();
+                    m_status=m_backupResult<0?pgTr("A world could not be backed up. Starting anyway."):pgTr("Worlds backed up");emit changed();
+                    emit worldBackupsChanged(key);
+                    prepareLaunch(key,go,2);
+                });
+                worker->start();return true;
+            }
+        }
+        if(deferForMemory(go))return true;
+        go();return true;
+    }
+    // Game and loader of an instance ("Vanilla" without one).
+    QPair<QString,QString> gameAndLoader(MinecraftInstance *instance)const{
+        auto *profile=instance->getPackProfile();const auto manifest=manifestComponents(instance);
+        auto version=[profile,&manifest](const QString &uid){const auto v=profile?profile->getComponentVersion(uid):QString();return v.isEmpty()?manifest.value(uid):v;};
+        QString loader="Vanilla";
+        for(const auto &pair:{qMakePair(QString("net.fabricmc.fabric-loader"),QString("Fabric")),qMakePair(QString("net.minecraftforge"),QString("Forge")),qMakePair(QString("net.neoforged"),QString("NeoForge")),qMakePair(QString("org.quiltmc.quilt-loader"),QString("Quilt"))})
+            if(!version(pair.first).isEmpty())loader=pair.second;
+        return {version("net.minecraft"),loader};
+    }
+    // The Java this instance will run with, when the launcher does not choose one itself.
+    QVariantMap javaIssue(MinecraftInstance *instance,const QString &game,const QString &loader)const{
+        auto *settings=instance->settings();
+        if(game.isEmpty() || settings->get("IgnoreJavaCompatibility").toBool())return {};
+        const bool fixedPath=settings->get("OverrideJavaLocation").toBool() && QFileInfo::exists(settings->get("JavaPath").toString());
+        if(m_app->settings()->get("AutomaticJavaSwitch").toBool() && !fixedPath)return {};
+        const int current=ModScan::javaMajor(settings->get("JavaVersion").toString());
+        const int need=ModScan::requiredJava(game);
+        if(current<=0 || (current>=need && !(need<=8 && current>8 && loader!="Vanilla")))return {};
+        return {{"kind","java"},{"required",need},{"current",current}};
+    }
+    // Mod scan off the interface thread (the jar cache travels with it).
+    void runLaunchCheck(const QString &key,std::function<void(const QVariantList &)> done){
+        auto *instance=lookup(key);if(!instance){done({});return;}
+        const auto versions=gameAndLoader(instance);const QString game=versions.first,loader=versions.second;
+        const QVariantMap java=javaIssue(instance,game,loader);
+        const QString mods=instance->modsRoot(),accepted=QSettings("ProjectGlass","LaunchCheck").value(instance->id()).toString();
+        m_scanning=true;
+        auto cache=std::make_shared<QHash<QString,ModScan::JarInfo>>(m_scanCache);
+        auto issues=std::make_shared<QVariantList>();auto signature=std::make_shared<QString>();
+        auto *worker=QThread::create([cache,issues,signature,mods,loader]{
+            *signature=QString::fromLatin1(QCryptographicHash::hash(ModScan::signature(mods).toUtf8(),QCryptographicHash::Sha1).toHex());
+            *issues=ModScan::check(ModScan::scan(mods,*cache),loader);
+        });
+        connect(worker,&QThread::finished,this,[this,worker,cache,issues,signature,java,accepted,done]{
+            worker->deleteLater();m_scanning=false;mergeScanCache(*cache);m_lastSignature=*signature;
+            QVariantList all=*issues;if(!java.isEmpty())all.prepend(java);
+            // "Start anyway" was chosen for exactly this mod set.
+            if(!accepted.isEmpty() && accepted==*signature)all.clear();
+            done(all);
+        });
+        worker->start();
+    }
+public:
+    // Launch check sheet: start (optionally not asking again for this mod set), or check again.
+    Q_INVOKABLE void continueLaunch(const QString &key,bool remember){
+        if(key!=m_pendingLaunchKey || !m_pendingLaunch)return;
+        auto *instance=lookup(key);
+        if(remember && instance)QSettings("ProjectGlass","LaunchCheck").setValue(instance->id(),m_lastSignature);
+        auto go=m_pendingLaunch;m_pendingLaunch=nullptr;m_pendingLaunchKey.clear();
+        prepareLaunch(key,go,1);
+    }
+    Q_INVOKABLE void cancelLaunch(){m_pendingLaunch=nullptr;m_pendingLaunchKey.clear();m_status=pgTr("Launch cancelled");emit changed();}
+    Q_INVOKABLE void recheckLaunch(const QString &key){
+        if(m_scanning)return;
+        runLaunchCheck(key,[this,key](const QVariantList &issues){emit launchCheckUpdated(key,issues);});
+    }
+    Q_INVOKABLE void setLaunchCheck(bool on){m_checkBeforeLaunch=on;}
+    Q_INVOKABLE void setWorldBackups(bool on,int keep){m_backupWorlds=on;m_backupKeep=qBound(1,keep,100);}
+    // Disables the named jar files of an instance's mods folder.
+    Q_INVOKABLE bool disableModFiles(const QString &key,const QStringList &files){
+        auto *instance=lookup(key);if(!instance || instance->isRunning())return false;
+        bool ok=true;
+        for(const auto &name:files){
+            if(name.contains('/') || name.contains('\\'))continue;
+            const QFileInfo file(QDir(instance->modsRoot()).filePath(name.trimmed()));
+            if(!file.exists()){ok=false;continue;}
+            Resource resource{file};ok=resource.enable(EnableAction::DISABLE) && ok;
+        }
+        refreshEditor();return ok;
+    }
+    // Disables mods by id: the first file that declares each one.
+    Q_INVOKABLE bool disableModIds(const QString &key,const QStringList &ids){
+        auto *instance=lookup(key);if(!instance)return false;
+        QStringList files;
+        for(const auto &jar:ModScan::scan(instance->modsRoot(),m_scanCache))
+            for(const auto &id:ids)if(jar.ids.contains(id) && !files.contains(jar.file))files<<jar.file;
+        return !files.isEmpty() && disableModFiles(key,files);
+    }
+    // Keeps the newest file of each mod in `files` (by date), disabling the others.
+    Q_INVOKABLE bool keepNewestModFiles(const QString &key,const QStringList &files){
+        auto *instance=lookup(key);if(!instance || files.size()<2)return false;
+        QFileInfoList infos;for(const auto &f:files)infos<<QFileInfo(QDir(instance->modsRoot()).filePath(f.trimmed()));
+        std::sort(infos.begin(),infos.end(),[](const QFileInfo &a,const QFileInfo &b){return a.lastModified()>b.lastModified();});
+        QStringList older;for(int i=1;i<infos.size();++i)older<<infos.at(i).fileName();
+        return disableModFiles(key,older);
+    }
+    // A Java of the needed version for this instance: an installed one, else the automatic download.
+    Q_INVOKABLE void useCompatibleJava(const QString &key,int major){
+        auto *list=m_app->javalist();auto *instance=lookup(key);if(!list || !instance)return;
+        auto task=list->getLoadTask();
+        auto apply=[this,key,major,list]{
+            auto *instance=lookup(key);if(!instance)return;
+            QString path;
+            for(int i=0;i<list->count();i++){
+                const auto java=std::dynamic_pointer_cast<JavaInstall>(list->at(i));
+                if(java && java->id.major()==major && java->is_64bit){path=java->path;break;}
+            }
+            auto *settings=instance->settings();
+            if(!path.isEmpty()){
+                settings->set("OverrideJavaLocation",true);settings->set("JavaPath",path);settings->set("AutomaticJava",true);
+                m_status=pgTr("This instance now uses Java %1").arg(major);
+            } else {
+                m_app->settings()->set("AutomaticJavaSwitch",true);m_app->settings()->set("AutomaticJavaDownload",true);
+                settings->set("OverrideJavaLocation",false);
+                m_status=pgTr("Java %1 will be downloaded when the game starts").arg(major);
+            }
+            emit changed();emit launchFixApplied(key,m_status);
+        };
+        if(!task){apply();return;}
+        connect(task.get(),&Task::finished,this,apply,Qt::SingleShotConnection);
+    }
+    // Crash sheet buttons. relaunch: start again afterwards.
+    Q_INVOKABLE void applyLaunchFix(const QString &key,const QVariantMap &action){
+        auto *instance=lookup(key);if(!instance)return;
+        const QString id=action.value("id").toString();
+        bool ok=true;
+        if(id=="openReport" || id=="openLog" || id=="openNative"){QDesktopServices::openUrl(QUrl::fromLocalFile(action.value("path").toString()));return;}
+        if(id=="openMods"){QDesktopServices::openUrl(QUrl::fromLocalFile(instance->modsRoot()));return;}
+        if(id=="disableMods")ok=disableModIds(key,action.value("mods").toStringList());
+        else if(id=="disableFiles")ok=disableModFiles(key,action.value("files").toStringList());
+        else if(id=="keepNewest")ok=keepNewestModFiles(key,action.value("files").toStringList());
+        else if(id=="setMemory"){
+            auto *settings=instance->settings();
+            settings->set("OverrideMemory",true);settings->set("MaxMemAlloc",action.value("mb").toInt());
+            settings->set("MinMemAlloc",qMin(settings->get("MinMemAlloc").toInt(),action.value("mb").toInt()));
+        }
+        else if(id=="useJava"){useCompatibleJava(key,action.value("required").toInt());}
+        if(!ok){m_status=pgTr("Could not change the mod files. Open the mods folder to fix them by hand.");emit changed();return;}
+        if(action.value("relaunch").toBool()){
+            if(id=="useJava")QTimer::singleShot(600,this,[this,key]{launch(key);});
+            else launch(key);
+        }
+    }
+private:
+    // ---- After a launch: why it stopped, for the crash sheet ----
+    void launchFailed(const QString &reason){
+        m_status=pgTr("Launch failed · ")+reason;emit changed();
+        diagnoseLaunch(m_launchKey,reason,false);
     }
     // NeoForge shows mod loading errors on its own screen, and closing that exits
     // with code 0: to the core a normal end, though the game never got past it.
-    void launchEnded(){
-        auto *instance=lookup(m_launchKey);if(!instance)return;
-        const auto diagnosis=LaunchDiagnosis::diagnose(instance->gameRoot(),m_launchStarted);
-        if(diagnosis.kind==LaunchDiagnosis::Kind::ModLoading)QTimer::singleShot(0,this,[this,key=m_launchKey,diagnosis]{explainFailure(key,diagnosis);});
-    }
-    void explainFailure(const QString &key,const LaunchDiagnosis::Result &diagnosis){
-        using LaunchDiagnosis::Kind;
+    void launchEnded(){diagnoseLaunch(m_launchKey,QString(),true);}
+    void diagnoseLaunch(const QString &key,const QString &reason,bool exitedNormally){
         auto *instance=lookup(key);if(!instance)return;
-        QMessageBox box;box.setIcon(QMessageBox::Warning);box.setWindowTitle(pgTr("The game could not start"));
-        if(diagnosis.kind==Kind::ModLoading) {
-            box.setText(pgTr("The mods in this instance cannot load together."));
-            box.setInformativeText(diagnosis.issues.join('\n'));
-        } else if(diagnosis.kind==Kind::OutOfMemory) {
-            box.setText(pgTr("The game ran out of memory."));
-            box.setInformativeText(pgTr("%1 MiB is allocated now. Raise the maximum memory in Settings or in this instance’s settings.").arg(instance->settings()->get("MaxMemAlloc").toInt()));
-        } else {
-            box.setText(pgTr("NeoForge stopped at the same startup timing fault twice."));
-            box.setInformativeText(pgTr("This fault is in NeoForge, not in your mods. Start the game again."));
+        const QString gameRoot=instance->gameRoot(),mods=instance->modsRoot();const QDateTime since=m_launchStarted;
+        const auto versions=gameAndLoader(instance);const QString game=versions.first,loader=versions.second;
+        auto result=std::make_shared<LaunchDiagnosis::Result>();auto duplicates=std::make_shared<QVariantList>();
+        auto cache=std::make_shared<QHash<QString,ModScan::JarInfo>>(m_scanCache);
+        auto *worker=QThread::create([result,duplicates,cache,gameRoot,since,mods,loader]{
+            *result=LaunchDiagnosis::diagnose(gameRoot,since);
+            using LaunchDiagnosis::Kind;
+            if(result->kind==Kind::DuplicateMods || result->kind==Kind::WrongLoaderMods || result->kind==Kind::MissingMods)
+                for(const auto &issue:ModScan::check(ModScan::scan(mods,*cache),loader))*duplicates<<issue;
+        });
+        connect(worker,&QThread::finished,this,[=,this]{
+            worker->deleteLater();mergeScanCache(*cache);
+            using LaunchDiagnosis::Kind;
+            if(result->kind==Kind::EarlyWindowRace && !m_launchRetried && !exitedNormally) {
+                m_launchRetried=true;m_status=pgTr("NeoForge stopped at a startup timing fault. Starting again…");emit changed();
+                QTimer::singleShot(1500,this,[this]{if(m_launchAgain)m_launchAgain();});
+                return;
+            }
+            const bool modProblem=result->kind==Kind::ModLoading || result->kind==Kind::MissingMods || result->kind==Kind::IncompatibleMods ||
+                                  result->kind==Kind::DuplicateMods || result->kind==Kind::WrongLoaderMods;
+            if(exitedNormally && !modProblem)return;
+            // A launch error before the game ran: only Java's are explained here.
+            const bool javaError=!result->gameRan && reason.contains("Java",Qt::CaseInsensitive);
+            if(result->kind==Kind::Unknown && result->reportPath.isEmpty() && result->nativePath.isEmpty() && !javaError)return;
+            emit launchDiagnosed(crashSheet(key,*result,*duplicates,game,loader,reason,javaError));
+        });
+        worker->start();
+    }
+    void showDemoSheet(const QString &demo){
+        const QString key="demo:none";
+        if(demo=="check"){
+            emit preLaunchIssues(key,{
+                QVariantMap{{"kind","loader"},{"file","sodium-fabric-0.5.13+mc1.20.1.jar"},{"name","Sodium"},{"modLoader","Fabric"}},
+                QVariantMap{{"kind","duplicate"},{"modId","jei"},{"name","Just Enough Items"},{"files",QStringList{"jei-1.20.1-forge-15.2.0.jar","jei-1.20.1-forge-15.3.0.jar"}}},
+                QVariantMap{{"kind","missing"},{"modId","architectury"},{"requiredBy",QStringList{"Roughly Enough Items","Cloth Config"}}},
+                QVariantMap{{"kind","java"},{"required",17},{"current",8}}});
+            return;
         }
-        QPushButton *disable=diagnosis.conflictingMod.isEmpty()?nullptr:box.addButton(pgTr("Disable %1 and start again").arg(diagnosis.conflictingMod),QMessageBox::AcceptRole);
-        QPushButton *report=diagnosis.reportPath.isEmpty()?nullptr:box.addButton(pgTr("Open crash report"),QMessageBox::ActionRole);
-        box.addButton(QMessageBox::Close);
-        box.exec();
-        if(report && box.clickedButton()==report)QDesktopServices::openUrl(QUrl::fromLocalFile(diagnosis.reportPath));
-        if(!disable || box.clickedButton()!=disable)return;
-        if(!disableMod(instance,diagnosis.conflictingMod)) {
-            m_status=pgTr("%1 is inside another mod’s file. Disable it in the instance’s Mods tab.").arg(diagnosis.conflictingMod);emit changed();return;
+        static const QHash<QString,QString> logs{
+            {"missing","Missing or unsupported mandatory dependencies:\n\tMod ID: 'architectury', Requested by: 'rei', Expected range: '[9.1.12,)', Actual version: '[MISSING]'"},
+            {"java","java.lang.UnsupportedClassVersionError: net/minecraft/client/main/Main has been compiled by a more recent version of the Java Runtime (class file version 65.0), this version of the Java Runtime only recognizes class file versions up to 61.0"},
+            {"memory","java.lang.OutOfMemoryError: Java heap space"},
+            {"mixin","org.spongepowered.asm.mixin.transformer.throwables.MixinTransformerError: An unexpected critical error was encountered\nCaused by: org.spongepowered.asm.mixin.throwables.MixinApplyError: Mixin [sodium.mixins.json:core.MixinWindow] from phase [DEFAULT] in config [sodium.mixins.json] FAILED during APPLY"},
+            {"graphics","[Render thread/ERROR]: GLFW error 65542: WGL: The driver does not appear to support OpenGL"},
+            {"duplicate","Found duplicate mods:\n\tMod ID: 'jei' from mod files: jei-1.20.1-forge-15.2.0.jar, jei-1.20.1-forge-15.3.0.jar"}};
+        auto r=LaunchDiagnosis::analyze(QString(),logs.value(demo,logs.value("missing")));
+        r.gameRan=true;
+        emit launchDiagnosed(crashSheet(key,r,QVariantList(),"1.20.1","NeoForge",pgTr("Game crashed."),false));
+    }
+    QVariantMap crashSheet(const QString &key,const LaunchDiagnosis::Result &r,const QVariantList &scan,const QString &game,const QString &loader,const QString &reason,bool javaError){
+        using LaunchDiagnosis::Kind;
+        auto *instance=lookup(key);
+        QVariantMap sheet=LaunchDiagnosis::toMap(r);
+        QVariantList actions;
+        auto action=[&actions](const QString &id,const QString &label,QVariantMap extra=QVariantMap()){
+            extra["id"]=id;extra["label"]=label;actions<<extra;
+        };
+        QString title=pgTr("The game crashed"),message;
+        const int memory=instance?instance->settings()->get("MaxMemAlloc").toInt():0;
+        const int total=int(HardwareInfo::totalRamMiB());
+        switch(r.kind){
+        case Kind::MissingMods: {
+            title=pgTr("Required mods are missing");
+            QStringList lines;
+            for(const auto &m:r.missing)lines<<pgTr("%1, needed by %2").arg(m.name,m.requiredBy.join(", "));
+            message=pgTr("Install these mods, or remove the mods that need them:")+"\n"+lines.join("\n");
+            QVariantList ids;for(const auto &m:r.missing)ids<<m.id;
+            action("installMods",r.missing.size()==1?pgTr("Install %1").arg(r.missing.first().name):pgTr("Install missing mods"),{{"mods",ids},{"primary",true}});
+            break;
         }
-        if(m_launchAgain)m_launchAgain();
+        case Kind::IncompatibleMods:
+            title=pgTr("Two mods cannot be used together");
+            message=r.issues.isEmpty()?pgTr("%1 does not work with another installed mod.").arg(r.conflictingMod):r.issues.join("\n");
+            action("disableMods",pgTr("Disable %1 and start again").arg(r.conflictingMod),{{"mods",QStringList{r.conflictingMod}},{"relaunch",true},{"primary",true}});
+            break;
+        case Kind::DuplicateMods: {
+            title=pgTr("A mod is installed twice");
+            message=pgTr("Keep one copy of each mod. The newest file is kept, the others are disabled.");
+            for(const auto &v:scan){const auto issue=v.toMap();if(issue.value("kind")=="duplicate"){
+                message+="\n"+issue.value("name").toString()+": "+issue.value("files").toStringList().join(", ");
+                if(actions.isEmpty())action("keepNewest",pgTr("Keep the newest %1 and start again").arg(issue.value("name").toString()),{{"files",issue.value("files")},{"relaunch",true},{"primary",true}});
+            }}
+            if(actions.isEmpty() && r.files.size()>1)action("keepNewest",pgTr("Keep the newest copy and start again"),{{"files",r.files},{"relaunch",true},{"primary",true}});
+            break;
+        }
+        case Kind::WrongLoaderMods: {
+            title=pgTr("Some mods are for another loader");
+            QStringList files=r.files;
+            for(const auto &v:scan){const auto issue=v.toMap();if(issue.value("kind")=="loader" && !files.contains(issue.value("file").toString()))files<<issue.value("file").toString();}
+            message=pgTr("These files do not work with %1:").arg(loader)+"\n"+files.join("\n");
+            action("disableFiles",pgTr("Disable them and start again"),{{"files",files},{"relaunch",true},{"primary",true}});
+            break;
+        }
+        case Kind::ModLoading:
+        case Kind::MixinFailure:
+            title=r.kind==Kind::MixinFailure?pgTr("A mod could not change the game"):pgTr("The mods cannot load together");
+            message=r.issues.isEmpty()?(r.exception.isEmpty()?pgTr("A mod failed while the game was loading."):r.exception):r.issues.join("\n");
+            for(int i=0;i<qMin(2,int(r.suspects.size()));++i)
+                action("disableMods",pgTr("Disable %1 and start again").arg(r.suspects.at(i)),{{"mods",QStringList{r.suspects.at(i)}},{"relaunch",true},{"primary",i==0}});
+            break;
+        case Kind::WrongJava:
+            title=pgTr("This game needs another Java");
+            message=pgTr("A mod or the game needs Java %1.").arg(r.javaRequired);
+            action("useJava",pgTr("Use Java %1 and start again").arg(r.javaRequired),{{"required",r.javaRequired},{"relaunch",true},{"primary",true}});
+            break;
+        case Kind::OutOfMemory: {
+            title=pgTr("The game ran out of memory");
+            const int raised=qMin(memory<4096?4096:memory+2048,total>0?total*3/4/512*512:memory+2048);
+            message=pgTr("%1 MiB is allocated now.").arg(memory);
+            if(raised>memory)action("setMemory",pgTr("Allocate %1 GB and start again").arg(QString::number(raised/1024.0,'g',3)),{{"mb",raised},{"relaunch",true},{"primary",true}});
+            else message+=" "+pgTr("This computer has no more memory to give. Remove some mods or lower the render distance.");
+            break;
+        }
+        case Kind::MemoryReserve: {
+            title=pgTr("Not enough free memory for the game");
+            const int lowered=qMax(1024,qMin(memory-1024,int(HardwareInfo::availableRamMiB())*3/4/512*512));
+            message=pgTr("The game asked for %1 MiB, more than this computer has free now.").arg(memory);
+            if(lowered<memory)action("setMemory",pgTr("Allocate %1 GB and start again").arg(QString::number(lowered/1024.0,'g',3)),{{"mb",lowered},{"relaunch",true},{"primary",true}});
+            break;
+        }
+        case Kind::GraphicsDriver:
+            title=pgTr("The graphics driver stopped the game");
+            message=pgTr("Update the graphics driver. On a laptop, make sure the game uses the dedicated graphics.");
+            if(!r.issues.isEmpty())message+="\n"+r.issues.join("\n");
+            break;
+        case Kind::EarlyWindowRace:
+            title=pgTr("NeoForge stopped at the same startup timing fault twice");
+            message=pgTr("This fault is in NeoForge, not in your mods. Start the game again.");
+            action("retry",pgTr("Start again"),{{"relaunch",true},{"primary",true}});
+            break;
+        default:
+            if(javaError){
+                title=pgTr("Java could not start the game");
+                message=reason;
+                const int need=ModScan::requiredJava(game);
+                action("useJava",pgTr("Use Java %1 and start again").arg(need),{{"required",need},{"relaunch",true},{"primary",true}});
+            } else {
+                message=!r.description.isEmpty()?r.description:pgTr("No known cause was found. The crash report says what the game was doing.");
+                for(int i=0;i<qMin(2,int(r.suspects.size()));++i)
+                    action("disableMods",pgTr("Disable %1 and start again").arg(r.suspects.at(i)),{{"mods",QStringList{r.suspects.at(i)}},{"relaunch",true}});
+            }
+        }
+        if(!r.reportPath.isEmpty())action("openReport",pgTr("Crash report"),{{"path",r.reportPath}});
+        if(!r.logPath.isEmpty())action("openLog",pgTr("Game log"),{{"path",r.logPath}});
+        if(!r.nativePath.isEmpty())action("openNative",pgTr("Java crash log"),{{"path",r.nativePath}});
+        sheet["key"]=key;sheet["instance"]=instance?instance->name():QString();
+        sheet["title"]=title;sheet["message"]=message;sheet["actions"]=actions;
+        sheet["game"]=game;sheet["loader"]=loader;
+        return sheet;
     }
     static bool disableMod(MinecraftInstance *instance,const QString &modId){
         for(const auto &file:QDir(instance->modsRoot()).entryInfoList({"*.jar"},QDir::Files)) {
@@ -357,8 +663,7 @@ public:
         if(!instance || !instance->canLaunch() || instance->isRunning()){m_status=pgTr("Instance unavailable or busy.");emit changed();return false;}
         if(!QRegularExpression("^[A-Za-z0-9_]{3,16}$").match(player).hasMatch()){m_status=pgTr("Use a player name with 3–16 letters, digits or underscores.");emit changed();return false;}
         m_launchRetried=false;
-        if(deferForMemory([this,key,player]{launchOfflineNow(key,player);}))return true;
-        return launchOfflineNow(key,player);
+        return prepareLaunch(key,[this,key,player]{launchOfflineNow(key,player);});
     }
     Q_INVOKABLE QString microsoftClientId()const{return m_app->getMSAClientID();}
     Q_INVOKABLE void setMicrosoftClientId(const QString &id){if(!QRegularExpression("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").match(id.trimmed()).hasMatch()){m_status=pgTr("Invalid Microsoft application client ID");emit changed();return;}m_app->settings()->set("MSAClientIDOverride",id.trimmed());m_status=pgTr("Microsoft client ID saved");emit changed();}
@@ -409,7 +714,8 @@ public:
         creation->setName(!name.isEmpty()?name:loader=="Vanilla"?QString("Minecraft %1").arg(gameVersion):QString("%1 %2").arg(loader,gameVersion));
         creation->setIcon(loader=="Vanilla"?QStringLiteral("default"):loader.toLower());
         creation->setRequireGameFiles(true);
-        return runInstall(m_app->instances()->wrapInstanceTask(creation));
+        // A shared instance reports through its own sheet.
+        return runInstall(m_app->instances()->wrapInstanceTask(creation),m_sharedCreating?QString():creation->name());
     }
     // icon: the project's icon address from the search results; a modpack's
     // becomes the new instance's card picture.
@@ -460,7 +766,7 @@ public:
             auto *creation=new InstanceImportTask(QUrl(version.downloadUrl),true,nullptr,info);
             creation->setName(name);creation->setIcon("default");creation->setRequireGameFiles(true);
             creation->setArchiveChecksum(version.hashType,version.hash);
-            return runInstall(m_app->instances()->wrapInstanceTask(creation));
+            return runInstall(m_app->instances()->wrapInstanceTask(creation),name);
         }
         auto *instance=lookup(key);
         if(!instance || instance->isRunning() || !instance->canLaunch())return reject(pgTr("Select a stopped, installed instance first."));
@@ -509,8 +815,10 @@ public:
         // the download otherwise); the project id is a stable fallback.
         pack->slug=slug.isEmpty()?projectId:slug;
         m_installInstance=key;
-        return runInstall(new ModrinthInstallTask(instance,folder,pack,version));
+        return runInstall(new ModrinthInstallTask(instance,folder,pack,version),name);
     }
+    bool dialogOpen()const{return m_dialogOpen;}
+    void setDialogOpen(bool open){if(m_dialogOpen!=open){m_dialogOpen=open;emit dialogOpenChanged();}}
     QVariantMap editorDetails()const{return m_editorDetails;}
     QString editorInstanceKey()const{return m_editorKey;}
     Q_INVOKABLE QVariantMap instanceDetails(const QString &key)const {return details(key,true);}
@@ -659,11 +967,21 @@ public:
         QList<int> chosen;for(const auto &value:indices)chosen<<value.toInt();
         if(chosen.isEmpty())return editorError(pgTr("Select at least one update."));
         auto *task=m_updateCheck->downloads(chosen);
+        // Undo last update: the replaced files and the metadata, put aside first.
+        {
+            QStringList files;
+            for(const auto &u:m_resourceUpdates){const auto m=u.toMap();if(chosen.contains(m.value("index").toInt()))files<<m.value("fileName").toString();}
+            const QString set=ModRollback::begin(instance->instanceRoot(),m_updateBucket,editorFolders(instance).value(m_updateBucket),files);
+            const QString key=m_updateKey;
+            connect(task,&Task::succeeded,this,[this,set,key]{ModRollback::finish(set);emit modRollbackChanged(key);});
+            connect(task,&Task::failed,this,[set]{ModRollback::discard(set);});
+            connect(task,&Task::aborted,this,[set]{ModRollback::discard(set);});
+        }
         QPointer<ResourceUpdateCheck> check=m_updateCheck;
         connect(task,&Task::finished,this,[check]{if(check){check->resumeWatching();check->deleteLater();}});
         m_updateCheck=nullptr;m_resourceUpdates.clear();m_updateStatus.clear();emit resourceUpdatesChanged();
         m_installInstance=m_updateKey;
-        return runInstall(task);
+        return runInstall(task,(chosen.size()==1?pgTr("Updated 1 file"):pgTr("Updated %1 files").arg(chosen.size())));
     }
     Q_INVOKABLE bool setEditorAssetEnabled(const QString &key,const QString &bucket,const QString &fileName,bool enabled) {
         auto *instance=editableInstance(key);if(!instance)return false;
@@ -852,7 +1170,41 @@ public:
             if(families.contains(name))return name;
         return {};
     }
-    Q_INVOKABLE QString systemFontFamily()const{return macSystemFontFamily();}
+    // The face Settings › Appearance offers: SF Pro on macOS, Inter (with MiSans,
+    // InterfaceFont.h) on Windows; empty when it is not there.
+    Q_INVOKABLE QString systemFontFamily()const{
+#ifdef Q_OS_WIN
+        return InterfaceFont::available()?InterfaceFont::latinFamily():QString();
+#else
+        return macSystemFontFamily();
+#endif
+    }
+    // Windows: the font's files are downloaded when they are missing
+    // (InterfaceFontInstall.h). interfaceFontInstalled follows when they are there.
+    bool interfaceFontInstalling()const{return m_fontTask;}
+    double interfaceFontProgress()const{return m_fontProgress;}
+    QString interfaceFontError()const{return m_fontError;}
+    Q_INVOKABLE int interfaceFontDownloadSize()const{
+#ifdef Q_OS_WIN
+        return InterfaceFontInstallTask::megabytes;
+#else
+        return 0;
+#endif
+    }
+    Q_INVOKABLE void installInterfaceFont(){
+#ifdef Q_OS_WIN
+        if(m_fontTask)return;
+        auto *task=new InterfaceFontInstallTask(m_app->network());
+        task->setParent(this);m_fontTask=task;m_fontProgress=0;m_fontError.clear();
+        auto finish=[this,task](const QString &error){m_fontTask=nullptr;m_fontError=error;emit interfaceFontChanged();task->deleteLater();};
+        connect(task,&Task::progress,this,[this](qint64 current,qint64 total){m_fontProgress=total>0?qBound(0.0,double(current)/double(total),1.0):0;emit interfaceFontChanged();});
+        connect(task,&Task::succeeded,this,[this,finish]{emit interfaceFontInstalled();finish({});});
+        connect(task,&Task::failed,this,finish);
+        connect(task,&Task::aborted,this,[finish]{finish({});});
+        emit interfaceFontChanged();task->start();
+#endif
+    }
+    Q_INVOKABLE void cancelInterfaceFont(){if(m_fontTask)m_fontTask->abort();}
     // Core language (Prism's dialogs), replacing the setup wizard's page:
     // [{key, name}] from the translations index, which loads in the background.
     Q_INVOKABLE QVariantList languages()const{
@@ -906,74 +1258,11 @@ public:
             ScreenColorPicker::pick([self](const QColor &color){if(self)emit self->screenColorPicked(color.isValid() ? color.name() : QString());});
         });
     }
-    // The only QWidget UI left is Prism's dialogs (core settings, prompts).
-    // Style them like the launcher: grouped rounded panels, capsule-ish
-    // controls, the theme accent for selection, checks and the default button.
+    // The only QWidget UI left is dialogs (core settings, prompts, progress):
+    // they follow the launcher's accent and appearance (ui/LauncherSkin.h).
     Q_INVOKABLE void setWidgetStyle(const QString &accent,bool dark){
-        // Window/taskbar icon: white plate in light mode, black plate in dark mode.
-        QIcon appIcon;
-        for(int size:{16,24,32,48,64,256})
-            appIcon.addFile(QStringLiteral(":/qt/qml/ProjectGlass/assets/app-icon-%1-%2.png").arg(dark?"dark":"light").arg(size),QSize(size,size));
-        QGuiApplication::setWindowIcon(appIcon);
-        const QString bg=dark?"#1C1C1E":"#F2F2F7",panel=dark?"#2C2C2E":"#FFFFFF",field=dark?"#1C1C1E":"#FFFFFF",
-                      ink=dark?"#F5F5F7":"#1D1D1F",muted=dark?"#98989D":"#6E6E73",line=dark?"#3A3A3C":"#D1D1D6",
-                      control=dark?"#3A3A3C":"#E5E5EA",controlHover=dark?"#48484A":"#D8D8DD";
-        const QString symbols=QStringLiteral(":/qt/qml/ProjectGlass/assets/symbols/");
-        const QString arrow=symbols+(dark?"chevron.up.chevron.down.white.svg":"chevron.up.chevron.down.svg");
-        QString css=QStringLiteral(R"(
-QWidget { color: %ink%; font-size: 13px; selection-background-color: %accent%; selection-color: white; }
-QDialog, QMainWindow { background: %bg%; }
-QLabel, QCheckBox, QRadioButton { background: transparent; }
-QAbstractScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }
-QGroupBox { background: %panel%; border: none; border-radius: 12px; margin-top: 24px; padding: 14px 12px 10px 12px; font-weight: 600; }
-QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 8px; top: 2px; color: %muted%; background: transparent; }
-QGroupBox > QLabel, QGroupBox > QCheckBox, QGroupBox > QRadioButton { font-weight: normal; }
-QPushButton { background: %control%; border: none; border-radius: 8px; padding: 6px 16px; min-height: 18px; font-weight: normal; }
-QPushButton:hover { background: %controlHover%; }
-QPushButton:pressed { background: %line%; }
-QPushButton:default { background: %accent%; color: white; }
-QPushButton:disabled { color: %muted%; }
-QLineEdit, QAbstractSpinBox, QComboBox, QPlainTextEdit, QTextEdit { background: %field%; border: 1px solid %line%; border-radius: 8px; padding: 5px 8px; font-weight: normal; }
-QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus, QPlainTextEdit:focus, QTextEdit:focus { border-color: %accent%; }
-QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 0; border: none; }
-QComboBox::drop-down { border: none; width: 26px; }
-QComboBox::down-arrow { image: url(%arrow%); width: 12px; height: 12px; }
-QComboBox QAbstractItemView { background: %panel%; border: 1px solid %line%; border-radius: 10px; padding: 4px; outline: 0; selection-background-color: %accent%; }
-QCheckBox { spacing: 8px; font-weight: normal; }
-QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; border: 1px solid %line%; background: %field%; }
-QCheckBox::indicator:checked { background: %accent%; border-color: %accent%; image: url(%check%); }
-QRadioButton { spacing: 8px; font-weight: normal; }
-QRadioButton::indicator { width: 16px; height: 16px; border-radius: 8px; border: 1px solid %line%; background: %field%; }
-QRadioButton::indicator:checked { border: 5px solid %accent%; background: white; }
-QListView, QTreeView, QTableView { background: %panel%; border: none; border-radius: 10px; padding: 4px; outline: 0; }
-QListView::item, QTreeView::item { border-radius: 6px; padding: 4px 6px; }
-QListView::item:hover:!selected, QTreeView::item:hover:!selected { background: %control%; }
-QListView::item:selected, QTreeView::item:selected { background: %accent%; color: white; }
-QHeaderView::section { background: transparent; border: none; border-bottom: 1px solid %line%; padding: 4px 6px; color: %muted%; }
-QTabWidget::pane { border: none; background: transparent; }
-QTabBar::tab { background: %control%; border-radius: 7px; padding: 5px 14px; margin: 2px; }
-QTabBar::tab:selected { background: %accent%; color: white; }
-QSlider::groove:horizontal { height: 4px; background: %line%; border-radius: 2px; }
-QSlider::sub-page:horizontal { background: %accent%; border-radius: 2px; }
-QSlider::handle:horizontal { background: white; width: 20px; height: 20px; margin: -8px 0; border-radius: 10px; }
-QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
-QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
-QScrollBar::handle { background: %line%; border-radius: 3px; min-height: 30px; min-width: 30px; }
-QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
-QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
-QMenu { background: %panel%; border: 1px solid %line%; border-radius: 10px; padding: 5px; }
-QMenu::item { padding: 5px 20px 5px 24px; border-radius: 6px; }
-QMenu::item:selected { background: %accent%; color: white; }
-QMenu::separator { height: 1px; background: %line%; margin: 5px 10px; }
-QToolButton { background: transparent; border: none; border-radius: 6px; padding: 4px; }
-QToolButton:hover { background: %control%; }
-QToolTip { background: %panel%; color: %ink%; border: 1px solid %line%; border-radius: 6px; padding: 4px 8px; }
-)");
-        const QList<QPair<QString,QString>> tokens{{"%bg%",bg},{"%panel%",panel},{"%field%",field},{"%ink%",ink},{"%muted%",muted},
-            {"%line%",line},{"%controlHover%",controlHover},{"%control%",control},{"%accent%",accent},{"%arrow%",arrow},
-            {"%check%",symbols+"checkmark.white.svg"}};
-        for(const auto &token:tokens)css.replace(token.first,token.second);
-        qApp->setStyleSheet(css);
+        AppIcon::request(dark);
+        LauncherSkin::setLook(accent,dark);
     }
     Q_INVOKABLE void openLogs(){QDesktopServices::openUrl(QUrl::fromLocalFile(dataRoot()+"/logs"));}
     // Settings › Downloads: official vs mirror speed for game and mod files
@@ -987,7 +1276,106 @@ QToolTip { background: %panel%; color: %ink%; border: 1px solid %line%; border-r
     }
     Q_INVOKABLE bool testingDownloadSources()const{return m_testingSources;}
     Q_INVOKABLE QVariantMap downloadSourceSpeeds()const{return m_sourceSpeeds;}
-signals:
+    // ---- Instance editor › Worlds › Backups ----
+    Q_INVOKABLE QVariantList worldBackups(const QString &key)const{auto *instance=lookup(key);return instance?WorldBackups::list(instance->instanceRoot()):QVariantList();}
+    bool backingUpWorlds()const{return m_backingUp;}
+    // Every world now, also those unchanged since their last backup.
+    Q_INVOKABLE void backUpWorldsNow(const QString &key){
+        auto *instance=lookup(key);if(!instance || m_backingUp)return;
+        const QString root=instance->instanceRoot(),saves=instance->worldDir();const int keep=m_backupKeep;
+        m_backingUp=true;m_status=pgTr("Backing up worlds…");emit changed();emit worldBackupsChanged(key);
+        auto *worker=QThread::create([root,saves,keep,this]{
+            int saved=0;
+            for(const auto &world:QDir(saves).entryInfoList(QDir::Dirs|QDir::NoDotAndDotDot)){
+                if(!QFileInfo::exists(QDir(world.absoluteFilePath()).filePath("level.dat")))continue;
+                if(!WorldBackups::zipWorld(world.absoluteFilePath(),QDir(QDir(WorldBackups::root(root)).filePath(world.fileName())).filePath(WorldBackups::stamp()+".zip"))){saved=-1;break;}
+                WorldBackups::prune(root,world.fileName(),keep);++saved;
+            }
+            m_backupResult=saved;
+        });
+        connect(worker,&QThread::finished,this,[this,worker,key]{
+            worker->deleteLater();m_backingUp=false;
+            m_status=m_backupResult<0?pgTr("A world could not be backed up."):m_backupResult==0?pgTr("This instance has no worlds yet."):(m_backupResult==1?pgTr("Backed up 1 world."):pgTr("Backed up %1 worlds.").arg(m_backupResult));
+            emit changed();emit worldBackupsChanged(key);
+        });
+        worker->start();
+    }
+    Q_INVOKABLE QString restoreWorldBackup(const QString &key,const QString &path){
+        auto *instance=lookup(key);if(!instance)return pgTr("Instance unavailable");
+        if(instance->isRunning())return pgTr("Close the game before restoring a world.");
+        const QString error=WorldBackups::restore(instance->instanceRoot(),instance->worldDir(),path);
+        if(error.isEmpty()){m_status=pgTr("World restored");emit changed();}
+        emit worldBackupsChanged(key);refreshEditor();
+        return error;
+    }
+    Q_INVOKABLE void openWorldBackups(const QString &key){
+        auto *instance=lookup(key);if(!instance)return;const QString root=WorldBackups::root(instance->instanceRoot());
+        if(QDir().mkpath(root))QDesktopServices::openUrl(QUrl::fromLocalFile(root));
+    }
+    Q_INVOKABLE bool removeWorldBackup(const QString &key,const QString &path){
+        auto *instance=lookup(key);if(!instance)return false;
+        const QFileInfo file(path);
+        if(QDir::cleanPath(file.absolutePath()).indexOf(QDir::cleanPath(WorldBackups::root(instance->instanceRoot())))!=0)return false;
+        const bool ok=QFile::moveToTrash(file.absoluteFilePath());emit worldBackupsChanged(key);return ok;
+    }
+    // ---- Instance editor › Mods › Undo last update ----
+    Q_INVOKABLE QVariantMap lastModUpdate(const QString &key)const{auto *instance=lookup(key);return instance?ModRollback::latest(instance->instanceRoot()):QVariantMap();}
+    Q_INVOKABLE bool undoModUpdate(const QString &key){
+        auto *instance=lookup(key);if(!instance)return false;
+        if(instance->isRunning())return editorError(pgTr("Close the game before undoing an update."));
+        const auto last=ModRollback::latest(instance->instanceRoot());if(last.isEmpty())return false;
+        const bool ok=ModRollback::undo(last.value("set").toString());
+        m_status=ok?pgTr("The last update was undone"):pgTr("Some files could not be put back");emit changed();
+        emit modRollbackChanged(key);refreshEditor();return ok;
+    }
+    // ---- Launch › Import from another launcher ----
+    Q_INVOKABLE QVariantList foreignInstances()const{return ForeignInstances::findInstalled(m_app->instances()?m_app->instances()->primaryDir():QString());}
+    Q_INVOKABLE QVariantList scanForeignFolder(const QUrl &folder)const{
+        return ForeignInstances::scanFolder(folder.toLocalFile(),m_app->instances()?m_app->instances()->primaryDir():QString());
+    }
+    // One after another: the install slot takes one task at a time.
+    Q_INVOKABLE bool importForeignInstances(const QVariantList &items){
+        if(installing()){m_status=pgTr("Finish the current installation before importing.");emit changed();return false;}
+        for(const auto &item:items)m_importQueue<<item.toMap();
+        m_importTotal=m_importQueue.size();m_importDone=0;m_importFailed.clear();
+        importNextForeign();return true;
+    }
+    Q_INVOKABLE int importRemaining()const{return m_importQueue.size()+(m_importActive?1:0);}
+    // ---- Download page: what an instance already has (installedContentReady) ----
+    // { projects: Modrinth / CurseForge project ids, modIds, files }
+    Q_INVOKABLE bool requestInstalledContent(const QString &key,const QString &category){
+        auto *instance=lookup(key);if(!instance)return false; // not loaded yet: ask again
+        const QString folder=category=="Mods"?instance->modsRoot():category=="Resource packs"?instance->resourcePacksDir():category=="Shaders"?instance->shaderPacksDir():QString();
+        if(folder.isEmpty())return true;
+        auto cache=std::make_shared<QHash<QString,ModScan::JarInfo>>(m_scanCache);auto out=std::make_shared<QVariantMap>();
+        const bool mods=category=="Mods";
+        auto *worker=QThread::create([cache,out,folder,mods]{
+            QStringList projects,files;
+            static const QRegularExpression projectLine(QStringLiteral("^\\s*(?:mod-id|project-id)\\s*=\\s*\"?([A-Za-z0-9]+)\"?"),QRegularExpression::MultilineOption);
+            for(const auto &meta:QDir(QDir(folder).filePath(".index")).entryInfoList({"*.pw.toml"},QDir::Files)){
+                QFile file(meta.absoluteFilePath());if(!file.open(QIODevice::ReadOnly))continue;
+                for(auto it=projectLine.globalMatch(QString::fromUtf8(file.readAll()));it.hasNext();)projects<<it.next().captured(1);
+            }
+            for(const auto &f:QDir(folder).entryList(QDir::Files|QDir::Dirs|QDir::NoDotAndDotDot))files<<f.toLower();
+            const auto jars=mods?ModScan::scan(folder,*cache):QList<ModScan::JarInfo>();
+            QStringList names;for(const auto &jar:jars)if(!jar.name.isEmpty())names<<jar.name;
+            *out=QVariantMap{{"projects",projects},{"modIds",ModScan::installedIds(jars)},{"names",names},{"files",files}};
+        });
+        connect(worker,&QThread::finished,this,[this,worker,cache,out,key,category]{
+            worker->deleteLater();mergeScanCache(*cache);emit installedContentReady(key,category,*out);
+        });
+        worker->start();return true;
+    }signals:
+    // The crash sheet (Main.qml, crashSheet): LaunchDiagnosis::toMap plus key, title, message, actions.
+    void launchDiagnosed(const QVariantMap &sheet);
+    // The launch check sheet: issues found before a launch, and after "Check again".
+    void preLaunchIssues(const QString &key,const QVariantList &issues);
+    void launchCheckUpdated(const QString &key,const QVariantList &issues);
+    void launchFixApplied(const QString &key,const QString &message);
+    void worldBackupsChanged(const QString &key);
+    void modRollbackChanged(const QString &key);
+    void foreignImportFinished(bool success,const QString &message);
+    void installedContentReady(const QString &key,const QString &category,const QVariantMap &content);
     void downloadSourcesTesting();
     void downloadSourcesTested(const QVariantMap &speeds);
     void localPackImportFinished(bool success, const QString &message);
@@ -1003,6 +1391,11 @@ signals:
     void instancesChanged();
     void changed();
     void languageChanged();
+    void interfaceFontChanged();
+    void interfaceFontInstalled();
+    void dialogOpenChanged();
+    // Something the user asked for has been downloaded: its name.
+    void downloadCompleted(const QString &name);
     void updateStateChanged();
 private:
     bool m_testingSources=false;QVariantMap m_sourceSpeeds;
@@ -1111,12 +1504,14 @@ private:
         if(!m_sharedCreating)return;
         m_sharedCreating=false;emit sharedInstanceFailed(reason);
     }
-    bool runInstall(Task *task){
+    // what: named in the "Download complete" notice; empty for the installs that
+    // say so themselves (dropped modpacks, sharing, other launchers).
+    bool runInstall(Task *task,const QString &what=QString()){
         task->setParent(this);m_installTask=task;m_installProgress=0;
         connect(task,&Task::abortStatusChanged,this,[this](bool){emit changed();});
         connect(task,&Task::status,this,[this](const QString &status){m_status=status;emit changed();});
         connect(task,&Task::progress,this,[this](qint64 current,qint64 total){m_installProgress=total>0?qBound(0.0,double(current)/double(total),1.0):0;emit changed();});
-        connect(task,&Task::succeeded,this,[this,task]{m_installTask=nullptr;m_installInstance.clear();m_installProgress=1;m_status=pgTr("Installation complete");m_sharedInstalled=true;refresh();refreshEditor();emit changed();if(m_sharedCreating)reportSharedInstance();task->deleteLater();});
+        connect(task,&Task::succeeded,this,[this,task,what]{m_installTask=nullptr;m_installInstance.clear();m_installProgress=1;m_status=pgTr("Installation complete");m_sharedInstalled=true;refresh();refreshEditor();emit changed();if(m_sharedCreating)reportSharedInstance();if(!what.isEmpty())emit downloadCompleted(what);task->deleteLater();});
         connect(task,&Task::failed,this,[this,task](const QString &reason){m_installTask=nullptr;m_installInstance.clear();m_pendingArtwork=QUrl();m_pendingArtworkPack.clear();m_status=pgTr("Installation failed · ")+reason;failSharedInstance(m_status);emit changed();task->deleteLater();});
         connect(task,&Task::aborted,this,[this,task]{m_installTask=nullptr;m_installInstance.clear();m_pendingArtwork=QUrl();m_pendingArtworkPack.clear();m_status=pgTr("Installation cancelled");failSharedInstance(m_status);emit changed();task->deleteLater();});
         m_status=pgTr("Preparing installation…");emit changed();task->start();return true;
@@ -1154,7 +1549,44 @@ private:
     QPointer<ResourceUpdateCheck> m_updateCheck;bool m_updateChecking=false;QString m_updateKey,m_updateBucket,m_updateStatus;QVariantList m_resourceUpdates;
     void dropUpdateCheck(){if(m_updateCheck){m_updateCheck->abort();m_updateCheck->resumeWatching();m_updateCheck->deleteLater();m_updateCheck=nullptr;}m_updateChecking=false;}
     QPointer<Task> m_installTask;double m_installProgress=0;
-    bool m_importingLocalPack=false;
+    QPointer<Task> m_fontTask;double m_fontProgress=0;QString m_fontError;
+    bool m_importingLocalPack=false,m_dialogOpen=false;
     QVariantList m_javaInstalls;bool m_javaScanning=false;int m_processPriority=1;
+    // Launch check, world backups, import from other launchers.
+    bool m_checkBeforeLaunch=true,m_backupWorlds=false,m_scanning=false,m_backingUp=false;int m_backupKeep=5,m_backupResult=0;
+    QHash<QString,ModScan::JarInfo> m_scanCache;QString m_lastSignature;
+    std::function<void()> m_pendingLaunch;QString m_pendingLaunchKey;
+    QList<QVariantMap> m_importQueue;int m_importTotal=0,m_importDone=0;bool m_importActive=false;QStringList m_importFailed;
+    void mergeScanCache(const QHash<QString,ModScan::JarInfo> &found){
+        bool added=false;
+        for(auto it=found.constBegin();it!=found.constEnd();++it)if(!m_scanCache.contains(it.key())){m_scanCache.insert(it.key(),it.value());added=true;}
+        if(added && m_scanCacheSave)m_scanCacheSave->start();
+    }
+    QString scanCachePath()const{return QDir(dataRoot()).filePath("project-glass-modscan.json");}
+    QTimer *m_scanCacheSave=nullptr;
+    void importNextForeign(){
+        if(m_importQueue.isEmpty()){
+            m_importActive=false;
+            const bool ok=m_importFailed.isEmpty();
+            emit foreignImportFinished(ok,ok?(m_importDone==1?pgTr("Imported 1 instance"):pgTr("Imported %1 instances").arg(m_importDone))
+                                            :pgTr("Imported %1, could not import: %2").arg(m_importDone).arg(m_importFailed.join(", ")));
+            return;
+        }
+        if(!m_app->instances()){m_importQueue.clear();importNextForeign();return;}
+        const auto item=m_importQueue.takeFirst();m_importActive=true;
+        auto *task=new ForeignInstances::ImportTask(item);
+        const QString loader=item.value("loader").toString();
+        task->setName(item.value("name").toString());
+        task->setIcon(loader=="Vanilla"?QStringLiteral("default"):loader.toLower());
+        task->setAlwaysCreateNew(true);
+        // Game files come with the first launch, as for a copied instance.
+        task->setRequireGameFiles(false);
+        Task *wrapped=m_app->instances()->wrapInstanceTask(task);
+        connect(wrapped,&Task::succeeded,this,[this]{m_importDone++;QTimer::singleShot(0,this,[this]{importNextForeign();});});
+        connect(wrapped,&Task::failed,this,[this,item](const QString &){m_importFailed<<item.value("name").toString();QTimer::singleShot(0,this,[this]{importNextForeign();});});
+        connect(wrapped,&Task::aborted,this,[this]{m_importQueue.clear();QTimer::singleShot(0,this,[this]{importNextForeign();});});
+        runInstall(wrapped);
+        m_status=pgTr("Importing %1 (%2 of %3)…").arg(item.value("name").toString()).arg(m_importTotal-m_importQueue.size()).arg(m_importTotal);emit changed();
+    }
     Application *m_app;QString m_status;QVariantList m_instances;
 };

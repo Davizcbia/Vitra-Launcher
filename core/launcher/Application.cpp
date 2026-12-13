@@ -48,6 +48,7 @@
 #include "net/PasteUpload.h"
 #include "tasks/Task.h"
 #include "tools/GenericProfiler.h"
+#include "ui/LauncherSkin.h"
 #include "ui/InstanceWindow.h"
 #include "ui/MainWindow.h"
 #include "ui/ToolTipFilter.h"
@@ -128,6 +129,9 @@
 #include <DesktopServices.h>
 #include <FileSystem.h>
 #include <LocalPeer.h>
+#ifdef PROJECTGLASS_NATIVE_FRONTEND
+#include "project-glass/StartupWarmup.h"
+#endif
 
 #include <stdlib.h>
 #include "SysInfo.h"
@@ -311,6 +315,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     setApplicationDisplayName(QString("%1 %2").arg(BuildConfig.LAUNCHER_DISPLAYNAME, BuildConfig.printableVersionString()));
     setApplicationVersion(BuildConfig.printableVersionString() + "\n" + BuildConfig.GIT_COMMIT);
     setDesktopFileName(BuildConfig.LAUNCHER_APPID);
+    LauncherSkin::install();
 
     // Don't quit on hiding the last window
     Application::setQuitOnLastWindowClosed(false);
@@ -511,6 +516,12 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         }
     }
 
+#ifdef PROJECTGLASS_NATIVE_FRONTEND
+    // The only copy: prepare the interface font and the graphics driver
+    // while the core loads (project-glass/StartupWarmup.h).
+    StartupWarmup::start();
+#endif
+
     // init the logger
     {
         static const QString s_baseLogFile = BuildConfig.LAUNCHER_NAME + "-%0.log";
@@ -681,6 +692,11 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         defaultMonospace = "Monospace";
 #endif
 
+#if defined(PROJECTGLASS_NATIVE_FRONTEND) && defined(Q_OS_WIN32)
+        // What "Courier" resolves to on Windows. Resolving it here would wait
+        // for the font warm-up (StartupWarmup.h), which runs meanwhile.
+        QString resolvedDefaultMonospace = QStringLiteral("Courier New");
+#else
         // resolve the font so the default actually matches
         QFont consoleFont;
         consoleFont.setFamily(defaultMonospace);
@@ -688,6 +704,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         consoleFont.setFixedPitch(true);
         QFontInfo consoleFontInfo(consoleFont);
         QString resolvedDefaultMonospace = consoleFontInfo.family();
+#endif
         QFont resolvedFont(resolvedDefaultMonospace);
         qDebug().nospace() << "Detected default console font: " << resolvedDefaultMonospace
                            << ", substitutions: " << QFont::substitutions().join(',');
@@ -1777,6 +1794,7 @@ void Application::ShowGlobalSettings(class QWidget* parent, QString openPage)
     {
         SettingsObject::Lock lock(APPLICATION->settings());
         PageDialog dlg(m_globalSettingsProvider.get(), std::move(openPage), parent);
+        dlg.setWindowTitle(tr("Settings"));  // the provider was named before the language was loaded
         connect(&dlg, &PageDialog::applied, this, &Application::globalSettingsApplied);
         dlg.exec();
     }

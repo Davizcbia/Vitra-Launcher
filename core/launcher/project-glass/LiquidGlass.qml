@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import QtQuick
+import ProjectGlass.Native
 
 // A surface draws only its material. Labels, hit regions and actions stay in
 // the owning control. All instances share textures supplied by the scene.
@@ -29,6 +30,7 @@ Item {
     property vector4d capsuleThree: Qt.vector4d(0,0,0,0)
     property vector4d capsuleFour: Qt.vector4d(0,0,0,0)
     property vector4d capsuleFive: Qt.vector4d(0,0,0,0)
+    property vector4d capsuleSix: Qt.vector4d(0,0,0,0)
     property color tint: "transparent"
     property color stroke: "transparent"
     property real strokeWidth: 0
@@ -48,6 +50,9 @@ Item {
     property real specularAmount: 1
     property real edgeAmount: 1
     property real shadowAmount: 1
+    // 1: the tab bar's own grey over dark content (liquidglass.frag, appearance.w),
+    // for controls that sit in the row under the bar.
+    property real barTone: 0
     property real lightAngle: -120
     property real interactionStrength: 1
     property real interactionRadius: 70
@@ -69,20 +74,18 @@ Item {
     property vector4d cardStyle: Qt.vector4d(0, 0, 0, 0)
     // The softer blur cardStyle.w asks for (same frame as blurredTexture).
     property var softTexture: null
-    property url shader: "qrc:/pgshaders/liquidglass.frag.qsb"
+    // Performance mode (Main.qml): plain frosted glass, frostedglass.frag.
+    // Same look and inputs without the lens: no refraction, rim lights or
+    // pointer response, and a fraction of the per-pixel work.
+    property bool lite: false
+    property url shader: lite ? "qrc:/pgshaders/frostedglass.frag.qsb" : "qrc:/pgshaders/liquidglass.frag.qsb"
 
-    // Read ancestor geometry as binding dependencies: mapToItem() alone does
-    // not notify when a Flickable, popup or ancestor animation moves the item.
-    readonly property vector4d sceneRect: {
-        var geometry = 0
-        for (var item = surface; item; item = item.parent) {
-            geometry += item.x + item.y + item.width + item.height + item.scale + item.rotation
-        }
-        if (!viewport || !surface || !isFinite(geometry)) return Qt.vector4d(0, 0, 1, 1)
-        var p = surface.mapToItem(viewport, 0, 0)
-        var q = surface.mapToItem(viewport, surface.width, surface.height)
-        return Qt.vector4d(p.x, p.y, q.x - p.x, q.y - p.y)
-    }
+    // Where the surface sits in the viewport. Tracked in C++ (SceneRect.h):
+    // mapToItem() alone does not notify when a Flickable, popup or ancestor
+    // animation moves the item, and a binding over every ancestor re-ran in
+    // JavaScript on each of their changes.
+    SceneRect { id: sceneTracker; surface: glass.surface; viewport: glass.viewport }
+    readonly property vector4d sceneRect: sceneTracker.rect
 
     // Observe before child MouseAreas accept the press. A passive grab does
     // not consume clicks or prevent the existing drag/scroll handlers.
@@ -90,9 +93,9 @@ Item {
         parent: glass.surface
         anchors.fill: parent
         z: 10000
-        visible: glass.visible
-        HoverHandler { id: hover; enabled: !glass.reducedMotion }
-        PointHandler { id: press; target: null; enabled: !glass.reducedMotion }
+        visible: glass.visible && !glass.lite
+        HoverHandler { id: hover; enabled: !glass.reducedMotion && !glass.lite }
+        PointHandler { id: press; target: null; enabled: !glass.reducedMotion && !glass.lite }
     }
     property real hoverAmount: reducedMotion ? 0 : (externalInteractionEnabled ? externalInteraction.z : (hover.hovered ? 1 : 0))
     property real pressAmount: reducedMotion ? 0 : (externalInteractionEnabled ? externalInteraction.w : (press.active ? 1 : 0))
@@ -127,6 +130,7 @@ Item {
         property vector4d capsuleThree: glass.capsuleThree
         property vector4d capsuleFour: glass.capsuleFour
         property vector4d capsuleFive: glass.capsuleFive
+        property vector4d capsuleSix: glass.capsuleSix
         property real darkAppearance: glass.dark ? 1 : 0
         property real staticReflection: glass.staticReflection ? 1 : 0
         property vector4d macStyle: glass.macStyle
@@ -146,7 +150,7 @@ Item {
         property vector4d interaction: Qt.vector4d(glass.pointerX, glass.pointerY, glass.hoverAmount, glass.pressAmount)
         property vector4d optics: Qt.vector4d(Math.max(1,glass.refractiveIndex), Math.max(0.1,glass.bevelWidth), Math.max(0,glass.dispersion), Math.max(0.25,glass.magnification))
         property vector4d lighting: Qt.vector4d(glass.fresnelAmount, glass.specularAmount, glass.edgeAmount, glass.lightAngle * Math.PI / 180)
-        property vector4d appearance: Qt.vector4d(glass.saturation, glass.brightness, glass.shadowAmount, 0)
+        property vector4d appearance: Qt.vector4d(glass.saturation, glass.brightness, glass.shadowAmount, glass.barTone)
         property vector2d touch: Qt.vector2d(glass.interactionStrength, Math.max(1,glass.interactionRadius))
         fragmentShader: glass.shader
     }

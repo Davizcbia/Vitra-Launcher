@@ -3347,5 +3347,265 @@
         <source>Text shadow</source>
         <translation>텍스트 그림자</translation>
     </message>
+    <message>
+        <source>Use startup animation</source>
+        <translation>시작 애니메이션 사용</translation>
+    </message>
+    <message>
+        <source>Popular</source>
+        <translation>인기</translation>
+    </message>
+    <message>
+        <source>Optimization</source>
+        <translation>최적화</translation>
+    </message>
+    <message>
+        <source>Utility</source>
+        <translation>유틸리티</translation>
+    </message>
+    <message>
+        <source>Libraries</source>
+        <translation>라이브러리</translation>
+    </message>
+    <message>
+        <source>Technology</source>
+        <translation>기술</translation>
+    </message>
+    <message>
+        <source>Magic</source>
+        <translation>마법</translation>
+    </message>
+    <message>
+        <source>Adventure</source>
+        <translation>모험</translation>
+    </message>
+    <message>
+        <source>Decoration</source>
+        <translation>장식</translation>
+    </message>
+    <message>
+        <source>World Generation</source>
+        <translation>월드 생성</translation>
+    </message>
+    <message>
+        <source>Mobs</source>
+        <translation>몹</translation>
+    </message>
+    <message>
+        <source>Equipment</source>
+        <translation>장비</translation>
+    </message>
+    <message>
+        <source>Food</source>
+        <translation>음식</translation>
+    </message>
+    <message>
+        <source>Transportation</source>
+        <translation>운송</translation>
+    </message>
+    <message>
+        <source>Realistic</source>
+        <translation>사실적</translation>
+    </message>
+    <message>
+        <source>Vanilla-like</source>
+        <translation>바닐라 스타일</translation>
+    </message>
+    <message>
+        <source>Fantasy</source>
+        <translation>판타지</translation>
+    </message>
+    <message>
+        <source>Cartoon</source>
+        <translation>카툰</translation>
+    </message>
+    <message>
+        <source>Path Tracing</source>
+        <translation>패스 트레이싱</translation>
+    </message>
+    <message>
+        <source>Low-end PCs</source>
+        <translation>저사양 PC</translation>
+    </message>
+    <message>
+        <source>Simplistic</source>
+        <translation>심플</translation>
+    </message>
+    <message>
+        <source>Themed</source>
+        <translation>테마</translation>
+    </message>
+    <message>
+        <source>Interface</source>
+        <translation>인터페이스</translation>
+    </message>
+    <message>
+        <source>Models</source>
+        <translation>모델</translation>
+    </message>
+    <message>
+        <source>Tweaks</source>
+        <translation>미세 조정</translation>
+    </message>
+    <message>
+        <source>Challenging</source>
+        <translation>고난도</translation>
+    </message>
+    <message>
+        <source>Quests</source>
+        <translation>퀘스트</translation>
+    </message>
+    <message>
+        <source>Kitchen Sink</source>
+        <translation>종합</translation>
+    </message>
+    <message>
+        <source>Lightweight</source>
+        <translation>경량</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>멀티플레이</translation>
+    </message>
+    <message>
+        <source>See All</source>
+        <translation>모두 보기</translation>
+    </message>
+    <message>
+        <source>Most Downloaded</source>
+        <translation>다운로드순</translation>
+    </message>
+    <message>
+        <source>Card corners</source>
+        <translation>카드 모서리</translation>
+    </message>
+    <message>
+        <source>Space between cards</source>
+        <translation>카드 간격</translation>
+    </message>
+    <message>
+        <source>Tight</source>
+        <translation>좁게</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <translation>넓게</translation>
+    </message>
+    <message>
+        <source>Rows per section</source>
+        <translation>섹션당 줄 수</translation>
+    </message>
+    <message>
+        <source>Summaries on cards</source>
+        <translation>카드에 요약 표시</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>각지게</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <translation>둥글게</translation>
+    </message>
+    <message>
+        <source>Compatible only</source>
+        <translation>호환되는 것만</translation>
+    </message>
+    <message>
+        <source>Waiting…</source>
+        <translation>대기 중…</translation>
+    </message>
+    <message>
+        <source>Version…</source>
+        <translation>버전…</translation>
+    </message>
+    <message>
+        <source>Nothing here works with %1</source>
+        <translation>%1에서 작동하는 항목이 없습니다</translation>
+    </message>
+    <message>
+        <source>Clear Search</source>
+        <translation>검색 지우기</translation>
+    </message>
+    <message>
+        <source>%1 downloads</source>
+        <translation>다운로드 %1회</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>%1 업데이트</translation>
+    </message>
+    <message>
+        <source>Apple-style font (Inter + MiSans)</source>
+        <translation>Apple 스타일 글꼴(Inter + MiSans)</translation>
+    </message>
+    <message>
+        <source>Include Liquid Glass settings</source>
+        <translation>Liquid Glass 설정 포함</translation>
+    </message>
+    <message>
+        <source>Downloading… %1%</source>
+        <translation>다운로드 중… %1%</translation>
+    </message>
+    <message>
+        <source>%1 MB download</source>
+        <translation>%1 MB 다운로드</translation>
+    </message>
+    <message>
+        <source>The downloaded font was damaged and has been discarded. Turn the switch on to try again.</source>
+        <translation>다운로드한 글꼴이 손상되어 삭제했습니다. 스위치를 켜면 다시 시도합니다.</translation>
+    </message>
+    <message>
+        <source>The font could not be downloaded. Check your network connection, then turn the switch on again.</source>
+        <translation>글꼴을 다운로드하지 못했습니다. 네트워크 연결을 확인한 다음 스위치를 다시 켜세요.</translation>
+    </message>
+    <message>
+        <source>The font could not be saved. The launcher's folder may be read-only, or the disk may be full.</source>
+        <translation>글꼴을 저장하지 못했습니다. 런처 폴더가 읽기 전용이거나 디스크가 가득 찼을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Download complete</source>
+        <translation>다운로드 완료</translation>
+    </message>
+    <message>
+        <source>Updated 1 file</source>
+        <translation>파일 1개 업데이트됨</translation>
+    </message>
+    <message>
+        <source>Updated %1 files</source>
+        <translation>파일 %1개 업데이트됨</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>확인</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>예</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>아니요</translation>
+    </message>
+    <message>
+        <source>Abort</source>
+        <translation>중단</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>무시</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>적용</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>도움말</translation>
+    </message>
+    <message>
+        <source>Show Details…</source>
+        <translation>세부 정보 표시…</translation>
+    </message>
 </context>
 </TS>

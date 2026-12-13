@@ -3375,5 +3375,265 @@
         <source>Text shadow</source>
         <translation>テキストシャドウ</translation>
     </message>
+    <message>
+        <source>Use startup animation</source>
+        <translation>起動アニメーションを使用</translation>
+    </message>
+    <message>
+        <source>Popular</source>
+        <translation>人気</translation>
+    </message>
+    <message>
+        <source>Optimization</source>
+        <translation>最適化</translation>
+    </message>
+    <message>
+        <source>Utility</source>
+        <translation>ユーティリティ</translation>
+    </message>
+    <message>
+        <source>Libraries</source>
+        <translation>ライブラリ</translation>
+    </message>
+    <message>
+        <source>Technology</source>
+        <translation>テクノロジー</translation>
+    </message>
+    <message>
+        <source>Magic</source>
+        <translation>魔法</translation>
+    </message>
+    <message>
+        <source>Adventure</source>
+        <translation>冒険</translation>
+    </message>
+    <message>
+        <source>Decoration</source>
+        <translation>装飾</translation>
+    </message>
+    <message>
+        <source>World Generation</source>
+        <translation>ワールド生成</translation>
+    </message>
+    <message>
+        <source>Mobs</source>
+        <translation>モブ</translation>
+    </message>
+    <message>
+        <source>Equipment</source>
+        <translation>装備</translation>
+    </message>
+    <message>
+        <source>Food</source>
+        <translation>食べ物</translation>
+    </message>
+    <message>
+        <source>Transportation</source>
+        <translation>輸送</translation>
+    </message>
+    <message>
+        <source>Realistic</source>
+        <translation>リアル</translation>
+    </message>
+    <message>
+        <source>Vanilla-like</source>
+        <translation>バニラ風</translation>
+    </message>
+    <message>
+        <source>Fantasy</source>
+        <translation>ファンタジー</translation>
+    </message>
+    <message>
+        <source>Cartoon</source>
+        <translation>カートゥーン</translation>
+    </message>
+    <message>
+        <source>Path Tracing</source>
+        <translation>パストレーシング</translation>
+    </message>
+    <message>
+        <source>Low-end PCs</source>
+        <translation>低スペックPC</translation>
+    </message>
+    <message>
+        <source>Simplistic</source>
+        <translation>シンプル</translation>
+    </message>
+    <message>
+        <source>Themed</source>
+        <translation>テーマ</translation>
+    </message>
+    <message>
+        <source>Interface</source>
+        <translation>インターフェース</translation>
+    </message>
+    <message>
+        <source>Models</source>
+        <translation>モデル</translation>
+    </message>
+    <message>
+        <source>Tweaks</source>
+        <translation>微調整</translation>
+    </message>
+    <message>
+        <source>Challenging</source>
+        <translation>高難度</translation>
+    </message>
+    <message>
+        <source>Quests</source>
+        <translation>クエスト</translation>
+    </message>
+    <message>
+        <source>Kitchen Sink</source>
+        <translation>全部入り</translation>
+    </message>
+    <message>
+        <source>Lightweight</source>
+        <translation>軽量</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>マルチプレイ</translation>
+    </message>
+    <message>
+        <source>See All</source>
+        <translation>すべて表示</translation>
+    </message>
+    <message>
+        <source>Most Downloaded</source>
+        <translation>ダウンロード数順</translation>
+    </message>
+    <message>
+        <source>Card corners</source>
+        <translation>カードの角</translation>
+    </message>
+    <message>
+        <source>Space between cards</source>
+        <translation>カードの間隔</translation>
+    </message>
+    <message>
+        <source>Tight</source>
+        <translation>狭い</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <translation>広い</translation>
+    </message>
+    <message>
+        <source>Rows per section</source>
+        <translation>セクションごとの段数</translation>
+    </message>
+    <message>
+        <source>Summaries on cards</source>
+        <translation>カードに概要を表示</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>四角</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <translation>丸い</translation>
+    </message>
+    <message>
+        <source>Compatible only</source>
+        <translation>対応のみ</translation>
+    </message>
+    <message>
+        <source>Waiting…</source>
+        <translation>待機中…</translation>
+    </message>
+    <message>
+        <source>Version…</source>
+        <translation>バージョン…</translation>
+    </message>
+    <message>
+        <source>Nothing here works with %1</source>
+        <translation>%1 に対応するものはありません</translation>
+    </message>
+    <message>
+        <source>Clear Search</source>
+        <translation>検索をクリア</translation>
+    </message>
+    <message>
+        <source>%1 downloads</source>
+        <translation>%1 ダウンロード</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>%1 更新</translation>
+    </message>
+    <message>
+        <source>Apple-style font (Inter + MiSans)</source>
+        <translation>Apple 風フォント (Inter + MiSans)</translation>
+    </message>
+    <message>
+        <source>Include Liquid Glass settings</source>
+        <translation>Liquid Glass の設定を含める</translation>
+    </message>
+    <message>
+        <source>Downloading… %1%</source>
+        <translation>ダウンロード中… %1%</translation>
+    </message>
+    <message>
+        <source>%1 MB download</source>
+        <translation>%1 MB のダウンロード</translation>
+    </message>
+    <message>
+        <source>The downloaded font was damaged and has been discarded. Turn the switch on to try again.</source>
+        <translation>ダウンロードしたフォントが破損していたため破棄しました。スイッチをオンにすると再試行します。</translation>
+    </message>
+    <message>
+        <source>The font could not be downloaded. Check your network connection, then turn the switch on again.</source>
+        <translation>フォントをダウンロードできませんでした。ネットワーク接続を確認してから、もう一度スイッチをオンにしてください。</translation>
+    </message>
+    <message>
+        <source>The font could not be saved. The launcher's folder may be read-only, or the disk may be full.</source>
+        <translation>フォントを保存できませんでした。ランチャーのフォルダーが書き込み禁止か、ディスクがいっぱいの可能性があります。</translation>
+    </message>
+    <message>
+        <source>Download complete</source>
+        <translation>ダウンロード完了</translation>
+    </message>
+    <message>
+        <source>Updated 1 file</source>
+        <translation>1 個のファイルを更新しました</translation>
+    </message>
+    <message>
+        <source>Updated %1 files</source>
+        <translation>%1 個のファイルを更新しました</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>はい</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>いいえ</translation>
+    </message>
+    <message>
+        <source>Abort</source>
+        <translation>中止</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>無視</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>適用</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>ヘルプ</translation>
+    </message>
+    <message>
+        <source>Show Details…</source>
+        <translation>詳細を表示…</translation>
+    </message>
 </context>
 </TS>

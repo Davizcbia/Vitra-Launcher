@@ -3375,5 +3375,869 @@
         <source>Text shadow</source>
         <translation>文字阴影</translation>
     </message>
+    <message>
+        <source>HDR output</source>
+        <translation>HDR 输出</translation>
+    </message>
+    <message>
+        <source>HDR · 16-bit · SDR white %1 nits</source>
+        <translation>HDR · 16 位 · SDR 白色 %1 尼特</translation>
+    </message>
+    <message>
+        <source>HDR is off in Windows</source>
+        <translation>Windows 未开启 HDR</translation>
+    </message>
+    <message>
+        <source>SDR content curve</source>
+        <translation>SDR 内容曲线</translation>
+    </message>
+    <message>
+        <source>Spotlight-style download search</source>
+        <translation>聚焦式下载搜索条</translation>
+    </message>
+    <message>
+        <source>Gamma 2.2</source>
+        <translation>Gamma 2.2</translation>
+    </message>
+    <message>
+        <source>sRGB</source>
+        <translation>sRGB</translation>
+    </message>
+    <message>
+        <source>Performance mode</source>
+        <translation>性能模式</translation>
+    </message>
+    <message>
+        <source>Importing %1…</source>
+        <translation>正在导入 %1…</translation>
+    </message>
+    <message>
+        <source>Could not copy the game folder.</source>
+        <translation>无法复制游戏文件夹。</translation>
+    </message>
+    <message>
+        <source>Mods folder</source>
+        <translation>模组文件夹</translation>
+    </message>
+    <message>
+        <source>Start Again</source>
+        <translation>重新启动</translation>
+    </message>
+    <message>
+        <source>This game needs Java %1</source>
+        <translation>此游戏需要 Java %1</translation>
+    </message>
+    <message>
+        <source>%1 is a %2 mod</source>
+        <translation>%1 是 %2 模组</translation>
+    </message>
+    <message>
+        <source>%1 is installed %2 times</source>
+        <translation>%1 装了 %2 份</translation>
+    </message>
+    <message>
+        <source>%1 is missing</source>
+        <translation>缺少 %1</translation>
+    </message>
+    <message>
+        <source>Java %1 is set for this instance.</source>
+        <translation>此实例设定的是 Java %1。</translation>
+    </message>
+    <message>
+        <source>Needed by %1</source>
+        <translation>%1 需要它</translation>
+    </message>
+    <message>
+        <source>Use Java %1</source>
+        <translation>使用 Java %1</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>停用</translation>
+    </message>
+    <message>
+        <source>Keep Newest</source>
+        <translation>保留最新</translation>
+    </message>
+    <message>
+        <source>Check before starting</source>
+        <translation>启动前检查</translation>
+    </message>
+    <message>
+        <source>Ready to start</source>
+        <translation>可以启动</translation>
+    </message>
+    <message>
+        <source>These would probably stop the game while it loads.</source>
+        <translation>这些问题很可能让游戏在加载时停下。</translation>
+    </message>
+    <message>
+        <source>Nothing found that would stop the game.</source>
+        <translation>没有发现会让游戏停下的问题。</translation>
+    </message>
+    <message>
+        <source>Start Anyway does not ask again until the mods change.</source>
+        <translation>选择“仍要启动”后，模组变动前不再询问。</translation>
+    </message>
+    <message>
+        <source>Start Anyway</source>
+        <translation>仍要启动</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>启动</translation>
+    </message>
+    <message>
+        <source>Choose a launcher or instance folder</source>
+        <translation>选择启动器或实例文件夹</translation>
+    </message>
+    <message>
+        <source>No instances found in this folder.</source>
+        <translation>此文件夹中没有找到实例。</translation>
+    </message>
+    <message>
+        <source>MultiMC / Prism</source>
+        <translation>MultiMC / Prism</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL (isolated)</source>
+        <translation>官方 / HMCL / PCL（版本隔离）</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL</source>
+        <translation>官方 / HMCL / PCL</translation>
+    </message>
+    <message>
+        <source>Import from Another Launcher</source>
+        <translation>从其他启动器导入</translation>
+    </message>
+    <message>
+        <source>Instances of the official launcher, HMCL, PCL, MultiMC, Prism and the CurseForge app. Mods, worlds, packs and settings are copied; the originals stay as they are.</source>
+        <translation>支持官方启动器、HMCL、PCL、MultiMC、Prism 和 CurseForge 的实例。模组、存档、资源包和设置会被复制，原文件保持不动。</translation>
+    </message>
+    <message>
+        <source>No other launcher found in the usual places. Choose its folder below.</source>
+        <translation>常用位置没有找到其他启动器，请在下方选择它的文件夹。</translation>
+    </message>
+    <message>
+        <source>%1 mods</source>
+        <translation>%1 个模组</translation>
+    </message>
+    <message>
+        <source>%1 worlds</source>
+        <translation>%1 个存档</translation>
+    </message>
+    <message>
+        <source>Choose Folder…</source>
+        <translation>选择文件夹…</translation>
+    </message>
+    <message>
+        <source>Import (%1)</source>
+        <translation>导入（%1）</translation>
+    </message>
+    <message>
+        <source>World Backups</source>
+        <translation>存档备份</translation>
+    </message>
+    <message>
+        <source>Worlds changed since their last backup are saved before each launch. %1 kept per world.</source>
+        <translation>每次启动前，备份自上次备份以来有改动的存档。每个存档保留 %1 份。</translation>
+    </message>
+    <message>
+        <source>Automatic backups are off (Settings › Before launching).</source>
+        <translation>自动备份已关闭（设置 › 启动前）。</translation>
+    </message>
+    <message>
+        <source>Backing up worlds…</source>
+        <translation>正在备份存档…</translation>
+    </message>
+    <message>
+        <source>No backups yet.</source>
+        <translation>还没有备份。</translation>
+    </message>
+    <message>
+        <source>The world as it is now is backed up first.</source>
+        <translation>会先备份存档的当前状态。</translation>
+    </message>
+    <message>
+        <source>before a restore</source>
+        <translation>还原前</translation>
+    </message>
+    <message>
+        <source>Restore Now</source>
+        <translation>立即还原</translation>
+    </message>
+    <message>
+        <source>Open Folder</source>
+        <translation>打开文件夹</translation>
+    </message>
+    <message>
+        <source>Backing Up…</source>
+        <translation>正在备份…</translation>
+    </message>
+    <message>
+        <source>Back Up Now</source>
+        <translation>立即备份</translation>
+    </message>
+    <message>
+        <source>Undo the last update?</source>
+        <translation>撤销上次更新？</translation>
+    </message>
+    <message>
+        <source>%1 files updated on %2 go back to their previous version. The new files are moved to the Trash.</source>
+        <translation>%2 更新的 %1 个文件会回到之前的版本，新文件移到回收站。</translation>
+    </message>
+    <message>
+        <source>Undo Update</source>
+        <translation>撤销更新</translation>
+    </message>
+    <message>
+        <source>Not found on Modrinth: %1</source>
+        <translation>Modrinth 上找不到：%1</translation>
+    </message>
+    <message>
+        <source>Missing mods installed</source>
+        <translation>缺少的模组已安装</translation>
+    </message>
+    <message>
+        <source>Looking up %1…</source>
+        <translation>正在查找 %1…</translation>
+    </message>
+    <message>
+        <source>Installing %1…</source>
+        <translation>正在安装 %1…</translation>
+    </message>
+    <message>
+        <source>Loading changelog…</source>
+        <translation>正在载入更新日志…</translation>
+    </message>
+    <message>
+        <source>Backups</source>
+        <translation>备份</translation>
+    </message>
+    <message>
+        <source>Restore default icon</source>
+        <translation>恢复默认图标</translation>
+    </message>
+    <message>
+        <source>Download categories as a menu</source>
+        <translation>下载分类显示为菜单</translation>
+    </message>
+    <message>
+        <source>Download cards</source>
+        <translation>下载卡片</translation>
+    </message>
+    <message>
+        <source>Download list density</source>
+        <translation>下载列表密度</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>宽松</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>紧凑</translation>
+    </message>
+    <message>
+        <source>Bold text</source>
+        <translation>粗体文字</translation>
+    </message>
+    <message>
+        <source>Before launching</source>
+        <translation>启动前</translation>
+    </message>
+    <message>
+        <source>Check mods before launching</source>
+        <translation>启动前检查模组</translation>
+    </message>
+    <message>
+        <source>Back up worlds before launching</source>
+        <translation>启动前备份存档</translation>
+    </message>
+    <message>
+        <source>Backups kept per world</source>
+        <translation>每个存档保留的备份数</translation>
+    </message>
+    <message>
+        <source>The check looks for mods made for another loader, mods installed twice, required mods that are missing and a Java that does not fit, and offers to fix them. Only worlds changed since their last backup are saved; the instance editor's Worlds › Backups restores them.</source>
+        <translation>检查会找出给其他加载器的模组、重复安装的模组、缺少的前置模组和不匹配的 Java，并提供修复。只备份自上次备份以来有改动的存档；可在实例编辑器的 存档 › 备份 中还原。</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>列表</translation>
+    </message>
+    <message>
+        <source>Cards</source>
+        <translation>卡片</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>收藏</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>显示全部</translation>
+    </message>
+    <message>
+        <source>No favorites here yet · Star a project to keep it for later</source>
+        <translation>这里还没有收藏 · 点星标把项目留到以后</translation>
+    </message>
+    <message>
+        <source>Remove from Favorites</source>
+        <translation>取消收藏</translation>
+    </message>
+    <message>
+        <source>Add to Favorites</source>
+        <translation>加入收藏</translation>
+    </message>
+    <message>
+        <source>Import from launcher…</source>
+        <translation>从其他启动器导入…</translation>
+    </message>
+    <message>
+        <source>Check the mods before starting</source>
+        <translation>启动前请检查模组</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up. Starting anyway.</source>
+        <translation>有存档备份失败，仍然启动。</translation>
+    </message>
+    <message>
+        <source>Worlds backed up</source>
+        <translation>存档已备份</translation>
+    </message>
+    <message>
+        <source>Launch cancelled</source>
+        <translation>已取消启动</translation>
+    </message>
+    <message>
+        <source>This instance now uses Java %1</source>
+        <translation>此实例现在使用 Java %1</translation>
+    </message>
+    <message>
+        <source>Java %1 will be downloaded when the game starts</source>
+        <translation>游戏启动时会下载 Java %1</translation>
+    </message>
+    <message>
+        <source>Could not change the mod files. Open the mods folder to fix them by hand.</source>
+        <translation>无法修改模组文件，请打开模组文件夹手动处理。</translation>
+    </message>
+    <message>
+        <source>Game crashed.</source>
+        <translation>游戏崩溃了。</translation>
+    </message>
+    <message>
+        <source>The game crashed</source>
+        <translation>游戏崩溃了</translation>
+    </message>
+    <message>
+        <source>Required mods are missing</source>
+        <translation>缺少前置模组</translation>
+    </message>
+    <message>
+        <source>%1, needed by %2</source>
+        <translation>%1（%2 需要）</translation>
+    </message>
+    <message>
+        <source>Install these mods, or remove the mods that need them:</source>
+        <translation>请安装这些模组，或移除需要它们的模组：</translation>
+    </message>
+    <message>
+        <source>Install %1</source>
+        <translation>安装 %1</translation>
+    </message>
+    <message>
+        <source>Install missing mods</source>
+        <translation>安装缺少的模组</translation>
+    </message>
+    <message>
+        <source>Two mods cannot be used together</source>
+        <translation>有两个模组不能一起使用</translation>
+    </message>
+    <message>
+        <source>%1 does not work with another installed mod.</source>
+        <translation>%1 与另一个已安装的模组不兼容。</translation>
+    </message>
+    <message>
+        <source>A mod is installed twice</source>
+        <translation>有模组装了两份</translation>
+    </message>
+    <message>
+        <source>Keep one copy of each mod. The newest file is kept, the others are disabled.</source>
+        <translation>每个模组只留一份：保留最新的文件，其余停用。</translation>
+    </message>
+    <message>
+        <source>Keep the newest %1 and start again</source>
+        <translation>保留最新的 %1 并重新启动</translation>
+    </message>
+    <message>
+        <source>Keep the newest copy and start again</source>
+        <translation>保留最新的一份并重新启动</translation>
+    </message>
+    <message>
+        <source>Some mods are for another loader</source>
+        <translation>有模组是给其他加载器的</translation>
+    </message>
+    <message>
+        <source>These files do not work with %1:</source>
+        <translation>这些文件不能在 %1 上使用：</translation>
+    </message>
+    <message>
+        <source>Disable them and start again</source>
+        <translation>停用它们并重新启动</translation>
+    </message>
+    <message>
+        <source>A mod could not change the game</source>
+        <translation>有模组无法修改游戏</translation>
+    </message>
+    <message>
+        <source>The mods cannot load together</source>
+        <translation>这些模组无法一起加载</translation>
+    </message>
+    <message>
+        <source>A mod failed while the game was loading.</source>
+        <translation>游戏加载时有模组出错。</translation>
+    </message>
+    <message>
+        <source>This game needs another Java</source>
+        <translation>此游戏需要其他版本的 Java</translation>
+    </message>
+    <message>
+        <source>A mod or the game needs Java %1.</source>
+        <translation>某个模组或游戏本身需要 Java %1。</translation>
+    </message>
+    <message>
+        <source>Use Java %1 and start again</source>
+        <translation>使用 Java %1 并重新启动</translation>
+    </message>
+    <message>
+        <source>The game ran out of memory</source>
+        <translation>游戏内存不足</translation>
+    </message>
+    <message>
+        <source>%1 MiB is allocated now.</source>
+        <translation>当前分配了 %1 MiB。</translation>
+    </message>
+    <message>
+        <source>Allocate %1 GB and start again</source>
+        <translation>分配 %1 GB 并重新启动</translation>
+    </message>
+    <message>
+        <source>This computer has no more memory to give. Remove some mods or lower the render distance.</source>
+        <translation>这台电脑没有更多内存可分配了，请移除一些模组或调低渲染距离。</translation>
+    </message>
+    <message>
+        <source>Not enough free memory for the game</source>
+        <translation>可用内存不足，无法启动游戏</translation>
+    </message>
+    <message>
+        <source>The game asked for %1 MiB, more than this computer has free now.</source>
+        <translation>游戏请求了 %1 MiB，超过了这台电脑当前的可用内存。</translation>
+    </message>
+    <message>
+        <source>The graphics driver stopped the game</source>
+        <translation>显卡驱动让游戏停止了</translation>
+    </message>
+    <message>
+        <source>Update the graphics driver. On a laptop, make sure the game uses the dedicated graphics.</source>
+        <translation>请更新显卡驱动。笔记本电脑请确认游戏使用的是独立显卡。</translation>
+    </message>
+    <message>
+        <source>NeoForge stopped at the same startup timing fault twice</source>
+        <translation>NeoForge 连续两次在同一启动时序错误处停下</translation>
+    </message>
+    <message>
+        <source>Start again</source>
+        <translation>重新启动</translation>
+    </message>
+    <message>
+        <source>Java could not start the game</source>
+        <translation>Java 无法启动游戏</translation>
+    </message>
+    <message>
+        <source>No known cause was found. The crash report says what the game was doing.</source>
+        <translation>没有找到已知原因。崩溃报告里记录了游戏当时在做什么。</translation>
+    </message>
+    <message>
+        <source>Crash report</source>
+        <translation>崩溃报告</translation>
+    </message>
+    <message>
+        <source>Game log</source>
+        <translation>游戏日志</translation>
+    </message>
+    <message>
+        <source>Java crash log</source>
+        <translation>Java 崩溃日志</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up.</source>
+        <translation>有存档无法备份。</translation>
+    </message>
+    <message>
+        <source>This instance has no worlds yet.</source>
+        <translation>此实例还没有存档。</translation>
+    </message>
+    <message>
+        <source>Backed up 1 world.</source>
+        <translation>已备份 1 个存档。</translation>
+    </message>
+    <message>
+        <source>Backed up %1 worlds.</source>
+        <translation>已备份 %1 个存档。</translation>
+    </message>
+    <message>
+        <source>Close the game before restoring a world.</source>
+        <translation>请先关闭游戏再还原存档。</translation>
+    </message>
+    <message>
+        <source>World restored</source>
+        <translation>存档已还原</translation>
+    </message>
+    <message>
+        <source>Close the game before undoing an update.</source>
+        <translation>请先关闭游戏再撤销更新。</translation>
+    </message>
+    <message>
+        <source>The last update was undone</source>
+        <translation>已撤销上次更新</translation>
+    </message>
+    <message>
+        <source>Some files could not be put back</source>
+        <translation>有些文件无法还原</translation>
+    </message>
+    <message>
+        <source>Finish the current installation before importing.</source>
+        <translation>请等当前安装完成后再导入。</translation>
+    </message>
+    <message>
+        <source>Imported 1 instance</source>
+        <translation>已导入 1 个实例</translation>
+    </message>
+    <message>
+        <source>Imported %1 instances</source>
+        <translation>已导入 %1 个实例</translation>
+    </message>
+    <message>
+        <source>Imported %1, could not import: %2</source>
+        <translation>已导入 %1，无法导入：%2</translation>
+    </message>
+    <message>
+        <source>Importing %1 (%2 of %3)…</source>
+        <translation>正在导入 %1（%2/%3）…</translation>
+    </message>
+    <message>
+        <source>This backup is not available.</source>
+        <translation>此备份不可用。</translation>
+    </message>
+    <message>
+        <source>Could not back up the current world first.</source>
+        <translation>无法先备份当前存档。</translation>
+    </message>
+    <message>
+        <source>Could not move the current world aside.</source>
+        <translation>无法移开当前存档。</translation>
+    </message>
+    <message>
+        <source>Could not unpack the backup.</source>
+        <translation>无法解压备份。</translation>
+    </message>
+    <message>
+        <source>Favorited</source>
+        <translation>已收藏</translation>
+    </message>
+    <message>
+        <source>Favorite</source>
+        <translation>收藏</translation>
+    </message>
+    <message>
+        <source>1 mod</source>
+        <translation>1 个模组</translation>
+    </message>
+    <message>
+        <source>1 world</source>
+        <translation>1 个存档</translation>
+    </message>
+    <message>
+        <source>Startup animation</source>
+        <translation>启动动画</translation>
+    </message>
+    <message>
+        <source>Use startup animation</source>
+        <translation>使用启动动画</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>窗口</translation>
+    </message>
+    <message>
+        <source>Home cards</source>
+        <translation>主页卡片</translation>
+    </message>
+    <message>
+        <source>Download page</source>
+        <translation>下载页</translation>
+    </message>
+    <message>
+        <source>Memory and Java</source>
+        <translation>内存与 Java</translation>
+    </message>
+    <message>
+        <source>Popular</source>
+        <translation>热门</translation>
+    </message>
+    <message>
+        <source>Optimization</source>
+        <translation>优化</translation>
+    </message>
+    <message>
+        <source>Utility</source>
+        <translation>实用工具</translation>
+    </message>
+    <message>
+        <source>Libraries</source>
+        <translation>前置库</translation>
+    </message>
+    <message>
+        <source>Technology</source>
+        <translation>科技</translation>
+    </message>
+    <message>
+        <source>Magic</source>
+        <translation>魔法</translation>
+    </message>
+    <message>
+        <source>Adventure</source>
+        <translation>冒险</translation>
+    </message>
+    <message>
+        <source>Decoration</source>
+        <translation>装饰</translation>
+    </message>
+    <message>
+        <source>World Generation</source>
+        <translation>世界生成</translation>
+    </message>
+    <message>
+        <source>Mobs</source>
+        <translation>生物</translation>
+    </message>
+    <message>
+        <source>Equipment</source>
+        <translation>装备</translation>
+    </message>
+    <message>
+        <source>Food</source>
+        <translation>食物</translation>
+    </message>
+    <message>
+        <source>Transportation</source>
+        <translation>交通运输</translation>
+    </message>
+    <message>
+        <source>Realistic</source>
+        <translation>写实</translation>
+    </message>
+    <message>
+        <source>Vanilla-like</source>
+        <translation>原版风格</translation>
+    </message>
+    <message>
+        <source>Fantasy</source>
+        <translation>奇幻</translation>
+    </message>
+    <message>
+        <source>Cartoon</source>
+        <translation>卡通</translation>
+    </message>
+    <message>
+        <source>Path Tracing</source>
+        <translation>光线追踪</translation>
+    </message>
+    <message>
+        <source>Low-end PCs</source>
+        <translation>低配电脑</translation>
+    </message>
+    <message>
+        <source>Simplistic</source>
+        <translation>简约</translation>
+    </message>
+    <message>
+        <source>Themed</source>
+        <translation>主题</translation>
+    </message>
+    <message>
+        <source>Interface</source>
+        <translation>界面</translation>
+    </message>
+    <message>
+        <source>Models</source>
+        <translation>模型</translation>
+    </message>
+    <message>
+        <source>Tweaks</source>
+        <translation>小改动</translation>
+    </message>
+    <message>
+        <source>Challenging</source>
+        <translation>高难度</translation>
+    </message>
+    <message>
+        <source>Quests</source>
+        <translation>任务</translation>
+    </message>
+    <message>
+        <source>Kitchen Sink</source>
+        <translation>大杂烩</translation>
+    </message>
+    <message>
+        <source>Lightweight</source>
+        <translation>轻量</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>多人游戏</translation>
+    </message>
+    <message>
+        <source>See All</source>
+        <translation>查看全部</translation>
+    </message>
+    <message>
+        <source>Most Downloaded</source>
+        <translation>下载最多</translation>
+    </message>
+    <message>
+        <source>Card corners</source>
+        <translation>卡片圆角</translation>
+    </message>
+    <message>
+        <source>Space between cards</source>
+        <translation>卡片间距</translation>
+    </message>
+    <message>
+        <source>Tight</source>
+        <translation>紧凑</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <translation>宽松</translation>
+    </message>
+    <message>
+        <source>Rows per section</source>
+        <translation>每个分类的排数</translation>
+    </message>
+    <message>
+        <source>Summaries on cards</source>
+        <translation>卡片上显示简介</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>直角</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <translation>圆角</translation>
+    </message>
+    <message>
+        <source>Compatible only</source>
+        <translation>只看兼容的</translation>
+    </message>
+    <message>
+        <source>Waiting…</source>
+        <translation>等待中…</translation>
+    </message>
+    <message>
+        <source>Version…</source>
+        <translation>版本…</translation>
+    </message>
+    <message>
+        <source>Nothing here works with %1</source>
+        <translation>这里没有适用于 %1 的内容</translation>
+    </message>
+    <message>
+        <source>Clear Search</source>
+        <translation>清除搜索</translation>
+    </message>
+    <message>
+        <source>%1 downloads</source>
+        <translation>%1 次下载</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>%1 更新</translation>
+    </message>
+    <message>
+        <source>Apple-style font (Inter + MiSans)</source>
+        <translation>苹果风格字体（Inter + MiSans）</translation>
+    </message>
+    <message>
+        <source>Include Liquid Glass settings</source>
+        <translation>包含液态玻璃参数</translation>
+    </message>
+    <message>
+        <source>Downloading… %1%</source>
+        <translation>正在下载… %1%</translation>
+    </message>
+    <message>
+        <source>%1 MB download</source>
+        <translation>需下载 %1 MB</translation>
+    </message>
+    <message>
+        <source>The downloaded font was damaged and has been discarded. Turn the switch on to try again.</source>
+        <translation>下载的字体文件已损坏，已丢弃。重新打开开关可再试一次。</translation>
+    </message>
+    <message>
+        <source>The font could not be downloaded. Check your network connection, then turn the switch on again.</source>
+        <translation>字体下载失败。请检查网络连接，然后重新打开开关。</translation>
+    </message>
+    <message>
+        <source>The font could not be saved. The launcher's folder may be read-only, or the disk may be full.</source>
+        <translation>字体无法保存。启动器所在的文件夹可能不可写入，或者磁盘已满。</translation>
+    </message>
+    <message>
+        <source>Download complete</source>
+        <translation>下载完成</translation>
+    </message>
+    <message>
+        <source>Updated 1 file</source>
+        <translation>已更新 1 个文件</translation>
+    </message>
+    <message>
+        <source>Updated %1 files</source>
+        <translation>已更新 %1 个文件</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>好</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>是</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>否</translation>
+    </message>
+    <message>
+        <source>Abort</source>
+        <translation>中止</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>忽略</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>应用</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>帮助</translation>
+    </message>
+    <message>
+        <source>Show Details…</source>
+        <translation>显示详情…</translation>
+    </message>
 </context>
 </TS>

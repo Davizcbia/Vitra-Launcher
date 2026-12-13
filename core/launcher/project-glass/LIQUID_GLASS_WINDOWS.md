@@ -23,6 +23,81 @@
 里可能过期的产物；`liquid glass test/run_tests.cmd` 对 Glass Lab 测试做同样的事。
 后文记录了此前实现；与上述不同的窗口遮罩和侧栏光晕方式以本节为准。
 
+## HDR 与高位深输出
+
+Windows 开启 HDR 时，主窗口改用 16 位浮点 scRGB 交换链（`HdrOutput.h`），10 bit、12 bit
+面板拿到的画面不再先被截成 8 bit。Qt Quick 自己不做颜色管理：scRGB 交换链收到的仍是
+sRGB 编码值，直接显示会又暗又灰（实测灰 #808080 读回 0.502，应为约 1.29）。因此窗口的
+全部内容先画进一个 RGBA16F 图层，最后一遍 `shaders/hdroutput.frag` 解码成线性光并乘以
+Windows“SDR 内容亮度”（SDR 白电平 / 80 尼特），每秒随系统设置更新。
+
+- 交换链格式在窗口原生表面创建时（早于首帧）通过窗口属性 `_qt_sg_hdr_format` 设定，
+  只作用于主窗口；独立的弹出窗口保持 SDR。显示器未开 HDR 时 Qt 回退到 8 bit，图层不启用，
+  渲染与以前完全相同。
+- 设置 › 外观：“HDR output”（重启生效，默认开），“SDR content curve”：Gamma 2.2
+  （默认，与 SDR 显示器一致，暗部更深）或 sRGB（与 Windows 自己映射 SDR 程序的方式一致）。
+- 环境变量 `VITRA_HDR=0` 临时关闭；设置了 `QSG_RHI_HDR` 时让位给 Qt 自己的处理。
+- 实测（HDR 开，SDR 白 480 尼特）：sRGB 曲线与 SDR 交换链经 DWM 合成后的结果逐像素一致
+  （中位相对误差 0.06%），Gamma 2.2 暗部约深 37%，白色同为 6.0（480 尼特）。
+
+## 下拉菜单（参考 glisse Menu）
+
+Windows 上的 `GlassSelect` 弹出层照 glisse `menu.tsx` 的展开方式实现（macOS 原生路径不变）：
+
+- 卡片盖在选择框上、靠选择框右边缘对齐；下方放不下时从选择框底部向上升（glisse `rises()`）。
+- 形变由阻尼弹簧驱动（`GlisseSpring`，打开 600/46；收回见下），按 glisse 的
+  FALL / INSET / TILT 三张表：选择框的玻璃先收窄，带着最多约 11° 的倾斜落下，成为
+  一滴“上窄下宽”的水滴，再胀成胶囊，最后圆角收到 20 落定成卡片。
+- 水滴的椭圆圆角和模糊由 `shaders/menumorph.frag` 在图层上裁出；选择框文字随玻璃
+  移动、模糊并淡出（与原文字交叉淡化），选项先放大、模糊，裁在水滴里逐渐清晰。
+- 与 glisse 的差别：glisse 的触发器是 40 px 方形图标，这里是宽选择框，所以“先变高”
+  从选择框高度起步，向内收的距离也限制在约一个图标宽度。
+- 行高 32、字号 14；一块圆角 14 的底板标出指针下的行，首次原地出现，之后在行间滑动。
+- 按住：卡片放大约 5 px、略微提亮，并被指针拉动（最多 7 px，带阻尼）；在哪行松手选哪行。
+- 减少动态效果时直接显示/隐藏。
+
+- 收回（2026-12-08 按用户反馈改，参考 iOS 菜单收起）：不再倒放打开过程。卡片保持
+  直立、不下坠，从卡片的矩形直接插值回选择框的矩形（圆角 20 → 选择框的胶囊），
+  弹簧为临界阻尼 380/39，无回弹，约 0.3 s；选项在前半程淡出，玻璃在 t<0.3 时边缩边淡，
+  选择框自身的底和文字在同一段淡回；收回时不显示随玻璃移动的选择框文字（避免两层“100%”）。
+
+## 搜索条（参考 macOS Tahoe Spotlight）
+
+下载页搜索条（`SpotlightSearchField`）：指针移到搜索条上（且没有输入文字）时，右端缩回，
+从里面“挤出”一滴玻璃，拉成一串后分成 5 个圆形按钮（版本 / 模组 / 光影 / 资源包 / 整合包），
+点击切换下载分类；移开（延迟 220 ms）或开始输入时收回。
+
+研究依据：YouTube 上两段 macOS 26 Spotlight 实机录屏（7zrFF4mjcLw、4qqnYJuOrOs），
+在浏览器里按 1/30 s 逐帧看：
+- 展开约 0.3–0.4 s：搜索条右端先回缩（约 0.13 s 到位）；末端拉出一段带细颈的半透明鼓包，
+  细颈断开成一团带波浪边的液滴（约 0.13–0.15 s）；液滴向右拉长成 4 个相连的“珠子”，颈越来越细，
+  最后断成独立的圆（约 0.3 s）；图标先模糊后清晰；圆的直径等于搜索条高度，间距约 0.2 倍直径，
+  展开后总宽度和原来的搜索条一样。
+- 收回约 0.15–0.2 s，无回弹：圆向左挤回条末端，变成一条带波浪边的模糊尾巴，被延长的搜索条吞掉。
+- 触发：指针靠近搜索框时出现（视频字幕 “move the pointer up toward the Spotlight search field”），
+  开始打字时收回。
+
+实现：
+- 一整块和搜索条同材质的玻璃（`GlassPane`，大小 = 整个搜索条）。液态玻璃开启时，形状直接交给
+  `liquidglass.frag` 的胶囊链模式（`capsuleConfig.z = -2`，最多 6 个形状：条 + 5 个圆，
+  经 `GlassSurface.chain*` 传入）：折射、亮边、高光都沿融合后的形状计算，动画中不会丢高光。
+  条和第一个圆之间的融合半径（`chainFirstJoin`）先消失（液滴先脱离），圆和圆之间的
+  （`chainJoin`）后消失（后分开）。液态玻璃关闭时退回图层裁剪：`shaders/liquidunion.frag`
+  把同一块玻璃裁成平滑并集，条外透明度 0.45→1，切口补一条亮边。
+- 整个形状限制在搜索条高度以内：几个圆收在一起时，平滑并集会层层叠加往外胀，
+  曾在收回末尾把条顶出一个鼓包、最后突然消失（“卡一下”）。
+- 设置 › 外观 “Spotlight-style download search”（聚焦式下载搜索条，默认开，仅 Windows）。
+  开且侧边栏收起时：分类行去掉（由搜索条的圆按钮代替），工具栏并成一行——提供方、搜索条、
+  圆形 Refresh（加载时图标旋转）、加载器（仅模组）、排序。侧边栏展开
+  时用原来的搜索条（分类在侧边栏里），但开关开着时 Refresh 仍是圆形按钮；开关关闭时：
+  搜索条、分类行、Refresh 全部恢复原样。
+- 圆形按钮（分类、刷新）的悬停提示是液态玻璃小胶囊（`GlassHint`）：悬停约 0.45 s 后在按钮下方
+  淡入并轻微放大，移开即消失。
+- 两个弹簧（`GlisseSpring`）：条末端 900/60（临界阻尼）；圆 95/14（ζ≈0.72，略回弹），晚 16 ms 出发。
+  圆从行内约 1/3 处的一团出发同时散开，越远的越快，形成拉长的链；收回两者都用 900/60。
+- 图标随进度从 0.7 倍放大、由模糊（`MenuMorphEffect` 的模糊）变清晰；当前分类的圆带强调色。
+- 只在 Windows 自绘窗口上启用；减少动态效果时直接切换。录屏核对过：240 Hz 下逐帧与视频顺序一致。
+
 macOS 上由 AppKit `NSGlassEffectView` 绘制的元素，在 Windows 上改用
 `liquid glass test` 调试器里的同一套渲染器：`LiquidGlass.qml` + `shaders/liquidglass.frag`。
 调试器直接读取这两个文件，因此在调试器里改 shader 或调参，看到的就是启动器的效果。
@@ -109,6 +184,69 @@ QML 设置页改为 iPadOS / macOS 设置的分组样式：顶部标题卡片（
 浮层不在 `contentScene` 内，所以不会采到自己。页面 z=12，浮层 z≥40，层级未改变。
 每组纹理有清晰和半分辨率模糊两份；只有雾化大于 0 时才生成模糊纹理（当前调好的参数雾化为 0）。
 
+每块玻璃在取样纹理里的位置（`LiquidGlass.sceneRect`）由 C++ 的 `SceneRect`（`SceneRect.h`）算。
+它监听 surface 和 viewport 全部祖先的几何、缩放、旋转和父项变化，每帧在 polish 阶段统一算一次，
+算出的值在同一帧同步给 shader，所以玻璃不会落后于下面的内容。原先的 QML 绑定会遍历全部祖先，
+任何一个祖先变化都要重算一次（JS，每块玻璃都算），滚动和侧栏动画时是主线程最大的开销。
+
+## 滚动边缘（下载页）
+
+下载页的列表滚到浮动工具栏下面时，`ScrollEdgeBlur`（`shaders/scrolledge.frag`）在窗口顶部到工具栏下沿铺一条渐变模糊：
+取样页面截图的两级模糊（`sceneFrostTexture` 轻、`sceneSoftTexture` 重），越往上越模糊并略微压暗，
+在工具栏下方 28 pt 内淡出到清晰的列表。它在页面之上、导航和工具栏之下（z 45），
+所以工具栏玻璃取样的仍是清晰页面。列表在顶部时不显示，开始滚动后 40 pt 内淡入。关闭液态玻璃时退回为窗口底色的渐变遮罩。
+
+## 启动与性能
+
+日志里的 `Startup: first frame N ms after the process started` 记录从进程启动到首帧的耗时。
+本机实测从 1.8–2.2 s 降到约 0.9 s，做法如下：
+
+- **页面按需创建**：实例编辑、设置、下载、项目详情四个页面放在 `Loader` 里（`instanceEditorLoader` 等）。
+  当前页同步创建；窗口出来约 0.7 s 后（`pagesWarm`），其余页面再用异步 Loader 分帧建好，第一次打开不卡。
+  页面外部只通过 `xxxLoader.item` 访问页面内容（例如 `syncEditorFields` 用 `item.nameField`）。
+  macOS 的原生材质要读页面里的元素，所以那里仍然一启动就全部创建（`eagerPages`）。
+- **实例同步**：`syncPrismInstances` 一次性整批增删行，只 `set` 真正变化的行；第一次同步也复用设置里恢复的行。
+  模型每变一次，卡片排序、侧栏和菜单都要整体重算一遍，原来逐行修改时启动要重算 6 次以上。
+- **后台预热**（`StartupWarmup.h`，在核心加载设置、实例、账号的同时运行）：
+  - 字体：界面字体带中文回退时，Qt 第一次匹配会枚举全部已安装字体（本机 360 个，约 0.3 s）。
+  - 显卡驱动：窗口第一次显示时，渲染线程创建 D3D11 设备要加载并打开驱动（约 0.2 s）。
+    预热时先建一个临时设备，首帧画完就释放。
+  - 预热期间，核心的控制台字体在 Windows 上直接用 “Courier New”，不再去解析字体，免得等预热线程。
+- **着色器预编译**（`CMakeLists.txt` 的 `PG_SHADER_PRECOMPILE`）：Windows 上 `qt_add_shaders` 带 `PRECOMPILE`，
+  `.qsb` 里直接是 D3D 字节码（DXBC）。原来只有 HLSL 源码，每次更新、显卡驱动更新或 Qt 管线缓存被清后的第一次启动，
+  都要在运行时编译，首帧多 0.55 s（`QSG_RHI_DISABLE_DISK_CACHE=1` 可复现）。
+- **自动强调色**：`autoAccent` 只在主题为 Auto 时计算；原来每次启动都解码整张自定义壁纸取色（大图约 80 ms）。
+- **其他**：`import QtQuick.Controls.Basic` 直接指定样式（编译期解析，少一次运行时样式查找）。
+  核心就绪后立即创建界面，不再等 30 ms 轮询。
+  `onAfterAnimating`（每帧把几何信息交给 macOS 原生材质）只在 macOS 上连接。
+
+用 `qmlprofiler` 分析时，需要在 `QQmlApplicationEngine` 创建前临时调用 `QQmlDebuggingEnabler::enableDebugging(true)`。
+
+### 性能模式
+
+Settings → **Liquid Glass** → **Performance mode**（`appRoot.performanceMode`，默认关），给弱显卡用：
+
+- **保留液态玻璃**：顶部导航栏和搜索按钮（`navGlassGroup`）、账号按钮、右上角搜索、底部启动条，以及打开时的菜单。
+  这些在 `GlassSurface` 上标了 `primaryGlass: true`。
+- **其余玻璃改成普通磨砂**（`LiquidGlass.lite`，`shaders/frostedglass.frag`）：输入和色调与液态玻璃相同，
+  但没有折射、边缘高光、色散和指针反馈。形状只算一次（液态玻璃为求法线和阴影要算 6 次），模糊背景只采样一次。
+  卡片的 `cardStyle`（柔化模糊、亮背景压暗、标题对比）保留。
+- **截图与模糊**（`glassCaptureScale`）：页面截图 `sceneSharpTexture` 降到半尺寸，两路模糊在半尺寸上做；
+  `glassPixelRatio` 固定为 1，高 DPI 屏不再按屏幕倍率截图。
+
+测量（每帧 GPU 时间；画面滚动时）：
+
+| | 本机独显 | 软件渲染 WARP（模拟弱显卡） |
+|---|---|---|
+| 液态玻璃（默认） | 0.36 ms | 27–30 ms |
+| 性能模式 | 0.33 ms | 13.5 ms |
+| 关闭液态玻璃 | 0.06 ms | 3.0 ms |
+
+玻璃的大部分开销在“页面变化时把整个页面（卡片、图片、卡片自己的玻璃）重画进截图”，不在模糊。
+强显卡上这一步只是固定开销，像素多少影响不大；弱显卡受填充率限制，截图减半和轻量着色器各省一大块。
+测法：`QSG_RHI_PROFILE=1` 打开 D3D11 时间戳，`afterFrameEnd` 里读 `lastCompletedGpuTime()`；
+`QSG_RHI_PREFER_SOFTWARE_RENDERER=1` 改用 WARP。
+
 ## 参数与调试接口
 
 `GlassTuning.qml` 保存全部参数，格式与调试器的 JSON（version 3）相同。
@@ -128,7 +266,7 @@ QML 设置页改为 iPadOS / macOS 设置的分组样式：顶部标题卡片（
 仓库根目录运行 `build_windows.cmd`（`--no-run` 只构建）。vcpkg 位于 `core\cmake\vcpkg`
 （提交 `0e5030f`；不存在时改用 `VCPKG_ROOT`）。需要 Qt 6.12 msvc2022_64、VS 2022 和 JDK 17
 （Prism 的 Java 辅助程序以 Java 7 为目标，JDK 21 的 javac 会拒绝）。
-shader 由 `qt_add_shaders` 编译进 `qrc:/pgshaders/liquidglass.frag.qsb`。
+shader 由 `qt_add_shaders` 编译进 `qrc:/pgshaders/liquidglass.frag.qsb`（性能模式用 `frostedglass.frag.qsb`）。
 
 构建后脚本把 `jars`、Qt 库和 QML 模块部署到 `core\build-win11\Release`，
 之后可以直接双击 `prismlauncher.exe` 运行。依赖使用项目自带的静态 triplet，不需要额外 DLL。

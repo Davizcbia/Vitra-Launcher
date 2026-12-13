@@ -103,7 +103,8 @@ TestCase {
         function red(x,y) { return img.red(Math.floor(x*s),Math.floor(y*s)) }
         compare(red(15,70),32,"Left side stays neutral")
         compare(red(120,70),32,"No wash outside the edge region")
-        verify(red(230,70)>red(160,70)+30,"Colour concentrated at the right edge")
+        verify(red(230,70)>red(160,70)+30,
+               "Colour concentrated at the right edge (edge red: " + red(230,70) + ", interior red: " + red(160,70) + ")")
         verify(img.green(Math.floor(230*s),Math.floor(230*s))>img.green(Math.floor(230*s),Math.floor(70*s)),"Keep vertical artwork colours")
     }
     function test_selection_drag_and_bounce() {

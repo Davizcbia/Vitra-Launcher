@@ -178,6 +178,15 @@ void Request::executeTask()
     m_lastProgressTime = std::chrono::steady_clock::now();
     m_lastProgressBytes = 0;
 
+#ifdef LAUNCHER_APPLICATION
+    // Speed limit: Qt's HTTP/2 keeps receiving whatever the reply's buffer size,
+    // so a limited download would arrive at full speed (GitHub, CDNs).
+    const bool speedLimited = m_httpMethod == HttpMethod::Get && APPLICATION->settings()->get("DownloadSpeedLimit").toInt() > 0;
+    if (speedLimited) {
+        request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    }
+#endif
+
     auto* rep = getReply(request);
     if (rep == nullptr) {  // it failed
         return;
@@ -185,7 +194,9 @@ void Request::executeTask()
     m_reply.reset(rep);
 #ifdef LAUNCHER_APPLICATION
     // Speed limit: bound the reply buffer so unread data holds back the socket.
-    if (m_httpMethod == HttpMethod::Get && APPLICATION->settings()->get("DownloadSpeedLimit").toInt() > 0) {
+    m_throttleTailOpen = false;
+    m_throttledBytes = 0;
+    if (speedLimited) {
         rep->setReadBufferSize(DownloadThrottle::replyBufferBytes);
     }
 #endif
@@ -449,6 +460,23 @@ void Request::downloadFinished()
         return;
     }
 
+#ifdef LAUNCHER_APPLICATION
+    // Speed limit: everything has arrived, but the rest is still read at the limit
+    if (m_httpMethod == HttpMethod::Get && m_reply->bytesAvailable() > 0 && APPLICATION->settings()->get("DownloadSpeedLimit").toInt() > 0) {
+        downloadReadyRead();
+        if (m_state == State::Failed) {
+            m_sink->abort();
+            emit failed(m_failReason);
+            emit finished();
+            return;
+        }
+        if (m_reply->bytesAvailable() > 0) {
+            scheduleThrottledRead();
+            return;
+        }
+    }
+#endif
+
     // make sure we got all the remaining data, if any
     auto data = m_reply->readAll();
     if (!data.isEmpty()) {
@@ -498,6 +526,13 @@ void Request::downloadReadyRead()
                 return;
             }
             data = m_reply->read(allowed);
+            m_throttledBytes += data.size();
+            const auto length = m_reply->header(QNetworkRequest::ContentLengthHeader);
+            if (!m_throttleTailOpen && (!length.isValid() || length.toLongLong() - m_throttledBytes <= DownloadThrottle::tailBytes)) {
+                m_throttleTailOpen = true;
+                // Not from within readyRead: it makes the reply read on at once.
+                QMetaObject::invokeMethod(m_reply.get(), [reply = m_reply.get()] { reply->setReadBufferSize(0); }, Qt::QueuedConnection);
+            }
         } else
 #endif
         {
@@ -527,7 +562,11 @@ void Request::scheduleThrottledRead()
     QTimer::singleShot(DownloadThrottle::retryMs, this, [this] {
         m_throttledReadPending = false;
         if (m_reply && m_state == State::Running) {
-            downloadReadyRead();
+            if (m_reply->isFinished()) {
+                downloadFinished();
+            } else {
+                downloadReadyRead();
+            }
         }
     });
 }
@@ -540,6 +579,9 @@ auto Request::abort() -> bool
         disconnect(m_reply.get(), &QNetworkReply::errorOccurred, nullptr, nullptr);
         m_reply->abort();
     } else {
+        if (m_reply && m_reply->bytesAvailable() > 0) {  // still being read at the speed limit
+            m_sink->abort();
+        }
         emit aborted();
         emit finished();
     }

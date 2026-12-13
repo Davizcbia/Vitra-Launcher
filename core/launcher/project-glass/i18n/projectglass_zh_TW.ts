@@ -3375,5 +3375,269 @@
         <source>Text shadow</source>
         <translation>文字陰影</translation>
     </message>
+    <message>
+        <source>Spotlight-style download search</source>
+        <translation>聚焦式下載搜尋列</translation>
+    </message>
+    <message>
+        <source>Use startup animation</source>
+        <translation>使用啟動動畫</translation>
+    </message>
+    <message>
+        <source>Popular</source>
+        <translation>熱門</translation>
+    </message>
+    <message>
+        <source>Optimization</source>
+        <translation>最佳化</translation>
+    </message>
+    <message>
+        <source>Utility</source>
+        <translation>實用工具</translation>
+    </message>
+    <message>
+        <source>Libraries</source>
+        <translation>前置函式庫</translation>
+    </message>
+    <message>
+        <source>Technology</source>
+        <translation>科技</translation>
+    </message>
+    <message>
+        <source>Magic</source>
+        <translation>魔法</translation>
+    </message>
+    <message>
+        <source>Adventure</source>
+        <translation>冒險</translation>
+    </message>
+    <message>
+        <source>Decoration</source>
+        <translation>裝飾</translation>
+    </message>
+    <message>
+        <source>World Generation</source>
+        <translation>世界生成</translation>
+    </message>
+    <message>
+        <source>Mobs</source>
+        <translation>生物</translation>
+    </message>
+    <message>
+        <source>Equipment</source>
+        <translation>裝備</translation>
+    </message>
+    <message>
+        <source>Food</source>
+        <translation>食物</translation>
+    </message>
+    <message>
+        <source>Transportation</source>
+        <translation>交通運輸</translation>
+    </message>
+    <message>
+        <source>Realistic</source>
+        <translation>寫實</translation>
+    </message>
+    <message>
+        <source>Vanilla-like</source>
+        <translation>原版風格</translation>
+    </message>
+    <message>
+        <source>Fantasy</source>
+        <translation>奇幻</translation>
+    </message>
+    <message>
+        <source>Cartoon</source>
+        <translation>卡通</translation>
+    </message>
+    <message>
+        <source>Path Tracing</source>
+        <translation>光線追蹤</translation>
+    </message>
+    <message>
+        <source>Low-end PCs</source>
+        <translation>低階電腦</translation>
+    </message>
+    <message>
+        <source>Simplistic</source>
+        <translation>簡約</translation>
+    </message>
+    <message>
+        <source>Themed</source>
+        <translation>主題</translation>
+    </message>
+    <message>
+        <source>Interface</source>
+        <translation>介面</translation>
+    </message>
+    <message>
+        <source>Models</source>
+        <translation>模型</translation>
+    </message>
+    <message>
+        <source>Tweaks</source>
+        <translation>小調整</translation>
+    </message>
+    <message>
+        <source>Challenging</source>
+        <translation>高難度</translation>
+    </message>
+    <message>
+        <source>Quests</source>
+        <translation>任務</translation>
+    </message>
+    <message>
+        <source>Kitchen Sink</source>
+        <translation>大雜燴</translation>
+    </message>
+    <message>
+        <source>Lightweight</source>
+        <translation>輕量</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>多人遊戲</translation>
+    </message>
+    <message>
+        <source>See All</source>
+        <translation>檢視全部</translation>
+    </message>
+    <message>
+        <source>Most Downloaded</source>
+        <translation>最多下載</translation>
+    </message>
+    <message>
+        <source>Card corners</source>
+        <translation>卡片圓角</translation>
+    </message>
+    <message>
+        <source>Space between cards</source>
+        <translation>卡片間距</translation>
+    </message>
+    <message>
+        <source>Tight</source>
+        <translation>緊湊</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <translation>寬鬆</translation>
+    </message>
+    <message>
+        <source>Rows per section</source>
+        <translation>每個分類的排數</translation>
+    </message>
+    <message>
+        <source>Summaries on cards</source>
+        <translation>卡片上顯示簡介</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>直角</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <translation>圓角</translation>
+    </message>
+    <message>
+        <source>Compatible only</source>
+        <translation>只看相容的</translation>
+    </message>
+    <message>
+        <source>Waiting…</source>
+        <translation>等待中…</translation>
+    </message>
+    <message>
+        <source>Version…</source>
+        <translation>版本…</translation>
+    </message>
+    <message>
+        <source>Nothing here works with %1</source>
+        <translation>這裡沒有適用於 %1 的內容</translation>
+    </message>
+    <message>
+        <source>Clear Search</source>
+        <translation>清除搜尋</translation>
+    </message>
+    <message>
+        <source>%1 downloads</source>
+        <translation>%1 次下載</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>%1 更新</translation>
+    </message>
+    <message>
+        <source>Apple-style font (Inter + MiSans)</source>
+        <translation>蘋果風格字型（Inter + MiSans）</translation>
+    </message>
+    <message>
+        <source>Include Liquid Glass settings</source>
+        <translation>包含液態玻璃參數</translation>
+    </message>
+    <message>
+        <source>Downloading… %1%</source>
+        <translation>正在下載… %1%</translation>
+    </message>
+    <message>
+        <source>%1 MB download</source>
+        <translation>需下載 %1 MB</translation>
+    </message>
+    <message>
+        <source>The downloaded font was damaged and has been discarded. Turn the switch on to try again.</source>
+        <translation>下載的字型檔案已損壞，已捨棄。重新開啟開關可再試一次。</translation>
+    </message>
+    <message>
+        <source>The font could not be downloaded. Check your network connection, then turn the switch on again.</source>
+        <translation>字型下載失敗。請檢查網路連線，然後重新開啟開關。</translation>
+    </message>
+    <message>
+        <source>The font could not be saved. The launcher's folder may be read-only, or the disk may be full.</source>
+        <translation>字型無法儲存。啟動器所在的資料夾可能無法寫入，或者磁碟已滿。</translation>
+    </message>
+    <message>
+        <source>Download complete</source>
+        <translation>下載完成</translation>
+    </message>
+    <message>
+        <source>Updated 1 file</source>
+        <translation>已更新 1 個檔案</translation>
+    </message>
+    <message>
+        <source>Updated %1 files</source>
+        <translation>已更新 %1 個檔案</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>好</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>是</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>否</translation>
+    </message>
+    <message>
+        <source>Abort</source>
+        <translation>中止</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>忽略</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>套用</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>說明</translation>
+    </message>
+    <message>
+        <source>Show Details…</source>
+        <translation>顯示詳細資料…</translation>
+    </message>
 </context>
 </TS>

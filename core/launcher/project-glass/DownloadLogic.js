@@ -26,32 +26,123 @@ function minecraftCatalogue(data, query, sort) {
     rows.sort(function(a, b) { return sort === "Name A–Z" ? a.name.localeCompare(b.name) : stamp(b.date) - stamp(a.date) })
     return rows
 }
-function searchUrl(base, category, query, sort, offset, loader) {
+// Loaders whose mods run on this one: Quilt also runs Fabric's (PackProfile does the same).
+function runsOn(loader) { loader = String(loader || "").toLowerCase(); return loader === "quilt" ? ["quilt", "fabric"] : [loader] }
+// game (optional): only projects with a release for this Minecraft version.
+function searchUrl(base, category, query, sort, offset, loader, tag, limit, game) {
     if (!projectTypes[category]) throw new Error(tr("Unknown project category"))
     var facets = [["project_type:" + projectTypes[category]]]
-    if (category === "Mods" && loader && loader !== "All loaders") facets.push(["categories:" + loader.toLowerCase()])
-    var index = sort === "Newest" ? "newest" : sort === "Updated" ? "updated" : "relevance"
-    return base + "/search?query=" + encodeURIComponent(query) + "&facets=" + encodeURIComponent(JSON.stringify(facets)) + "&index=" + index + "&limit=20&offset=" + offset
+    if (category === "Mods" && loader && loader !== "All loaders") facets.push(runsOn(loader).map(function(l) { return "categories:" + l }))
+    if (game) facets.push(["versions:" + game])
+    if (tag) facets.push(["categories:" + tag])
+    var index = sort === "Newest" ? "newest" : sort === "Updated" ? "updated" : sort === "Most Downloaded" ? "downloads" : "relevance"
+    return base + "/search?query=" + encodeURIComponent(query) + "&facets=" + encodeURIComponent(JSON.stringify(facets)) + "&index=" + index + "&limit=" + (limit || 40) + "&offset=" + offset
+}
+// The Download page's shelves, per category: one sideways row each (Apple Music's
+// browse page; user, 2026-12-12). tag: Modrinth category; cf: words that name the same
+// CurseForge category (its ids are looked up, see curseForgeShelfId). Two rows for
+// the ones most looked at. "" tag: the whole category.
+var shelfSets = {
+    Mods: [
+        { key: "popular", name: "Popular", tag: "", cf: null, rows: 2, large: true, sort: "Most Downloaded" },
+        { key: "optimization", name: "Optimization", tag: "optimization", cf: ["performance"], rows: 2 },
+        { key: "utility", name: "Utility", tag: "utility", cf: ["utility", "qol"], rows: 2 },
+        { key: "library", name: "Libraries", tag: "library", cf: ["library", "api"] },
+        { key: "technology", name: "Technology", tag: "technology", cf: ["technology"] },
+        { key: "magic", name: "Magic", tag: "magic", cf: ["magic"] },
+        { key: "adventure", name: "Adventure", tag: "adventure", cf: ["adventure"] },
+        { key: "decoration", name: "Decoration", tag: "decoration", cf: ["cosmetic", "decoration"] },
+        { key: "worldgen", name: "World Generation", tag: "worldgen", cf: ["world gen", "biomes"] },
+        { key: "storage", name: "Storage", tag: "storage", cf: ["storage"] },
+        { key: "mobs", name: "Mobs", tag: "mobs", cf: ["mobs"] },
+        { key: "equipment", name: "Equipment", tag: "equipment", cf: ["armor", "weapons"] },
+        { key: "food", name: "Food", tag: "food", cf: ["food"] },
+        { key: "transportation", name: "Transportation", tag: "transportation", cf: ["transport"] }
+    ],
+    Shaders: [
+        { key: "popular", name: "Popular", tag: "", cf: null, rows: 2, large: true, sort: "Most Downloaded" },
+        { key: "realistic", name: "Realistic", tag: "realistic", cf: ["realistic"] },
+        { key: "vanilla-like", name: "Vanilla-like", tag: "vanilla-like", cf: ["vanilla"] },
+        { key: "fantasy", name: "Fantasy", tag: "fantasy", cf: ["fantasy"] },
+        { key: "cartoon", name: "Cartoon", tag: "cartoon", cf: ["cartoon"] },
+        { key: "low", name: "Low-end PCs", tag: "low", cf: ["low"] },
+        { key: "path-tracing", name: "Path Tracing", tag: "path-tracing", cf: null }
+    ],
+    "Resource packs": [
+        { key: "popular", name: "Popular", tag: "", cf: null, rows: 2, large: true, sort: "Most Downloaded" },
+        { key: "vanilla-like", name: "Vanilla-like", tag: "vanilla-like", cf: ["traditional"], rows: 2 },
+        { key: "realistic", name: "Realistic", tag: "realistic", cf: ["realistic"] },
+        { key: "simplistic", name: "Simplistic", tag: "simplistic", cf: ["simplistic"] },
+        { key: "themed", name: "Themed", tag: "themed", cf: ["medieval", "modern"] },
+        { key: "tweaks", name: "Tweaks", tag: "tweaks", cf: ["miscellaneous"] },
+        { key: "gui", name: "Interface", tag: "gui", cf: ["gui", "interface"] },
+        { key: "models", name: "Models", tag: "models", cf: ["models"] },
+        { key: "utility", name: "Utility", tag: "utility", cf: ["utility"] }
+    ],
+    Modpacks: [
+        { key: "popular", name: "Popular", tag: "", cf: null, rows: 2, large: true, sort: "Most Downloaded" },
+        { key: "adventure", name: "Adventure", tag: "adventure", cf: ["adventure"], rows: 2 },
+        { key: "technology", name: "Technology", tag: "technology", cf: ["tech"] },
+        { key: "magic", name: "Magic", tag: "magic", cf: ["magic"] },
+        { key: "lightweight", name: "Lightweight", tag: "lightweight", cf: ["small", "light"] },
+        { key: "quests", name: "Quests", tag: "quests", cf: ["quests"] },
+        { key: "kitchen-sink", name: "Kitchen Sink", tag: "kitchen-sink", cf: null },
+        { key: "optimization", name: "Optimization", tag: "optimization", cf: null },
+        { key: "challenging", name: "Challenging", tag: "challenging", cf: ["hardcore"] },
+        { key: "multiplayer", name: "Multiplayer", tag: "multiplayer", cf: ["multiplayer"] }
+    ]
+}
+function shelves(category, provider) {
+    return (shelfSets[category] || []).filter(function(s) { return provider !== "CurseForge" || !s.tag || s.cf })
+}
+// The id of the CurseForge category that a shelf names, from /categories?classId=…:
+// the first whose name holds one of its words. 0: the whole category; -1: not there.
+function curseForgeShelfId(data, shelf) {
+    if (!shelf.tag) return 0
+    var rows = array(data && data.data), words = shelf.cf || []
+    for (var w = 0; w < words.length; w++)
+        for (var i = 0; i < rows.length; i++)
+            if (!rows[i].isClass && String(rows[i].name || "").toLowerCase().indexOf(words[w]) >= 0) return rows[i].id
+    return -1
 }
 function projects(data, category) {
     return array(data && data.hits).filter(function(p) { return p.project_id && p.title }).map(function(p) {
-        return { category: category, provider: "Modrinth", projectId: p.project_id, slug: p.slug || "", name: p.title, detail: p.description || "", badge: category === "Mods" ? "MOD" : "PACK", icon: p.icon_url || "" }
+        // Resource packs and shaders: the featured screenshot is their preview.
+        var gallery = Array.isArray(p.gallery) ? p.gallery.filter(function(u) { return typeof u === "string" && u.length }) : []
+        return { category: category, provider: "Modrinth", projectId: p.project_id, slug: p.slug || "", name: p.title, detail: p.description || "", badge: category === "Mods" ? "MOD" : "PACK", icon: p.icon_url || "",
+                 author: p.author || "", downloads: Number(p.downloads || 0), updated: p.date_modified || "",
+                 preview: p.featured_gallery || gallery[0] || "", gallery: gallery }
     })
 }
 // CurseForge: Minecraft game id 432; class ids per category; mod loader type ids.
 var curseForgeClasses = { Mods: 6, Shaders: 6552, "Resource packs": 12, Modpacks: 4471 }
 var curseForgeLoaders = { Forge: 1, Fabric: 4, Quilt: 5, NeoForge: 6 }
-function curseForgeSearchUrl(base, category, query, sort, offset, loader) {
+function curseForgeSearchUrl(base, category, query, sort, offset, loader, categoryId, limit, game) {
     if (!curseForgeClasses[category]) throw new Error(tr("Unknown project category"))
-    // sortField: 2 popularity, 3 last updated, 11 release date.
-    var field = sort === "Newest" ? 11 : sort === "Updated" ? 3 : 2
-    var url = base + "/mods/search?gameId=432&classId=" + curseForgeClasses[category] + "&searchFilter=" + encodeURIComponent(query) + "&sortField=" + field + "&sortOrder=desc&pageSize=20&index=" + offset
+    // sortField: 2 popularity, 3 last updated, 6 total downloads, 11 release date.
+    var field = sort === "Newest" ? 11 : sort === "Updated" ? 3 : sort === "Most Downloaded" ? 6 : 2
+    var url = base + "/mods/search?gameId=432&classId=" + curseForgeClasses[category] + "&searchFilter=" + encodeURIComponent(query) + "&sortField=" + field + "&sortOrder=desc&pageSize=" + (limit || 40) + "&index=" + offset
     if (category === "Mods" && curseForgeLoaders[loader]) url += "&modLoaderType=" + curseForgeLoaders[loader]
+    if (categoryId > 0) url += "&categoryId=" + categoryId
+    if (game) url += "&gameVersion=" + encodeURIComponent(game)
     return url
+}
+// A project's files for one instance only (the plain list holds the newest 50 of any version).
+function curseForgeFilesUrl(base, projectId, category, loader, game) {
+    var wanted = category === "Mods" ? runsOn(loader) : []
+    return base + "/mods/" + encodeURIComponent(projectId) + "/files?pageSize=50&index=0&gameVersion=" + encodeURIComponent(game) +
+        (wanted.length === 1 && curseForgeLoaders[loader] ? "&modLoaderType=" + curseForgeLoaders[loader] : "")
+}
+function modrinthVersionsUrl(base, projectId, category, loader, game) {
+    return base + "/project/" + encodeURIComponent(projectId) + "/version?game_versions=" + encodeURIComponent(JSON.stringify([game])) +
+        (category === "Mods" ? "&loaders=" + encodeURIComponent(JSON.stringify(runsOn(loader))) : "")
 }
 function curseForgeProjects(data, category) {
     return array(data && data.data).filter(function(p) { return p.id && p.name }).map(function(p) {
-        return { category: category, provider: "CurseForge", projectId: String(p.id), slug: p.slug || "", name: p.name, detail: p.summary || "", badge: category === "Mods" ? "MOD" : "PACK", icon: p.logo ? p.logo.thumbnailUrl || p.logo.url || "" : "" }
+        var shots = (p.screenshots || []).filter(function(s) { return s && (s.url || s.thumbnailUrl) })
+        return { category: category, provider: "CurseForge", projectId: String(p.id), slug: p.slug || "", name: p.name, detail: p.summary || "", badge: category === "Mods" ? "MOD" : "PACK", icon: p.logo ? p.logo.thumbnailUrl || p.logo.url || "" : "",
+                 author: p.authors && p.authors[0] ? p.authors[0].name || "" : "", downloads: Number(p.downloadCount || 0), updated: p.dateModified || "",
+                 preview: shots.length ? shots[0].thumbnailUrl || shots[0].url : "", gallery: shots.map(function(s) { return s.url || s.thumbnailUrl }) }
     })
 }
 // CurseForge files in the Modrinth version shape projectRows reads; raw keeps the original file for installation.
@@ -67,6 +158,17 @@ function curseForgeVersions(data) {
                  dependencies: (f.dependencies || []).filter(function(d) { return d.relationType === 3 && d.modId }).map(function(d) { return { project_id: String(d.modId), dependency_type: "required" } }),
                  raw: f }
     })
+}
+// The release a one-tap download takes: the newest finished one that fits the instance,
+// else the newest beta or alpha that does. rows: projectRows' (fitting ones first, newest first).
+function bestRelease(rows) {
+    var fits = rows.filter(function(r) { return r.eligible })
+    return fits.filter(function(r) { return r.versionType === "release" })[0] || fits[0] || null
+}
+// Where a name may wrap: after - _ / : (and a dot that is not in a number) and between words written together
+// ("FerriteCore" → Ferrite·Core), not in the middle of one. Zero-width spaces.
+function softBreaks(name) {
+    return String(name || "").replace(/([a-z0-9])([A-Z])/g, "$1\u200B$2").replace(/([-_/:]|\.(?!\d))(?=\S)/g, "$1\u200B")
 }
 // Required projects of the best-matching releases (the first rank present), in first-seen order.
 function requiredDependencies(rows, selfId) {
@@ -243,11 +345,11 @@ function loaderRows(data, loader, game) {
     }).sort(newest)
 }
 function projectRows(data, target, loader, category) {
-    var wanted = loader.toLowerCase()
+    var wanted = runsOn(loader)
     return array(data).filter(function(v) { return v.id && Array.isArray(v.game_versions) && v.game_versions.length }).map(function(v) {
         var games = v.game_versions.slice().sort(function(a, b) { return -compareGame(a, b) })
         var sameGame = !!target && games.indexOf(target) >= 0
-        var sameLoader = category !== "Mods" || (v.loaders || []).indexOf(wanted) >= 0
+        var sameLoader = category !== "Mods" || (v.loaders || []).some(function(l) { return wanted.indexOf(l) >= 0 })
         var game = sameGame ? target : games[0]
         var rank = sameGame ? (sameLoader ? 0 : 1) : 2
         var group = category === "Modpacks" ? tr("New instance · Minecraft ") + game : rank === 0 ? tr("Current instance · Minecraft ") + target : rank === 1 ? "Minecraft " + target + tr(" · Different loader") : "Minecraft " + game
@@ -255,10 +357,11 @@ function projectRows(data, target, loader, category) {
         var issue = ""
         if (category !== "Modpacks" && target) {
             if (!sameGame) issue = tr("Made for Minecraft %1 · this instance uses %2").replace("%1", game).replace("%2", target)
-            else if (!sameLoader) issue = tr("Needs %1 · this instance uses %2").replace("%1", (v.loaders || []).map(function(name) { return name.charAt(0).toUpperCase() + name.slice(1) }).join(", ")).replace("%2", loader)
+            else if (!sameLoader) issue = tr("Needs %1 · this instance uses %2").replace("%1", (v.loaders || []).map(function(name) { return name === "neoforge" ? "NeoForge" : name.charAt(0).toUpperCase() + name.slice(1) }).join(", ")).replace("%2", loader)
         }
         return { id: v.id, label: v.name || v.version_number || v.id, date: v.date_published || "", gameVersion: game, group: group, rank: rank, issue: issue, eligible: category === "Modpacks" || (sameGame && sameLoader), raw: v.raw || v, versionType: v.version_type || "release",
                  detail: date(v.date_published) + " · " + (v.loaders || []).join(", ") + " · " + (v.version_type || "release"),
-                 versionNumber: v.version_number || "", files: v.files || [], dependencies: v.dependencies || [], gameVersions: v.game_versions, loaders: v.loaders || [] }
+                 versionNumber: v.version_number || "", files: v.files || [], dependencies: v.dependencies || [], gameVersions: v.game_versions, loaders: v.loaders || [],
+                 changelog: v.changelog || "", provider: v.raw ? "CurseForge" : "Modrinth" }
     }).sort(function(a, b) { return a.rank - b.rank || (a.rank === 2 ? -compareGame(a.gameVersion, b.gameVersion) : 0) || newest(a, b) })
 }

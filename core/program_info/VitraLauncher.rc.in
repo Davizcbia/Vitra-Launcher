@@ -4,6 +4,8 @@
 #include <windows.h>
 
 IDI_ICON1               ICON    DISCARDABLE     "@Launcher_APP_BINARY_NAME@.ico"
+// Shortcuts in dark mode (project-glass/AppIcon.h). String names sort: this is index 1.
+IDI_ICON2_DARK          ICON    DISCARDABLE     "@Launcher_APP_BINARY_NAME@-dark.ico"
 1 RT_MANIFEST "@Launcher_APP_BINARY_NAME@.manifest"
 
 VS_VERSION_INFO VERSIONINFO

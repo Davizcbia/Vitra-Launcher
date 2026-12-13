@@ -26,7 +26,7 @@
 #include <QDir>
 #include <QMessageBox>
 #include <QProcess>
-#include <QProgressDialog>
+#include <QElapsedTimer>
 #include <QSettings>
 #include <QTimer>
 #include <algorithm>
@@ -37,6 +37,7 @@
 #include "BuildConfig.h"
 #include "Version.h"
 
+#include "ui/LauncherSkin.h"
 #include "ui/dialogs/UpdateAvailableDialog.h"
 
 class PrismExternalUpdater::Private {
@@ -115,9 +116,8 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
 {
     // Automatic checks with alerts off stay silent: no error dialogs either.
     const bool quiet = !triggeredByUser && !priv->showAlerts;
-    QProgressDialog progress(tr("Checking for updates..."), "", 0, 0, priv->parent);
-    progress.setMinimumDuration(0); // Appear immediately without waiting
-    progress.setCancelButton(nullptr);
+    LauncherSkin::Progress progress(tr("Checking for updates..."), 0, priv->parent);
+    progress.setWindowModality(Qt::ApplicationModal);
     progress.adjustSize();
     if (triggeredByUser) {
         progress.show();
@@ -161,7 +161,14 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
     }
     QCoreApplication::processEvents();
 
-    if (auto resultFinished = proc.waitForFinished(60000); !resultFinished) {
+    // Asked for by the user: keep the progress bar moving meanwhile.
+    QElapsedTimer waited;
+    waited.start();
+    while (triggeredByUser && proc.state() != QProcess::NotRunning && waited.elapsed() < 60000) {
+        proc.waitForFinished(12);
+        QCoreApplication::processEvents();
+    }
+    if (proc.state() != QProcess::NotRunning && (triggeredByUser || !proc.waitForFinished(60000))) {
         proc.kill();
         auto err = proc.error();
         auto output = proc.readAll();
@@ -187,7 +194,7 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
     auto stdOutput = proc.readAllStandardOutput();
     auto stdError = proc.readAllStandardError();
 
-    progress.cancel();
+    progress.hide();
     QCoreApplication::processEvents();
 
     switch (exitCode) {

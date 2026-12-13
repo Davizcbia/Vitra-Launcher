@@ -45,6 +45,7 @@
 
 #include "ui/widgets/SubTaskProgressBar.h"
 
+class QScrollBar;
 class Task;
 class SequentialTask;
 
@@ -86,13 +87,16 @@ class ProgressDialog : public QDialog {
    protected:
     virtual void keyPressEvent(QKeyEvent* e);
     virtual void closeEvent(QCloseEvent* e);
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
    private:
     bool handleImmediateResult(QDialog::DialogCode& result);
     void addTaskProgress(TaskStepProgress const& progress);
+    void placeScrollBar();
 
    private:
     Ui::ProgressDialog* ui;
+    QScrollBar* m_scrollBar = nullptr;
 
     Task* m_task;
 

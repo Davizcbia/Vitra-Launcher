@@ -40,6 +40,9 @@
 #include "PageContainer_p.h"
 
 #include <QDialogButtonBox>
+#include <QAbstractItemView>
+#include <QGroupBox>
+#include <QMainWindow>
 #include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -174,8 +177,6 @@ void PageContainer::createUI()
     m_header->setFont(headerLabelFont);
 
     auto* headerHLayout = new QHBoxLayout;
-    const int leftMargin = APPLICATION->style()->pixelMetric(QStyle::PM_LayoutLeftMargin);
-    headerHLayout->addSpacerItem(new QSpacerItem(leftMargin, 0, QSizePolicy::Fixed, QSizePolicy::Ignored));
     headerHLayout->addWidget(m_header);
     headerHLayout->setContentsMargins(0, 6, 0, 0);
 
@@ -183,6 +184,7 @@ void PageContainer::createUI()
     m_pageStack->addWidget(new QWidget(this));
 
     m_layout = new QGridLayout;
+    m_layout->setHorizontalSpacing(16);
     m_layout->addLayout(headerHLayout, 0, 1, 1, 1);
     m_layout->addWidget(m_pageList, 0, 0, 3, 1);
     m_layout->addLayout(m_pageStack, 1, 1, 1, 1);
@@ -202,14 +204,36 @@ void PageContainer::retranslate()
     }
 }
 
+void PageContainer::alignPages()
+{
+    // One left edge for the title, the tabs, the groups and the Help button, one
+    // right edge for the groups and the OK button: the pages' own margins differ.
+    for (auto* widget : findChildren<QWidget*>()) {
+        auto* layout = widget->layout();
+        bool grouped = !layout;
+        for (auto* at = widget; at && at != this && !grouped; at = at->parentWidget())
+            grouped = qobject_cast<QGroupBox*>(at) || qobject_cast<QAbstractItemView*>(at);
+        if (grouped)
+            continue;
+        auto margins = layout->contentsMargins();
+        margins.setLeft(0);
+        // Between a list and the buttons beside it (WideBar).
+        const auto* page = qobject_cast<QMainWindow*>(widget->parentWidget());
+        margins.setRight(page && page->centralWidget() == widget ? 10 : 0);
+        layout->setContentsMargins(margins);
+    }
+}
+
 void PageContainer::addButtons(QWidget* buttons)
 {
-    m_layout->addWidget(buttons, 2, 1, 1, 2);
+    m_layout->addWidget(buttons, 2, 1, 1, 1);
+    alignPages();
 }
 
 void PageContainer::addButtons(QLayout* buttons)
 {
-    m_layout->addLayout(buttons, 2, 1, 1, 2);
+    m_layout->addLayout(buttons, 2, 1, 1, 1);
+    alignPages();
 }
 
 void PageContainer::useSidebarStyle(bool sidebar)

@@ -43,6 +43,8 @@
 
 #include "tasks/Task.h"
 
+#include <QScrollBar>
+
 #include "ui/widgets/SubTaskProgressBar.h"
 
 // map a value in a numeric range of an arbitrary type to between 0 and INT_MAX
@@ -66,12 +68,55 @@ std::tuple<int, int> map_int_zero_max(T current, T range_max, T range_min)
 ProgressDialog::ProgressDialog(QWidget* parent) : QDialog(parent), ui(new Ui::ProgressDialog)
 {
     ui->setupUi(this);
+    // As the launcher's sheets: room between the rows, the button trailing.
+    ui->verticalLayout->setSpacing(4);  // text to bar, as in the rows below
+    ui->verticalLayout->insertSpacing(ui->verticalLayout->indexOf(ui->skipButton), 10);
+    ui->globalProgressBar->setMinimumHeight(18);
+    ui->verticalLayout->setAlignment(ui->skipButton, Qt::AlignRight);
+    ui->taskProgressScrollArea->setMinimumHeight(162);
+    ui->taskProgressLayout->setContentsMargins(0, 4, 0, 0);
+    // The rows are as wide as the bar above them: the list's scroll bar is
+    // drawn in the dialog's margin instead of beside the rows.
+    ui->taskProgressScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ui->taskProgressScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_scrollBar = new QScrollBar(Qt::Vertical, this);
+    m_scrollBar->hide();
+    auto* scroll = ui->taskProgressScrollArea->verticalScrollBar();
+    connect(scroll, &QScrollBar::rangeChanged, this, &ProgressDialog::placeScrollBar);
+    connect(scroll, &QScrollBar::valueChanged, m_scrollBar, &QScrollBar::setValue);
+    connect(m_scrollBar, &QScrollBar::valueChanged, scroll, &QScrollBar::setValue);
+    ui->taskProgressScrollArea->installEventFilter(this);
     ui->taskProgressScrollArea->setHidden(true);
     this->setWindowFlags(this->windowFlags() & ~Qt::WindowContextHelpButtonHint);
     setAttribute(Qt::WidgetAttribute::WA_QuitOnClose, true);
     changeProgress(0, 100);
     updateSize(true);
     hideSkipButton();
+}
+
+void ProgressDialog::placeScrollBar()
+{
+    const auto* area = ui->taskProgressScrollArea;
+    const auto* scroll = area->verticalScrollBar();
+    m_scrollBar->setRange(scroll->minimum(), scroll->maximum());
+    m_scrollBar->setPageStep(scroll->pageStep());
+    m_scrollBar->setSingleStep(scroll->singleStep());
+    m_scrollBar->setValue(scroll->value());
+    const QRect place = area->geometry();
+    m_scrollBar->setGeometry(place.right() + 1 + (width() - place.right() - 1 - 10) / 2, place.top(), 10, place.height());
+    m_scrollBar->setVisible(!area->isHidden() && scroll->maximum() > scroll->minimum());
+    m_scrollBar->raise();
+}
+
+bool ProgressDialog::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == ui->taskProgressScrollArea) {
+        const auto type = event->type();
+        if (type == QEvent::Resize || type == QEvent::Move || type == QEvent::Show || type == QEvent::Hide) {
+            placeScrollBar();
+        }
+    }
+    return QDialog::eventFilter(watched, event);
 }
 
 void ProgressDialog::hideSkipButton()

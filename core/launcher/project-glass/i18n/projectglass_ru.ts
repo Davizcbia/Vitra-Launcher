@@ -3375,5 +3375,265 @@
         <source>Text shadow</source>
         <translation>Тень текста</translation>
     </message>
+    <message>
+        <source>Use startup animation</source>
+        <translation>Использовать анимацию запуска</translation>
+    </message>
+    <message>
+        <source>Popular</source>
+        <translation>Популярное</translation>
+    </message>
+    <message>
+        <source>Optimization</source>
+        <translation>Оптимизация</translation>
+    </message>
+    <message>
+        <source>Utility</source>
+        <translation>Утилиты</translation>
+    </message>
+    <message>
+        <source>Libraries</source>
+        <translation>Библиотеки</translation>
+    </message>
+    <message>
+        <source>Technology</source>
+        <translation>Технологии</translation>
+    </message>
+    <message>
+        <source>Magic</source>
+        <translation>Магия</translation>
+    </message>
+    <message>
+        <source>Adventure</source>
+        <translation>Приключения</translation>
+    </message>
+    <message>
+        <source>Decoration</source>
+        <translation>Декор</translation>
+    </message>
+    <message>
+        <source>World Generation</source>
+        <translation>Генерация мира</translation>
+    </message>
+    <message>
+        <source>Mobs</source>
+        <translation>Мобы</translation>
+    </message>
+    <message>
+        <source>Equipment</source>
+        <translation>Снаряжение</translation>
+    </message>
+    <message>
+        <source>Food</source>
+        <translation>Еда</translation>
+    </message>
+    <message>
+        <source>Transportation</source>
+        <translation>Транспорт</translation>
+    </message>
+    <message>
+        <source>Realistic</source>
+        <translation>Реалистичные</translation>
+    </message>
+    <message>
+        <source>Vanilla-like</source>
+        <translation>В стиле ванили</translation>
+    </message>
+    <message>
+        <source>Fantasy</source>
+        <translation>Фэнтези</translation>
+    </message>
+    <message>
+        <source>Cartoon</source>
+        <translation>Мультяшные</translation>
+    </message>
+    <message>
+        <source>Path Tracing</source>
+        <translation>Трассировка пути</translation>
+    </message>
+    <message>
+        <source>Low-end PCs</source>
+        <translation>Слабые ПК</translation>
+    </message>
+    <message>
+        <source>Simplistic</source>
+        <translation>Минималистичные</translation>
+    </message>
+    <message>
+        <source>Themed</source>
+        <translation>Тематические</translation>
+    </message>
+    <message>
+        <source>Interface</source>
+        <translation>Интерфейс</translation>
+    </message>
+    <message>
+        <source>Models</source>
+        <translation>Модели</translation>
+    </message>
+    <message>
+        <source>Tweaks</source>
+        <translation>Мелкие правки</translation>
+    </message>
+    <message>
+        <source>Challenging</source>
+        <translation>Сложные</translation>
+    </message>
+    <message>
+        <source>Quests</source>
+        <translation>Квесты</translation>
+    </message>
+    <message>
+        <source>Kitchen Sink</source>
+        <translation>Всё в одном</translation>
+    </message>
+    <message>
+        <source>Lightweight</source>
+        <translation>Лёгкие</translation>
+    </message>
+    <message>
+        <source>Multiplayer</source>
+        <translation>Мультиплеер</translation>
+    </message>
+    <message>
+        <source>See All</source>
+        <translation>Показать все</translation>
+    </message>
+    <message>
+        <source>Most Downloaded</source>
+        <translation>Больше загрузок</translation>
+    </message>
+    <message>
+        <source>Card corners</source>
+        <translation>Углы карточек</translation>
+    </message>
+    <message>
+        <source>Space between cards</source>
+        <translation>Расстояние между карточками</translation>
+    </message>
+    <message>
+        <source>Tight</source>
+        <translation>Плотно</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <translation>Свободно</translation>
+    </message>
+    <message>
+        <source>Rows per section</source>
+        <translation>Рядов в разделе</translation>
+    </message>
+    <message>
+        <source>Summaries on cards</source>
+        <translation>Описания на карточках</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>Прямые</translation>
+    </message>
+    <message>
+        <source>Round</source>
+        <translation>Круглые</translation>
+    </message>
+    <message>
+        <source>Compatible only</source>
+        <translation>Только совместимые</translation>
+    </message>
+    <message>
+        <source>Waiting…</source>
+        <translation>Ожидание…</translation>
+    </message>
+    <message>
+        <source>Version…</source>
+        <translation>Версия…</translation>
+    </message>
+    <message>
+        <source>Nothing here works with %1</source>
+        <translation>Здесь нет ничего для %1</translation>
+    </message>
+    <message>
+        <source>Clear Search</source>
+        <translation>Очистить поиск</translation>
+    </message>
+    <message>
+        <source>%1 downloads</source>
+        <translation>Загрузок: %1</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>Обновлено %1</translation>
+    </message>
+    <message>
+        <source>Apple-style font (Inter + MiSans)</source>
+        <translation>Шрифт в стиле Apple (Inter + MiSans)</translation>
+    </message>
+    <message>
+        <source>Include Liquid Glass settings</source>
+        <translation>Включить настройки Liquid Glass</translation>
+    </message>
+    <message>
+        <source>Downloading… %1%</source>
+        <translation>Загрузка… %1%</translation>
+    </message>
+    <message>
+        <source>%1 MB download</source>
+        <translation>Загрузка: %1 МБ</translation>
+    </message>
+    <message>
+        <source>The downloaded font was damaged and has been discarded. Turn the switch on to try again.</source>
+        <translation>Загруженный шрифт повреждён и удалён. Включите переключатель, чтобы повторить попытку.</translation>
+    </message>
+    <message>
+        <source>The font could not be downloaded. Check your network connection, then turn the switch on again.</source>
+        <translation>Не удалось загрузить шрифт. Проверьте подключение к сети и снова включите переключатель.</translation>
+    </message>
+    <message>
+        <source>The font could not be saved. The launcher's folder may be read-only, or the disk may be full.</source>
+        <translation>Не удалось сохранить шрифт. Возможно, папка лаунчера доступна только для чтения или диск заполнен.</translation>
+    </message>
+    <message>
+        <source>Download complete</source>
+        <translation>Загрузка завершена</translation>
+    </message>
+    <message>
+        <source>Updated 1 file</source>
+        <translation>Обновлён 1 файл</translation>
+    </message>
+    <message>
+        <source>Updated %1 files</source>
+        <translation>Обновлено файлов: %1</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>ОК</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Да</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Нет</translation>
+    </message>
+    <message>
+        <source>Abort</source>
+        <translation>Прервать</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>Игнорировать</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Применить</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Справка</translation>
+    </message>
+    <message>
+        <source>Show Details…</source>
+        <translation>Показать подробности…</translation>
+    </message>
 </context>
 </TS>

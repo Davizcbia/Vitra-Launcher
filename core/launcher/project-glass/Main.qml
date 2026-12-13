@@ -1,9 +1,11 @@
 import QtQuick
 import QtQuick.Dialogs
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Effects
+import QtQuick.Shapes
 import QtCore
+import ProjectGlass.Native
 import "CanvasLayout.js" as CanvasLayout
 import "InstanceData.js" as InstanceData
 import "DownloadLogic.js" as DownloadLogic
@@ -18,6 +20,21 @@ ApplicationWindow {
     // Empty: Qt then shows the application display name alone ("Vitra Launcher
     // 1.0.0"); any title gets " - <display name>" appended on Windows.
     title: ""
+    // Cold start animation (Frontend.cpp, Splash.qml, StartupScene.qml).
+    // Settings › Appearance; Frontend.cpp reads the setting before this file
+    // loads, so a change applies from the next start. startupMode is what it
+    // decided for this start: "splash" (the logo animation is playing in its
+    // own window and this window opens underneath it), "fade" (switched off,
+    // or Reduce motion: the window fades in) or "" (other platforms).
+    property bool startupAnimation: true
+    readonly property string startupKind: typeof startupMode === "string" ? startupMode : ""
+    // False until the animation has swept the interface out: until then the
+    // window's content is drawn through startupEffect (below), which shows
+    // nothing of it at first.
+    property bool startupDone: startupKind !== "splash"
+    // The StartupScene drawing the content while !startupDone.
+    property Item startupScene: null
+    function startupFinished() { startupDone = true }
     // Interface text: the "ProjectGlass" context of the translation built from
     // translation/Vitra 界面翻译.xlsx. Reading languageRevision makes
     // every binding that calls this re-evaluate when Core language changes.
@@ -48,16 +65,49 @@ ApplicationWindow {
                                          && visibility !== Window.FullScreen ? 16 : 0
     // Settings › Appearance: the window greys a little while another window is active.
     property bool greyInactiveWindow: true
-    property real inactiveGrey: customWindowChrome && greyInactiveWindow && !active ? 1 : 0
+    property real inactiveGrey: customWindowChrome && greyInactiveWindow && !active && startupDone ? 1 : 0
     Behavior on inactiveGrey { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-    contentItem.layer.enabled: windowRadius > 0 || inactiveGrey > 0
+    contentItem.layer.enabled: windowRadius > 0 || inactiveGrey > 0 || !startupDone
     contentItem.layer.smooth: true
+    contentItem.layer.format: bufferFormat
+    // The textures the window is put together from follow the output (HdrOutput.h): 16-bit
+    // with Windows HDR on, so that gradients and blurs reach a 10- or 12-bit display whole
+    // (8-bit ones on the way left 256 levels, 2026-12-12); 8-bit otherwise, as Windows shows it.
+    readonly property int bufferFormat: hdrState && hdrState.active ? ShaderEffectSource.RGBA16F : ShaderEffectSource.RGBA8
+    contentItem.layer.effect: startupDone ? windowClip : startupEffect
+    // Cold start: the animation's last part draws the content (StartupScene.qml).
+    // It ends on exactly what windowClip draws, which then takes over.
+    Component {
+        id: startupEffect
+        StartupScene {
+            showing: false
+            underSplash: true
+            interfaceOn: 1
+            time: phaseOne
+            darkMode: appRoot.darkMode
+            backdropSource: "image://startup/backdrop"
+            radius: appRoot.windowRadius
+            rimWidth: 1
+            rimColor: appRoot.darkMode ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.1)
+            // The wave's colours: the window's background, or the accent where
+            // that is grey, white or black.
+            tints: startupTints
+            accent: appRoot.accent
+            // Later: startupDone swaps the layer effect, which destroys this item.
+            onRevealed: Qt.callLater(appRoot.startupFinished)
+            Component.onCompleted: appRoot.startupScene = this
+            Component.onDestruction: appRoot.startupScene = null
+        }
+    }
     // The 1 pt line AppKit draws just inside every window edge.
-    contentItem.layer.effect: ContinuousClip {
-        radius: appRoot.windowRadius
-        inactive: appRoot.inactiveGrey
-        rimWidth: 1
-        rimColor: appRoot.darkMode ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.1)
+    Component {
+        id: windowClip
+        ContinuousClip {
+            radius: appRoot.windowRadius
+            inactive: appRoot.inactiveGrey
+            rimWidth: 1
+            rimColor: appRoot.darkMode ? Qt.rgba(1, 1, 1, 0.1) : Qt.rgba(0, 0, 0, 0.1)
+        }
     }
     // The first sync also sets up the cards for rows restored from settings.
     property bool prismInstancesSynced: false
@@ -66,18 +116,35 @@ ApplicationWindow {
         for(var r=0;r<instances.count;r++)if(instances.get(r).key.indexOf("prism:")===0)rows.push(r)
         // Same instances: update in place. Rebuilding the rows would recreate
         // every card, and a running game's play time changes on each refresh.
-        var sameRows=prismInstancesSynced && rows.length===records.length && records.every(function(record,n){
+        // Also on the first sync, when the rows restored from settings match.
+        var sameRows=rows.length===records.length && records.every(function(record,n){
             var row=instances.get(rows[n])
             return row.key===record.key && row.label===record.label && row.version===record.version && row.coverKey===record.coverKey
         })
         if(sameRows) {
-            for(var s=0;s<records.length;s++)instances.set(rows[s],records[s])
+            // Only rows that changed: each change re-sorts every card list.
+            for(var s=0;s<records.length;s++) {
+                var current=instances.get(rows[s]), record=records[s]
+                if(Object.keys(record).some(function(k){return current[k]!==record[k]}))instances.set(rows[s],record)
+            }
             statusMessage=prismBridge.status
+            if(prismInstancesSynced)return
+            prismInstancesSynced=true
+            if(records.length && (selectedId.indexOf("prism:")!==0 || !instanceRecord(selectedId)))chooseCard(records[0])
+            syncDockArtwork()
+            syncCanvasCards()
             return
         }
         prismInstancesSynced=true
-        for(var i=instances.count-1;i>=0;i--)if(instances.get(i).key.indexOf("prism:")===0)instances.remove(i)
-        for(var j=0;j<records.length;j++)instances.append(records[j])
+        // Whole runs of rows at once: every model change re-sorts the cards,
+        // the sidebar and the menus, so row-by-row edits cost one pass each.
+        for(var i=rows.length-1;i>=0;) {
+            var run=1
+            while(i-run>=0 && rows[i-run]===rows[i]-run)run++
+            instances.remove(rows[i]-run+1,run)
+            i-=run
+        }
+        if(records.length)instances.append(Array.prototype.slice.call(records))
         if(records.length && (selectedId.indexOf("prism:")!==0 || !instanceRecord(selectedId)))chooseCard(records[0])
         statusMessage=prismBridge.status
         syncDockArtwork()
@@ -91,6 +158,7 @@ ApplicationWindow {
             if(success) packImportDismiss.restart()
         }
         function onInstancesChanged() { appRoot.syncPrismInstances() }
+        function onInterfaceFontInstalled() { appRoot.useSystemFont = true }
         function onInstanceReady(key) {
             var record=appRoot.instanceRecord(key)
             if(record)appRoot.chooseCard(record)
@@ -602,58 +670,58 @@ ApplicationWindow {
     // Liquid Glass button inside a sheet. Glass in a popup would sample the
     // page behind the popup; this one samples `texture`, a capture of the
     // sheet's own backdrop (`scene`), so it never shows through the sheet.
-    component SheetButton: Button {
-        id: sheetButton
+    // The light along the top and bottom of a flat button (Glisse). In light
+    // mode a dark hairline: white edges glare on HDR screens.
+    component ButtonRim: ShaderEffect {
         property bool primary: false
-        property Item scene: null
-        property var texture: null
-        readonly property bool glassy: appRoot.liquidGlass && glassTuning.materialVisible && !!scene && !!texture
-        implicitHeight: 34; implicitWidth: Math.max(80, implicitContentWidth + 28)
-        leftPadding: 14; rightPadding: 14
-        opacity: enabled ? 1 : 0.45
-        contentItem: GlassText {
-            text: sheetButton.text
-            color: sheetButton.primary ? (sheetButton.glassy ? "white" : appRoot.accentButtonText) : (appRoot.customWindowChrome ? appRoot.buttonText : appRoot.ink)
-            font.pixelSize: 13; font.weight: sheetButton.primary ? Font.DemiBold : Font.Normal
-            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-        }
-        background: Item {
-            // Flat fallback without Liquid Glass (as ConnectionButton).
-            Rectangle {
-                anchors.fill: parent; radius: height / 2
-                visible: !sheetButton.glassy
-                color: sheetButton.primary ? appRoot.accent : appRoot.buttonFill(sheetButton.down, sheetButton.hovered)
-            }
-            Loader {
-                anchors.fill: parent
-                active: sheetButton.glassy && sheetButton.visible
-                sourceComponent: TunedLiquidGlass {
-                    surface: sheetButton.background
-                    viewport: sheetButton.scene
-                    sharpTexture: sheetButton.texture
-                    blurredTexture: sheetButton.texture
-                    radius: height / 2
-                    tint: sheetButton.primary ? appRoot.accent : "transparent"
-                }
+        property real radius: height / 2
+        property vector2d surfaceSize: Qt.vector2d(width, height)
+        property color endColor: primary ? "#47FFFFFF" : appRoot.darkMode ? "#33FFFFFF" : "#14000000"
+        property color sideColor: primary ? "#0DFFFFFF" : appRoot.darkMode ? "#0DFFFFFF" : "#0F000000"
+        anchors.fill: parent
+        fragmentShader: "qrc:/pgshaders/buttonrim.frag.qsb"
+    }
+    // Checkbox of a list of options (Glisse, macOS). `partial`: some of them.
+    component GlassCheck: CheckBox {
+        id: glassCheck
+        property bool partial: false
+        readonly property bool filled: checked || partial
+        padding: 0; implicitWidth: 20; implicitHeight: 20
+        hoverEnabled: true
+        opacity: enabled ? 1 : 0.4
+        contentItem: null
+        indicator: Rectangle {
+            width: 20; height: 20; radius: 6
+            x: (glassCheck.width - width) / 2; y: (glassCheck.height - height) / 2
+            scale: glassCheck.down ? 0.92 : 1
+            Behavior on scale { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 120 } }
+            color: glassCheck.filled ? appRoot.accent : appRoot.darkMode ? "#1AFFFFFF" : "#1A000000"
+            Behavior on color { enabled: !glassTuning.reducedMotion; ColorAnimation { duration: 120 } }
+            border.width: glassCheck.filled ? 0 : 1; border.color: appRoot.darkMode ? "#14FFFFFF" : "#14000000"
+            Image {
+                anchors.fill: parent; visible: glassCheck.filled
+                sourceSize: Qt.size(20, 20)
+                source: "assets/symbols/control." + (glassCheck.partial ? "dash" : "check") + (appRoot.accentButtonText.hslLightness > 0.5 ? ".white" : "") + ".svg"
             }
         }
     }
     component ConnectionButton: Button {
         id: connectionButton
         property bool primary:false
-        // false: the flat fill only (notices and sheets over busy content).
-        property bool glass:true
+        // Every button of a sheet or page is this flat capsule; true: Liquid Glass.
+        property bool glass:false
         implicitHeight:34;implicitWidth:Math.max(80,implicitContentWidth+28)
         leftPadding:14;rightPadding:14
-        contentItem:GlassText { text:parent.text;color:appRoot.customWindowChrome && parent.primary ? appRoot.accentButtonText : appRoot.customWindowChrome ? appRoot.buttonText : appRoot.ink;font.pixelSize:13;font.weight:parent.primary?Font.DemiBold:Font.Normal;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter }
+        contentItem:GlassText { text:parent.text;color:appRoot.customWindowChrome && parent.primary ? appRoot.accentButtonText : appRoot.customWindowChrome ? appRoot.buttonText : appRoot.ink;font.pixelSize:13;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;opacity:parent.enabled?1:parent.primary?0.75:0.5 }
         background:GlassSurface {
             objectName:"accountGlassControl";radius:17
             prominent:appRoot.liquidGlass && parent.primary
             liquidGlass: connectionButton.glass // Liquid Glass (and its press response) on Windows too
             opacity: connectionButton.enabled ? 1 : 0.45
             property bool glassHovered:parent.hovered
-            color: appRoot.customWindowChrome ? (connectionButton.primary ? appRoot.accent : appRoot.buttonFill(connectionButton.down, connectionButton.hovered)) : (parent.primary?Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,0.28):(macWindowMetrics.nativeAccountGlass?"transparent":appRoot.glassSoft))
+            color: appRoot.customWindowChrome ? (connectionButton.primary ? appRoot.primaryFill(connectionButton.down, connectionButton.hovered) : appRoot.buttonFill(connectionButton.down, connectionButton.hovered)) : (parent.primary?Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,0.28):(macWindowMetrics.nativeAccountGlass?"transparent":appRoot.glassSoft))
             border.width: appRoot.customWindowChrome ? 0 : (parent.primary?1:0);border.color:appRoot.accent
+            ButtonRim { visible: appRoot.customWindowChrome && !connectionButton.glass; primary: connectionButton.primary }
         }
     }
     Timer {
@@ -783,7 +851,8 @@ ApplicationWindow {
             parameters.increaseContrast = glassTuning.increaseContrast
             parameters.reduceBrightEffects = glassTuning.reduceBrightEffects
             // A chosen Liquid Glass preset (Settings › Liquid Glass) stays put.
-            if (!glassPresetLocked) glassTuning.apply(parameters)
+            // A theme saved without Liquid Glass (an empty object) leaves it as it is too.
+            if (!glassPresetLocked && look.glass && Object.keys(look.glass).length > 0) glassTuning.apply(parameters)
             appearanceMode = look.mode
             themeCat = look.cat || ""
             customAccent = look.accent; themeChoice = "Custom"
@@ -818,6 +887,12 @@ ApplicationWindow {
     }
     property color ink: darkMode ? "#F7FAFF" : "#172333"
     property color muted: darkMode ? "#AAB8CC" : "#58697D"
+    // Secondary text on glass the pages scroll under: stronger than on a plain page.
+    readonly property color glassMuted: darkMode ? "#CBD5E4" : "#435367"
+    // On the bars' glass (Download toolbar) in light: black, as the iPad's labels. That
+    // glass goes down to a mid grey over dark cards, where the slate inks were lost.
+    readonly property color barInk: darkMode ? ink : "#000000"
+    readonly property color barMuted: darkMode ? glassMuted : "#1C1C1E"
     property color glass: darkMode ? "#A82A394D" : "#D9F6FAFF"
     property color glassStrong: darkMode ? "#CC30465E" : "#ECF8FBFF"
     property color glassSoft: darkMode ? "#84334660" : "#DCEEF7FF"
@@ -842,7 +917,9 @@ ApplicationWindow {
     property color customAccent: "#8B5CF6"
     property color systemAccent: "#0A84FF"
     readonly property var themePalette: ({Blue:"#0A84FF",Purple:"#BF5AF2",Pink:"#FF375F",Red:"#FF453A",Orange:"#FF9F0A",Yellow:"#FFD60A",Green:"#30D158"})
-    readonly property color autoAccent: backgroundMode==="Custom"?macWindowMetrics.artworkTint(backgroundImage):backgroundMode==="Custom color"?(customGradient?gradientStops[Math.floor(gradientStops.length/2)].color:customColorStart):systemAccent
+    // Only for the Auto theme: the custom background's tint decodes the whole
+    // image (about 80 ms for a large wallpaper at every start).
+    readonly property color autoAccent: themeChoice!=="Auto"?systemAccent:backgroundMode==="Custom"?macWindowMetrics.artworkTint(backgroundImage):backgroundMode==="Custom color"?(customGradient?gradientStops[Math.floor(gradientStops.length/2)].color:customColorStart):systemAccent
     readonly property color chosenAccent: themeChoice === "Auto" ? autoAccent : themeChoice === "System" ? systemAccent : themeChoice === "Custom" ? customAccent : (themePalette[themeChoice] || systemAccent)
     function readableAccent(value) {
         function luminance(r,g,b) {
@@ -863,21 +940,25 @@ ApplicationWindow {
     readonly property color accentButtonText: {
         function linear(v) { return v <= 0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055,2.4) }
         var luminance=0.2126*linear(accent.r)+0.7152*linear(accent.g)+0.0722*linear(accent.b)
-        return luminance > 0.179 ? "#101820" : "white"
+        // White, as on macOS and in Glisse; dark only on accents too light for it.
+        return luminance > 0.5 ? "#101820" : "white"
     }
     // Accent for text and symbols on dark glass: deep accents (purple, navy)
     // read as dim there, so dark mode mixes in white.
     readonly property color accentLabel: darkMode ? Qt.tint(accent, "#8CFFFFFF") : accent
     // Flat Windows button fill (buttons, pop-up buttons, round glyph buttons).
     readonly property color fieldFill: darkMode ? "#14FFFFFF" : "#66FFFFFF"
-    // macOS pop-up button: a flat lighter plate, stronger than a button's.
+    // macOS pop-up button: the same plate as a button's.
     function selectFill(down, hovered) {
-        return darkMode ? (down ? "#33FFFFFF" : hovered ? "#24FFFFFF" : "#18FFFFFF")
-                        : (down ? "#30000000" : hovered ? "#1C000000" : "#12000000")
+        return buttonFill(down, hovered)
     }
+    // Fills of Glisse's buttons in a dialog.
     function buttonFill(down, hovered) {
-        return darkMode ? (down ? "#33FFFFFF" : hovered ? "#20FFFFFF" : "#12FFFFFF")
-                        : (down ? "#30000000" : hovered ? "#18000000" : "#0D000000")
+        return darkMode ? (down ? "#4DFFFFFF" : hovered ? "#3DFFFFFF" : "#26FFFFFF")
+                        : (down ? "#3D000000" : hovered ? "#2B000000" : "#1A000000")
+    }
+    function primaryFill(down, hovered) {
+        return down ? Qt.tint(accent, "#26000000") : hovered ? Qt.tint(accent, "#1FFFFFFF") : accent
     }
     readonly property color buttonText: ink
     // Settings › Appearance: switches turn on in the accent colour (macOS)
@@ -904,11 +985,42 @@ ApplicationWindow {
     property real cardGlassBlur: 22
     // Settings panes and the sidebar share the cards' frost, dimming and
     // blur (no caption contrast: that is for a card's name).
+    // Glass with labels on it that the pages scroll under (navigation bar, launch bar,
+    // Download toolbar): the iPad's playback bar, clear but with its brightness squeezed
+    // so that the labels can be read over anything (liquidglass.frag, playbackGlass).
+    // Light: the iPad's top bar is the playback bar's glass unchanged (recording of
+    // 2026-12-12, 1..6 of 255 apart), so it takes the launch bar's style.
+    readonly property vector4d textGlassStyle: Qt.vector4d(1, 0, darkMode ? -1 : -2, cardGlassBlur > 0.5 ? 1 : 0)
+    // With the playback bar's edge light too (launch bar).
+    readonly property vector4d launchBarStyle: Qt.vector4d(1, 0, -2, cardGlassBlur > 0.5 ? 1 : 0)
     readonly property vector4d panelGlassStyle: Qt.vector4d(cardGlassFrost, cardGlassDimming, 0, cardGlassBlur)
-    // Settings › Appearance: macOS 27 system font (SF Pro) when installed.
+    // Settings › Appearance: macOS 27 system font (SF Pro) when installed; on Windows
+    // the Apple-style font shipped with the launcher (InterfaceFont.h).
     // Read by Frontend.cpp at startup; the change applies after a restart.
     property bool useSystemFont: false
-    readonly property string systemFontFamily: prismBridge.systemFontFamily()
+    // Settings › Appearance › Bold text (Apple's accessibility setting): every label at
+    // least bold, at once. GlassText reads it from its window; controls take the font.
+    property bool boldText: false
+    // Sidebar and sidebar-toggle icons, as the iPad's: a lighter stroke, and a heavier one with
+    // Bold text (Windows stand-ins assets/symbols/<name>.sb.svg and .sb.bold.svg; SF Symbols on macOS).
+    function sidebarSymbol(name) {
+        if (Qt.platform.os === "osx") return name === "sidebar.collapse" ? "menubar.rectangle" : name
+        return name + (boldText ? ".sb.bold" : ".sb")
+    }
+    readonly property var downloadCategorySymbols: ({ "Versions": "cube", "Mods": "puzzlepiece", "Shaders": "sun.max", "Resource packs": "paintpalette", "Modpacks": "shippingbox" })
+    // Download list: per icon URL, its plate colours, tile test and (Cards) palette.
+    property var iconAnalysis: ({})
+    font.weight: boldText ? Font.Bold : Qt.application.font.weight
+    // Windows HDR output (HdrOutput.h): the swap chain is chosen at startup;
+    // the SDR curve applies immediately. Absent in tests and on other systems.
+    readonly property var hdrState: typeof hdrOutput !== "undefined" ? hdrOutput : null
+    property bool hdrOutputEnabled: true
+    property bool hdrGamma22: true
+    onHdrGamma22Changed: if (hdrState) hdrState.gamma22 = hdrGamma22
+    readonly property string systemFontFamily: {
+        var revision = prismBridge.interfaceFontInstalling // the files arrive while it runs
+        return prismBridge.systemFontFamily()
+    }
     onAccentChanged: { macWindowMetrics.setThemeAccent(accent.toString()); prismBridge.setWidgetStyle(accent.toString(), darkMode); sidebarMaterialSignature=""; if(appRoot)appRoot.queueSidebarMaterials() }
     property bool sidebarGuideSeen: false
     property int sidebarGuideStep: 0
@@ -916,6 +1028,39 @@ ApplicationWindow {
 
     property bool smartLayout: true
     property bool quickCards: true
+    // Settings › Appearance (Windows): the Spotlight-style download search field,
+    // whose buttons take the place of the category row, so the toolbar is one
+    // row; off, or with the sidebar open (categories under Download), as before.
+    property bool spotlightSearch: true
+    // Settings › Appearance: the categories (Versions, Mods, ...) as one drop-down menu
+    // in the toolbar row instead of buttons. Off by default.
+    property bool downloadCategoryMenu: false
+    // Settings › Appearance: the download list as cards (icon full height on the left,
+    // the rest tinted from it; on by default) or as rows; the Download page's top-right
+    // button flips it too. Either way Comfortable or Compact (downloadListStyle).
+    property bool downloadCards: true
+    property string downloadListStyle: "Comfortable"
+    // Settings › Download page: the cards' corners (0 square … 32), size and gap (times the
+    // style's own), rows of cards per section (0: Popular and the like two, the rest one)
+    // and whether they show the project's summary.
+    property real downloadCardRadius: 26
+    property real downloadCardScale: 1
+    property real downloadCardGap: 16
+    property int downloadShelfRows: 0
+    property bool downloadCardSummary: true
+    // Earlier builds kept Cards in downloadListStyle and the row density it came from
+    // in downloadRowStyle: a saved "Cards" turns into the switch and that density.
+    property string downloadRowStyle: "Comfortable"
+    onDownloadListStyleChanged: if (downloadListStyle !== "Comfortable" && downloadListStyle !== "Compact") {
+        if (downloadListStyle === "Cards") downloadCards = true
+        downloadListStyle = downloadRowStyle === "Compact" ? "Compact" : "Comfortable"
+    }
+    function toggleDownloadCards() { downloadCards = !downloadCards }
+    readonly property bool downloadCardOptions: downloadCards && !macWindowMetrics.nativeGlassDock
+    readonly property bool downloadCategoryMenuShown: downloadCategoryMenu && !sidebarDownloadCategories
+    readonly property bool spotlightDownloadSearch: customWindowChrome && spotlightSearch && !sidebarDownloadCategories && !downloadCategoryMenu
+    // With the setting on, Refresh is a round glass button either way.
+    readonly property bool roundDownloadRefresh: customWindowChrome && spotlightSearch
     // Opt-in, full-window aligned compositor; default off preserves stable 09.21.1 visuals.
     property bool dockLiveBlur: false
     // Adjustable intensity: 0 = no blur, 1 = strongest. Saved automatically.
@@ -1006,7 +1151,12 @@ ApplicationWindow {
     }
     // Settings › Liquid Glass: hides the tuning only, the values stay applied.
     property bool glassSettingsVisible: false
-    readonly property bool showGlassSettings: Qt.platform.os === "windows" && glassSettingsVisible
+    // Settings › Liquid Glass › Performance mode (Windows), for weaker GPUs:
+    // the navigation bar and the launch bar keep Liquid Glass; every other
+    // glass surface becomes plain frosted glass (LiquidGlass.lite), and the
+    // backdrop captures are taken at 1x with their blur run at half size.
+    property bool performanceMode: false
+    readonly property bool showGlassSettings: Qt.platform.os === "windows" && (glassSettingsVisible || !glassTuning.glassEnabled)
     // The Glass Lab's sliders, in its order. Ranges come from GlassTuning.
     readonly property var glassParameterGroups: [
         { caption: "Glass material", tile: "#BF5AF2", symbol: "sparkles", parameters: [
@@ -1068,7 +1218,7 @@ ApplicationWindow {
     property bool searchExpanded: false
     property bool sidebarMode: false
     property bool instancePickerOpen: false
-    readonly property color navigationText: darkMode ? "#FAFBFF" : "#242424"
+    readonly property color navigationText: darkMode ? "#FAFBFF" : "#000000"
     readonly property color navigationSelectedText: darkMode ? "#FFFFFF" : "#050505"
     property var selectedCardKeys: []
     property string selectionAnchor: ""
@@ -1083,12 +1233,15 @@ ApplicationWindow {
     property var editorDirtyFields:({})
     function syncEditorFields() {
         var data=editingMetadata
-        if(!editorDirtyFields.name && !editInstanceName.activeFocus)editInstanceName.text=editingRecord?editingRecord.label:""
-        if(!editInstanceVersion.activeFocus)editInstanceVersion.text=editingRecord?editingRecord.version:""
-        if(!editorDirtyFields.notes && !instanceNotes.activeFocus)instanceNotes.text=data.notes || ""
-        if(!editorDirtyFields.javaPath && !instanceJava.activeFocus)instanceJava.text=data.javaPath || ""
-        if(!editorDirtyFields.javaArgs && !instanceJavaArgs.activeFocus)instanceJavaArgs.text=data.javaArgs || ""
         if(logKeepUpdating || editorLogText.length===0)editorLogText=data.minecraftLog || ""
+        // The editor page is created on first use; it calls this when it is.
+        var page=instanceEditorLoader.item
+        if(!page)return
+        if(!editorDirtyFields.name && !page.nameField.activeFocus)page.nameField.text=editingRecord?editingRecord.label:""
+        if(!page.versionField.activeFocus)page.versionField.text=editingRecord?editingRecord.version:""
+        if(!editorDirtyFields.notes && !page.notesField.activeFocus)page.notesField.text=data.notes || ""
+        if(!editorDirtyFields.javaPath && !page.javaField.activeFocus)page.javaField.text=data.javaPath || ""
+        if(!editorDirtyFields.javaArgs && !page.javaArgsField.activeFocus)page.javaArgsField.text=data.javaArgs || ""
     }
     Connections {target:prismBridge;function onEditorDetailsChanged(){appRoot.syncEditorFields()}}
     Timer {interval:1000;repeat:true;running:appRoot.activePage==="Instance" && appRoot.coreEditing && appRoot.logKeepUpdating;onTriggered:prismBridge.refreshEditor()}
@@ -1131,6 +1284,21 @@ ApplicationWindow {
             prismBridge.removeInstanceBackground(k)
             setInstanceMetadata(k,{background:""})
             setArtworkPlacement(k,{fit:"fill",scale:1,x:0,y:0,color:""})
+        })
+    }
+    // The card back to its loader's own icon (Fabric's for Fabric, NeoForge's for
+    // NeoForge, the grass block for vanilla): no picture, the automatic colour behind
+    // the icon, no glass tint, default placement.
+    function isDefaultCardArt(key) {
+        var meta=cardMetadata[key]||{}, p=artworkPlacement(key)
+        return !meta.background && p.iconFill==="" && p.glassTint==="" && p.tintOpacity<0 && p.color===""
+               && p.fit==="fill" && p.scale===1 && p.x===0 && p.y===0
+    }
+    function restoreDefaultCardArt(keys) {
+        keys.forEach(function(k) {
+            if((cardMetadata[k]||{}).background)prismBridge.removeInstanceBackground(k)
+            setInstanceMetadata(k,{background:""})
+            setArtworkPlacement(k,{fit:"fill",scale:1,x:0,y:0,color:"",iconFill:"",glassTint:"",tintOpacity:-1})
         })
     }
     function instanceRecord(key) {
@@ -1415,22 +1583,23 @@ ApplicationWindow {
             }
             Row {
                 width: parent.width; spacing: 10
-                BusyIndicator { visible: resourceUpdatePopup.checking; running: visible; width: 22; height: 22 }
                 GlassText {
-                    width: parent.width - (resourceUpdatePopup.checking ? 32 : 0); wrapMode: Text.Wrap
+                    width: parent.width; wrapMode: Text.Wrap
                     text: prismBridge.resourceUpdateStatus || (resourceUpdatePopup.checking ? appRoot.tr("Checking for updates…") : "")
                     color: appRoot.muted; font.pixelSize: 13; textFormat: Text.PlainText
                 }
             }
+            GlassProgress { visible: resourceUpdatePopup.checking; width: parent.width; indeterminate: true }
             Row {
                 visible: !resourceUpdatePopup.checking && resourceUpdatePopup.updates.length > 0
                 width: parent.width; spacing: 10
                 GlassText {
-                    width: parent.width - 83; height: 34; verticalAlignment: Text.AlignVCenter
+                    width: parent.width - 30; height: 34; verticalAlignment: Text.AlignVCenter
                     text: appRoot.tr("Select all") + "  (" + resourceUpdatePopup.chosen.length + "/" + resourceUpdatePopup.updates.length + ")"
                     color: appRoot.ink; font.pixelSize: 14
                 }
-                GlassSwitch {
+                GlassCheck {
+                    height: 34; partial: !checked && resourceUpdatePopup.chosen.length > 0
                     checked: resourceUpdatePopup.updates.length > 0 && resourceUpdatePopup.chosen.length === resourceUpdatePopup.updates.length
                     onToggled: resourceUpdatePopup.chosen = checked ? resourceUpdatePopup.all() : []
                 }
@@ -1450,8 +1619,7 @@ ApplicationWindow {
                         delegate: RowLayout {
                             required property var modelData
                             width: updateRows.width; height: 48; spacing: 12
-                            GlassSwitch {
-                                padding: 0
+                            GlassCheck {
                                 checked: resourceUpdatePopup.chosen.indexOf(modelData.index) >= 0
                                 onToggled: resourceUpdatePopup.toggle(modelData.index, checked)
                             }
@@ -1479,7 +1647,7 @@ ApplicationWindow {
                     onClicked: resourceUpdatePopup.close()
                 }
                 ConnectionButton {
-                    glass: false
+                    glass: false; primary: true
                     visible: !resourceUpdatePopup.checking && resourceUpdatePopup.updates.length > 0
                     enabled: resourceUpdatePopup.chosen.length > 0 && !prismBridge.installing
                     text: appRoot.tr("Update selected (%1)").replace("%1", resourceUpdatePopup.chosen.length)
@@ -1488,6 +1656,465 @@ ApplicationWindow {
                         if (prismBridge.applyEditorUpdates(chosen)) resourceUpdatePopup.close()
                     }
                 }
+            }
+        }
+    }
+    // ---- Crash sheet: why the game stopped, with what can be fixed from here (LaunchDiagnosis.h) ----
+    GlassSheet {
+        id: crashSheet
+        property var sheet: ({})
+        readonly property var fileActions: (sheet.actions || []).filter(function(a) { return ["openReport", "openLog", "openNative"].indexOf(a.id) >= 0 })
+        readonly property var fixActions: (sheet.actions || []).filter(function(a) { return ["openReport", "openLog", "openNative"].indexOf(a.id) < 0 })
+        width: Math.min(600, appRoot.width - 48)
+        Connections {
+            target: prismBridge
+            function onLaunchDiagnosed(sheet) { crashSheet.sheet = sheet; appRoot.missingModStatus = ""; appRoot.bringWindowForward(); crashSheet.open() }
+        }
+        function run(action) {
+            if (action.id === "installMods") { appRoot.installMissingMods(sheet.key, action.mods || []); return }
+            if (action.id === "retry") { close(); appRoot.startGame(sheet.key); return }
+            prismBridge.applyLaunchFix(sheet.key, action)
+            if (action.relaunch) close()
+        }
+        contentItem: ColumnLayout {
+            spacing: 16
+            RowLayout {
+                Layout.fillWidth: true; spacing: 14
+                Rectangle {
+                    Layout.alignment: Qt.AlignTop
+                    Layout.preferredWidth: 40; Layout.preferredHeight: 40; radius: 10
+                    color: "#FF9F0A"
+                    SymbolImage { anchors.centerIn: parent; width: 22; height: 22; symbol: "exclamationmark.triangle.fill"; tint: "white" }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true; spacing: 3
+                    GlassText { Layout.fillWidth: true; text: crashSheet.sheet.title || ""; wrapMode: Text.Wrap; color: appRoot.ink; font.pixelSize: 20; font.bold: true }
+                    GlassText {
+                        Layout.fillWidth: true; elide: Text.ElideRight; color: appRoot.muted; font.pixelSize: 13
+                        text: [crashSheet.sheet.instance || "", ((crashSheet.sheet.loader === "Vanilla" ? "Minecraft" : crashSheet.sheet.loader || "") + " " + (crashSheet.sheet.game || "")).trim()].filter(function(s) { return s.length }).join(" · ")
+                    }
+                }
+            }
+            // The explanation and the game's own words, selectable for copying.
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(crashDetail.implicitHeight + 28, Math.max(120, appRoot.height - 380))
+                radius: 16; color: appRoot.darkMode ? "#14FFFFFF" : "#0A000000"
+                Flickable {
+                    anchors.fill: parent; anchors.margins: 14
+                    contentHeight: crashDetail.implicitHeight; clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    Column {
+                        id: crashDetail
+                        width: parent.width - 8; spacing: 10
+                        TextEdit {
+                            width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap
+                            text: crashSheet.sheet.message || ""; color: appRoot.ink; font.pixelSize: 14
+                            selectionColor: Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, 0.4)
+                        }
+                        TextEdit {
+                            visible: !!text
+                            width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere
+                            text: ["unknown", "modLoading", "mixin"].indexOf(crashSheet.sheet.kind) >= 0 && crashSheet.sheet.message !== crashSheet.sheet.exception ? (crashSheet.sheet.exception || "") : ""
+                            color: appRoot.muted; font.pixelSize: 12; font.family: "Consolas"
+                            selectionColor: Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, 0.4)
+                        }
+                    }
+                }
+            }
+            GlassText {
+                visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap
+                text: appRoot.missingModBusy || appRoot.missingModStatus ? appRoot.missingModStatus : ""
+                color: appRoot.muted; font.pixelSize: 13
+            }
+            // The fixes, most likely first.
+            Flow {
+                visible: crashSheet.fixActions.length > 0
+                Layout.fillWidth: true; spacing: 10
+                Repeater {
+                    model: crashSheet.fixActions
+                    delegate: ConnectionButton {
+                        required property var modelData
+                        glass: false; primary: !!modelData.primary
+                        text: modelData.label
+                        enabled: !prismBridge.installing && !appRoot.missingModBusy
+                        onClicked: crashSheet.run(modelData)
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 10
+                Repeater {
+                    model: crashSheet.fileActions
+                    delegate: ConnectionButton { required property var modelData; glass: false; text: modelData.label; onClicked: prismBridge.applyLaunchFix(crashSheet.sheet.key, modelData) }
+                }
+                ConnectionButton { glass: false; text: appRoot.tr("Mods folder"); onClicked: prismBridge.applyLaunchFix(crashSheet.sheet.key, { id: "openMods" }) }
+                Item { Layout.fillWidth: true }
+                ConnectionButton { glass: false; text: appRoot.tr("Close"); onClicked: crashSheet.close() }
+                ConnectionButton { glass: false; text: appRoot.tr("Start Again"); enabled: !prismBridge.installing && !appRoot.missingModBusy; onClicked: { crashSheet.close(); appRoot.startGame(crashSheet.sheet.key) } }
+            }
+        }
+    }
+    // ---- Launch check: what would stop the game, found before it starts (ModScan.h) ----
+    GlassSheet {
+        id: launchCheckSheet
+        property string key: ""
+        property var issues: []
+        property bool checking: false
+        property bool started: false
+        width: Math.min(620, appRoot.width - 48)
+        onClosed: if (!started) prismBridge.cancelLaunch()
+        Connections {
+            target: prismBridge
+            function onPreLaunchIssues(key, issues) {
+                launchCheckSheet.key = key; launchCheckSheet.issues = issues
+                launchCheckSheet.started = false; launchCheckSheet.checking = false; appRoot.missingModStatus = ""
+                appRoot.bringWindowForward(); launchCheckSheet.open()
+            }
+            function onLaunchCheckUpdated(key, issues) { if (key === launchCheckSheet.key) { launchCheckSheet.issues = issues; launchCheckSheet.checking = false } }
+            function onLaunchFixApplied(key, message) { if (key === launchCheckSheet.key && launchCheckSheet.visible) launchCheckSheet.recheck() }
+        }
+        function recheck() { checking = true; prismBridge.recheckLaunch(key) }
+        function start(remember) { started = true; close(); prismBridge.continueLaunch(key, remember) }
+        function fix(issue) {
+            if (issue.kind === "missing") { appRoot.installMissingMods(key, [issue.modId]); return }
+            if (issue.kind === "java") { prismBridge.useCompatibleJava(key, issue.required); return }
+            if (issue.kind === "loader") prismBridge.disableModFiles(key, [issue.file])
+            else if (issue.kind === "duplicate") prismBridge.keepNewestModFiles(key, issue.files)
+            recheck()
+        }
+        function title(issue) {
+            if (issue.kind === "java") return appRoot.tr("This game needs Java %1").replace("%1", issue.required)
+            if (issue.kind === "loader") return appRoot.tr("%1 is a %2 mod").replace("%1", issue.name).replace("%2", issue.modLoader)
+            if (issue.kind === "duplicate") return appRoot.tr("%1 is installed %2 times").replace("%1", issue.name || issue.modId).replace("%2", (issue.files || []).length)
+            return appRoot.tr("%1 is missing").replace("%1", issue.modId)
+        }
+        function detail(issue) {
+            if (issue.kind === "java") return appRoot.tr("Java %1 is set for this instance.").replace("%1", issue.current)
+            if (issue.kind === "loader") return issue.file
+            if (issue.kind === "duplicate") return (issue.files || []).join(", ")
+            return appRoot.tr("Needed by %1").replace("%1", (issue.requiredBy || []).join(", "))
+        }
+        function fixLabel(issue) {
+            return issue.kind === "java" ? appRoot.tr("Use Java %1").replace("%1", issue.required)
+                 : issue.kind === "loader" ? appRoot.tr("Disable")
+                 : issue.kind === "duplicate" ? appRoot.tr("Keep Newest") : appRoot.tr("Install")
+        }
+        contentItem: ColumnLayout {
+            spacing: 14
+            RowLayout {
+                Layout.fillWidth: true; spacing: 14
+                Rectangle {
+                    Layout.alignment: Qt.AlignTop
+                    Layout.preferredWidth: 40; Layout.preferredHeight: 40; radius: 10
+                    color: launchCheckSheet.issues.length ? "#FF9F0A" : "#34C759"
+                    SymbolImage { anchors.centerIn: parent; width: 22; height: 22; symbol: launchCheckSheet.issues.length ? "exclamationmark.triangle.fill" : "checkmark"; tint: "white" }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true; spacing: 3
+                    GlassText {
+                        Layout.fillWidth: true; wrapMode: Text.Wrap; color: appRoot.ink; font.pixelSize: 20; font.bold: true
+                        text: launchCheckSheet.issues.length ? appRoot.tr("Check before starting") : appRoot.tr("Ready to start")
+                    }
+                    GlassText {
+                        Layout.fillWidth: true; elide: Text.ElideRight; color: appRoot.muted; font.pixelSize: 13
+                        text: { var r = appRoot.instanceRecord(launchCheckSheet.key); return r ? r.label + " · " + r.version : "" }
+                    }
+                }
+            }
+            GlassText {
+                Layout.fillWidth: true; wrapMode: Text.Wrap; color: appRoot.muted; font.pixelSize: 13
+                text: launchCheckSheet.issues.length ? appRoot.tr("These would probably stop the game while it loads.") : appRoot.tr("Nothing found that would stop the game.")
+            }
+            Rectangle {
+                visible: launchCheckSheet.issues.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(checkRows.implicitHeight, Math.max(150, appRoot.height - 400))
+                radius: 16; color: appRoot.darkMode ? "#14FFFFFF" : "#0A000000"; clip: true
+                Flickable {
+                    anchors.fill: parent; contentHeight: checkRows.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    Column {
+                        id: checkRows
+                        width: parent.width
+                        Repeater {
+                            model: launchCheckSheet.issues
+                            delegate: Item {
+                                required property var modelData
+                                required property int index
+                                width: checkRows.width; height: 60
+                                Rectangle {
+                                    visible: index > 0
+                                    x: 16; width: parent.width - 32; height: 1
+                                    color: appRoot.darkMode ? "#1FFFFFFF" : "#14000000"
+                                }
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 12; spacing: 12
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 2
+                                        GlassText { Layout.fillWidth: true; text: launchCheckSheet.title(modelData); elide: Text.ElideRight; color: appRoot.ink; font.pixelSize: 14 }
+                                        GlassText { Layout.fillWidth: true; text: launchCheckSheet.detail(modelData); elide: Text.ElideMiddle; color: appRoot.muted; font.pixelSize: 12 }
+                                    }
+                                    ConnectionButton {
+                                        glass: false; text: launchCheckSheet.fixLabel(modelData)
+                                        enabled: !launchCheckSheet.checking && !prismBridge.installing && !appRoot.missingModBusy
+                                        onClicked: launchCheckSheet.fix(modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            GlassText {
+                visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap; color: appRoot.muted; font.pixelSize: 12
+                text: appRoot.missingModBusy || appRoot.missingModStatus ? appRoot.missingModStatus
+                      : launchCheckSheet.issues.length ? appRoot.tr("Start Anyway does not ask again until the mods change.") : ""
+            }
+            GlassProgress { visible: launchCheckSheet.checking || appRoot.missingModBusy; Layout.fillWidth: true; indeterminate: true }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 10
+                Item { Layout.fillWidth: true }
+                ConnectionButton { glass: false; text: appRoot.tr("Cancel"); onClicked: launchCheckSheet.close() }
+                ConnectionButton {
+                    glass: false; primary: launchCheckSheet.issues.length === 0
+                    enabled: !launchCheckSheet.checking && !prismBridge.installing && !appRoot.missingModBusy
+                    text: launchCheckSheet.issues.length ? appRoot.tr("Start Anyway") : appRoot.tr("Start")
+                    onClicked: launchCheckSheet.start(launchCheckSheet.issues.length > 0)
+                }
+            }
+        }
+    }
+    // ---- Import from another launcher (ForeignInstances.h) ----
+    FolderDialog { id: foreignFolderDialog; title: appRoot.tr("Choose a launcher or instance folder"); onAccepted: importSheet.addFolder(selectedFolder) }
+    GlassSheet {
+        id: importSheet
+        property var items: []
+        property var chosen: []
+        property bool importing: false
+        property string message: ""
+        width: Math.min(640, appRoot.width - 48)
+        closePolicy: importing ? Popup.NoAutoClose : Popup.CloseOnEscape
+        function begin() { message = ""; importing = false; items = prismBridge.foreignInstances(); chosen = []; open() }
+        function addFolder(url) {
+            var found = prismBridge.scanForeignFolder(url), known = items.map(function(i) { return i.path })
+            var added = found.filter(function(i) { return known.indexOf(i.path) < 0 })
+            items = items.concat(added)
+            chosen = chosen.concat(added.map(function(i) { return i.path }))
+            message = found.length ? "" : appRoot.tr("No instances found in this folder.")
+        }
+        function toggle(path, on) {
+            var next = chosen.filter(function(p) { return p !== path })
+            if (on) next.push(path)
+            chosen = next
+        }
+        function sourceName(item) {
+            if (item.source === "MultiMC") return appRoot.tr("MultiMC / Prism")
+            if (item.source === "CurseForge") return "CurseForge"
+            return item.gameDir === item.path ? appRoot.tr("Official / HMCL / PCL (isolated)") : appRoot.tr("Official / HMCL / PCL")
+        }
+        Connections {
+            target: prismBridge
+            function onForeignImportFinished(success, message) {
+                importSheet.importing = false; importSheet.message = message
+                if (success) { importSheet.close(); appRoot.statusMessage = message }
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 14
+            GlassText { Layout.fillWidth: true; text: appRoot.tr("Import from Another Launcher"); wrapMode: Text.Wrap; color: appRoot.ink; font.pixelSize: 20; font.bold: true }
+            GlassText {
+                Layout.fillWidth: true; wrapMode: Text.Wrap; color: appRoot.muted; font.pixelSize: 13
+                text: appRoot.tr("Instances of the official launcher, HMCL, PCL, MultiMC, Prism and the CurseForge app. Mods, worlds, packs and settings are copied; the originals stay as they are.")
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: importSheet.items.length ? Math.min(importRows.implicitHeight, Math.max(160, appRoot.height - 400)) : 88
+                radius: 16; color: appRoot.darkMode ? "#14FFFFFF" : "#0A000000"; clip: true
+                GlassText {
+                    visible: !importSheet.items.length
+                    anchors.centerIn: parent; width: parent.width - 32; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+                    text: appRoot.tr("No other launcher found in the usual places. Choose its folder below.")
+                    color: appRoot.muted; font.pixelSize: 13
+                }
+                Flickable {
+                    anchors.fill: parent; contentHeight: importRows.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    Column {
+                        id: importRows
+                        width: parent.width
+                        Repeater {
+                            model: importSheet.items
+                            delegate: Item {
+                                required property var modelData
+                                required property int index
+                                width: importRows.width; height: 62
+                                Rectangle {
+                                    visible: index > 0
+                                    x: 16; width: parent.width - 32; height: 1
+                                    color: appRoot.darkMode ? "#1FFFFFFF" : "#14000000"
+                                }
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 16; spacing: 12
+                                    GlassCheck {
+                                        enabled: !importSheet.importing
+                                        checked: importSheet.chosen.indexOf(modelData.path) >= 0
+                                        onToggled: importSheet.toggle(modelData.path, checked)
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 2
+                                        GlassText { Layout.fillWidth: true; text: modelData.name; elide: Text.ElideRight; color: appRoot.ink; font.pixelSize: 14 }
+                                        GlassText {
+                                            Layout.fillWidth: true; elide: Text.ElideRight; color: appRoot.muted; font.pixelSize: 12
+                                            text: [importSheet.sourceName(modelData), (modelData.loader === "Vanilla" ? "Minecraft" : modelData.loader) + " " + modelData.game,
+                                                   (modelData.mods === 1 ? appRoot.tr("1 mod") : appRoot.tr("%1 mods").replace("%1", modelData.mods)), (modelData.worlds === 1 ? appRoot.tr("1 world") : appRoot.tr("%1 worlds").replace("%1", modelData.worlds))].join(" · ")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                visible: importSheet.importing || !!importSheet.message
+                Layout.fillWidth: true; spacing: 10
+                GlassText { Layout.fillWidth: true; wrapMode: Text.Wrap; text: importSheet.importing ? prismBridge.status : importSheet.message; color: appRoot.muted; font.pixelSize: 13 }
+            }
+            GlassProgress { visible: importSheet.importing; Layout.fillWidth: true; indeterminate: prismBridge.installProgress <= 0; value: prismBridge.installProgress }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 10
+                ConnectionButton { glass: false; text: appRoot.tr("Choose Folder…"); enabled: !importSheet.importing; onClicked: foreignFolderDialog.open() }
+                Item { Layout.fillWidth: true }
+                ConnectionButton { glass: false; text: appRoot.tr("Cancel"); enabled: !importSheet.importing; onClicked: importSheet.close() }
+                ConnectionButton {
+                    glass: false; primary: true
+                    enabled: importSheet.chosen.length > 0 && !importSheet.importing && !prismBridge.installing
+                    text: appRoot.tr("Import (%1)").replace("%1", importSheet.chosen.length)
+                    onClicked: {
+                        var picked = importSheet.items.filter(function(i) { return importSheet.chosen.indexOf(i.path) >= 0 })
+                        importSheet.message = ""
+                        if (prismBridge.importForeignInstances(picked)) importSheet.importing = true
+                        else importSheet.message = prismBridge.status
+                    }
+                }
+            }
+        }
+    }
+    // ---- Instance editor › Worlds › Backups (WorldBackups.h) ----
+    GlassSheet {
+        id: worldBackupSheet
+        property string key: ""
+        property var rows: []
+        property string confirmPath: ""
+        property string error: ""
+        width: Math.min(580, appRoot.width - 48)
+        function begin(k) { key = k; confirmPath = ""; error = ""; reload(); open() }
+        function reload() { rows = prismBridge.worldBackups(key) }
+        function size(bytes) { return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(1) + " GB" : Math.max(0.1, bytes / 1048576).toFixed(1) + " MB" }
+        Connections { target: prismBridge; function onWorldBackupsChanged(k) { if (k === worldBackupSheet.key) worldBackupSheet.reload() } }
+        contentItem: ColumnLayout {
+            spacing: 14
+            ColumnLayout {
+                Layout.fillWidth: true; spacing: 3
+                GlassText { Layout.fillWidth: true; text: appRoot.tr("World Backups"); color: appRoot.ink; font.pixelSize: 20; font.bold: true }
+                GlassText {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: appRoot.muted; font.pixelSize: 13
+                    text: (appRoot.backupWorldsBeforeLaunch ? appRoot.tr("Worlds changed since their last backup are saved before each launch. %1 kept per world.").replace("%1", appRoot.worldBackupsKept)
+                                                           : appRoot.tr("Automatic backups are off (Settings › Before launching)."))
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: worldBackupSheet.rows.length ? Math.min(backupRows.implicitHeight, Math.max(160, appRoot.height - 380)) : 80
+                radius: 16; color: appRoot.darkMode ? "#14FFFFFF" : "#0A000000"; clip: true
+                GlassText {
+                    visible: !worldBackupSheet.rows.length
+                    anchors.centerIn: parent; width: parent.width - 32; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+                    text: prismBridge.backingUpWorlds ? appRoot.tr("Backing up worlds…") : appRoot.tr("No backups yet.")
+                    color: appRoot.muted; font.pixelSize: 13
+                }
+                Flickable {
+                    anchors.fill: parent; contentHeight: backupRows.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    Column {
+                        id: backupRows
+                        width: parent.width
+                        Repeater {
+                            model: worldBackupSheet.rows
+                            delegate: Item {
+                                required property var modelData
+                                required property int index
+                                width: backupRows.width; height: 58
+                                readonly property bool confirming: worldBackupSheet.confirmPath === modelData.path
+                                Rectangle {
+                                    visible: index > 0
+                                    x: 16; width: parent.width - 32; height: 1
+                                    color: appRoot.darkMode ? "#1FFFFFFF" : "#14000000"
+                                }
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 12; spacing: 10
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 2
+                                        GlassText { Layout.fillWidth: true; text: modelData.world; elide: Text.ElideRight; color: appRoot.ink; font.pixelSize: 14 }
+                                        GlassText {
+                                            Layout.fillWidth: true; elide: Text.ElideRight; color: confirming ? appRoot.warningColor : appRoot.muted; font.pixelSize: 12
+                                            text: confirming ? appRoot.tr("The world as it is now is backed up first.")
+                                                             : modelData.time + " · " + worldBackupSheet.size(modelData.size) + (modelData.beforeRestore ? " · " + appRoot.tr("before a restore") : "")
+                                        }
+                                    }
+                                    ConnectionButton {
+                                        glass: false; primary: confirming
+                                        text: confirming ? appRoot.tr("Restore Now") : appRoot.tr("Restore")
+                                        onClicked: {
+                                            if (!confirming) { worldBackupSheet.confirmPath = modelData.path; return }
+                                            worldBackupSheet.confirmPath = ""
+                                            worldBackupSheet.error = prismBridge.restoreWorldBackup(worldBackupSheet.key, modelData.path)
+                                        }
+                                    }
+                                    ConnectionButton {
+                                        glass: false; text: confirming ? appRoot.tr("Cancel") : appRoot.tr("Delete")
+                                        onClicked: if (confirming) worldBackupSheet.confirmPath = ""; else prismBridge.removeWorldBackup(worldBackupSheet.key, modelData.path)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            GlassText { visible: !!worldBackupSheet.error; Layout.fillWidth: true; wrapMode: Text.Wrap; text: worldBackupSheet.error; color: appRoot.warningColor; font.pixelSize: 13 }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 10
+                ConnectionButton { glass: false; text: appRoot.tr("Open Folder"); onClicked: prismBridge.openWorldBackups(worldBackupSheet.key) }
+                ConnectionButton {
+                    glass: false; text: prismBridge.backingUpWorlds ? appRoot.tr("Backing Up…") : appRoot.tr("Back Up Now")
+                    enabled: !prismBridge.backingUpWorlds; onClicked: prismBridge.backUpWorldsNow(worldBackupSheet.key)
+                }
+                Item { Layout.fillWidth: true }
+                ConnectionButton { glass: false; text: appRoot.tr("Close"); onClicked: worldBackupSheet.close() }
+            }
+        }
+    }
+    // ---- Instance editor › Mods › Undo update (ModRollback, WorldBackups.h) ----
+    GlassSheet {
+        id: undoUpdateSheet
+        width: Math.min(440, appRoot.width - 48)
+        contentItem: ColumnLayout {
+            spacing: 14
+            GlassText { Layout.fillWidth: true; text: appRoot.tr("Undo the last update?"); wrapMode: Text.Wrap; color: appRoot.ink; font.pixelSize: 20; font.bold: true }
+            GlassText {
+                Layout.fillWidth: true; wrapMode: Text.Wrap; color: appRoot.muted; font.pixelSize: 13
+                text: appRoot.tr("%1 files updated on %2 go back to their previous version. The new files are moved to the Trash.").replace("%1", appRoot.editorRollback.count || 0).replace("%2", appRoot.editorRollback.time || "")
+            }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 10
+                Item { Layout.fillWidth: true }
+                ConnectionButton { glass: false; text: appRoot.tr("Cancel"); onClicked: undoUpdateSheet.close() }
+                ConnectionButton { glass: false; primary: true; text: appRoot.tr("Undo Update"); onClicked: { prismBridge.undoModUpdate(appRoot.editingInstanceKey); undoUpdateSheet.close() } }
             }
         }
     }
@@ -1705,15 +2332,10 @@ ApplicationWindow {
                 }
             }
             // Progress
-            Rectangle {
+            GlassProgress {
                 visible: instanceSyncPopup.phase === "downloading" || instanceSyncPopup.phase === "creating"
-                width: parent.width; height: 6; radius: 3
-                color: appRoot.darkMode ? "#26FFFFFF" : "#1A000000"
-                Rectangle {
-                    width: parent.width * (instanceSyncPopup.phase === "creating" ? prismBridge.installProgress : instanceSync.total > 0 ? instanceSync.completed / instanceSync.total : 0)
-                    height: parent.height; radius: 3; color: appRoot.accent
-                    Behavior on width { NumberAnimation { duration: appRoot.motionMs } }
-                }
+                width: parent.width
+                value: instanceSyncPopup.phase === "creating" ? prismBridge.installProgress : instanceSync.total > 0 ? instanceSync.completed / instanceSync.total : 0
             }
             GlassText {
                 visible: instanceSync.message.length > 0 || instanceSyncPopup.phase === "downloading"
@@ -1737,22 +2359,26 @@ ApplicationWindow {
             Row {
                 anchors.right: parent.right
                 spacing: 10
-                GroupButton {
+                ConnectionButton {
+                    primary: instanceSyncPopup.phase === "done"
                     text: instanceSyncPopup.phase === "done" || instanceSyncPopup.phase === "expired" ? appRoot.tr("Done")
                           : instanceSyncPopup.phase === "sharing" ? appRoot.tr("Stop sharing") : appRoot.tr("Cancel")
                     onClicked: instanceSyncPopup.dismiss()
                 }
-                GroupButton {
+                ConnectionButton {
+                    primary: true
                     visible: instanceSyncPopup.mode === "share" && instanceSyncPopup.phase === "idle"
                     text: appRoot.tr("Create code")
                     onClicked: instanceSync.startShare(instanceSyncPopup.key, Number(syncDuration.minutes), syncSingleUse.checked, instanceSyncPopup.selectedKinds(instanceSyncPopup.shareKinds), instanceSyncPopup.shareBackground, JSON.stringify(appRoot.artworkPlacement(instanceSyncPopup.key)))
                 }
-                GroupButton {
+                ConnectionButton {
+                    primary: true
                     visible: instanceSyncPopup.mode === "receive" && (instanceSyncPopup.phase === "idle" || instanceSyncPopup.phase === "error")
                     text: appRoot.tr("Connect")
                     onClicked: instanceSync.connectCode(instanceSyncPopup.key, syncCode.text)
                 }
-                GroupButton {
+                ConnectionButton {
+                    primary: true
                     visible: instanceSyncPopup.phase === "review"
                     text: instanceSyncPopup.createsInstance ? appRoot.tr("Create and sync") : appRoot.tr("Sync")
                     onClicked: instanceSync.apply(!instanceSyncPopup.keepVersions, instanceSyncPopup.allowDirect)
@@ -1760,19 +2386,20 @@ ApplicationWindow {
             }
         }
     }
-    Dialog {
+    GlassSheet {
         id: deleteInstanceDialog
-        parent: appRoot.contentItem
-        popupType: macWindowMetrics.nativeGlassDock ? Popup.Window : Popup.Item
-        title: appRoot.tr("Delete instance configuration?")
-        width: 380
-        modal: true; dim: false
-        Overlay.modal: SheetDim {}
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        anchors.centerIn: parent
-        onAccepted: appRoot.deleteInstances(appRoot.deletionKeys)
-        contentItem: GlassText { text: appRoot.tr("The launcher configuration will be removed. Referenced files are kept."); color: appRoot.ink; wrapMode: Text.WordWrap }
-        background: SheetBackground { emphasized: true }
+        width: Math.min(440, appRoot.width - 48)
+        contentItem: ColumnLayout {
+            spacing: 14
+            GlassText { Layout.fillWidth: true; text: appRoot.tr("Delete instance configuration?"); wrapMode: Text.Wrap; color: appRoot.ink; font.pixelSize: 20; font.bold: true }
+            GlassText { Layout.fillWidth: true; text: appRoot.tr("The launcher configuration will be removed. Referenced files are kept."); wrapMode: Text.Wrap; color: appRoot.muted; font.pixelSize: 13 }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 10
+                Item { Layout.fillWidth: true }
+                ConnectionButton { text: appRoot.tr("Cancel"); onClicked: deleteInstanceDialog.close() }
+                ConnectionButton { primary: true; text: appRoot.tr("Delete"); onClicked: { deleteInstanceDialog.close(); appRoot.deleteInstances(appRoot.deletionKeys) } }
+            }
+        }
     }
     function launchInstanceKey(key) { var record=instanceRecord(key);if(record){launchShowsEditor=false;activePage="Launch";activateCard(record)} }
 
@@ -1802,6 +2429,253 @@ ApplicationWindow {
     // Settings › Memory (Windows): the quick memory optimization before each launch.
     property bool optimizeMemoryBeforeLaunch: false
     onOptimizeMemoryBeforeLaunchChanged: prismBridge.setOptimizeBeforeLaunch(optimizeMemoryBeforeLaunch)
+    // ---- Before and after a launch (PrismBridge: launch check, crash sheet, world backups) ----
+    // Settings › Before launching.
+    property bool checkModsBeforeLaunch: true
+    property bool backupWorldsBeforeLaunch: true
+    property int worldBackupsKept: 5
+    onCheckModsBeforeLaunchChanged: prismBridge.setLaunchCheck(checkModsBeforeLaunch)
+    onBackupWorldsBeforeLaunchChanged: prismBridge.setWorldBackups(backupWorldsBeforeLaunch, worldBackupsKept)
+    onWorldBackupsKeptChanged: prismBridge.setWorldBackups(backupWorldsBeforeLaunch, worldBackupsKept)
+    // A sheet about a launch comes up over a window minimized by "After launch".
+    function bringWindowForward() {
+        restoreAfterKey = ""
+        if (visibility === Window.Minimized) showNormal()
+        raise(); requestActivate()
+    }
+    function instanceTarget(key) {
+        var record = instanceRecord(key), parts = record ? String(record.version || "").split(" ") : []
+        return { loader: parts[0] === "Minecraft" || !parts.length ? "Vanilla" : parts[0], game: parts.slice(1).join(" ") }
+    }
+    // Required mods by id from Modrinth, one after another (launch check, crash
+    // sheet). The id is tried as a project slug, then searched for; a search
+    // result counts only when its name contains the id.
+    property var missingModQueue: []
+    property string missingModKey: ""
+    property string missingModStatus: ""
+    property bool missingModBusy: false
+    property bool missingModInstalling: false
+    property var missingModFailed: []
+    function installMissingMods(key, ids) {
+        if (missingModBusy) return
+        missingModKey = key; missingModQueue = ids.slice(); missingModFailed = []; missingModBusy = true
+        nextMissingMod()
+    }
+    function nextMissingMod() {
+        if (prismBridge.installing) { missingModInstalling = true; return }
+        if (!missingModQueue.length) {
+            missingModBusy = false
+            missingModStatus = missingModFailed.length ? tr("Not found on Modrinth: %1").replace("%1", missingModFailed.join(", ")) : tr("Missing mods installed")
+            prismBridge.recheckLaunch(missingModKey)
+            return
+        }
+        var id = missingModQueue[0]
+        missingModQueue = missingModQueue.slice(1)
+        var target = instanceTarget(missingModKey)
+        var loaders = target.loader === "NeoForge" ? ["neoforge", "forge"] : target.loader === "Quilt" ? ["quilt", "fabric"] : [target.loader.toLowerCase()]
+        missingModStatus = tr("Looking up %1…").replace("%1", id)
+        function fail() { missingModFailed = missingModFailed.concat([id]); nextMissingMod() }
+        function install(project) {
+            var url = downloadData.modrinthBase + "/project/" + encodeURIComponent(project.id) + "/version?loaders=" + encodeURIComponent(JSON.stringify(loaders))
+                      + "&game_versions=" + encodeURIComponent(JSON.stringify([target.game]))
+            downloadData.request("missingMod", url, function(error, versions) {
+                if (error || !Array.isArray(versions) || !versions.length) { fail(); return }
+                var best = versions[0]
+                for (var i = 0; i < versions.length; i++) if ((versions[i].loaders || []).indexOf(loaders[0]) >= 0) { best = versions[i]; break }
+                appRoot.missingModStatus = appRoot.tr("Installing %1…").replace("%1", project.title)
+                if (prismBridge.installModrinth(appRoot.missingModKey, "Mods", project.id, project.title, best, project.slug || "", project.icon_url || "")) appRoot.missingModInstalling = true
+                else fail()
+            })
+        }
+        downloadData.request("missingMod", downloadData.modrinthBase + "/project/" + encodeURIComponent(id), function(error, project) {
+            if (!error && project && project.id && project.project_type === "mod") { install(project); return }
+            var facets = [["project_type:mod"], loaders.map(function(l) { return "categories:" + l })]
+            downloadData.request("missingMod", downloadData.modrinthBase + "/search?limit=5&query=" + encodeURIComponent(id) + "&facets=" + encodeURIComponent(JSON.stringify(facets)), function(err, data) {
+                var plain = id.toLowerCase().replace(/[^a-z0-9]/g, "")
+                var hits = !err && data && Array.isArray(data.hits) ? data.hits : []
+                for (var i = 0; i < hits.length; i++) {
+                    var name = (hits[i].slug + hits[i].title).toLowerCase().replace(/[^a-z0-9]/g, "")
+                    if (plain.length && name.indexOf(plain) >= 0) { install({ id: hits[i].project_id, title: hits[i].title, slug: hits[i].slug, icon_url: hits[i].icon_url }); return }
+                }
+                fail()
+            })
+        })
+    }
+    Connections {
+        target: prismBridge
+        function onChanged() {
+            if (appRoot.missingModInstalling && !prismBridge.installing) { appRoot.missingModInstalling = false; appRoot.nextMissingMod() }
+            if (appRoot.installedWatch && !prismBridge.installing) { appRoot.installedWatch = false; installedRefresh.restart() }
+            else if (prismBridge.installing) appRoot.installedWatch = true
+        }
+        function onInstalledContentReady(key, category, content) {
+            if (key === appRoot.selectedId && category === appRoot.downloadCategory) {
+                appRoot.installedContent = content
+                appRoot.quickJobs = appRoot.quickJobs.filter(function(j) { return j.state !== "done" })
+            }
+        }
+        function onModRollbackChanged(key) { appRoot.refreshEditorRollback() }
+    }
+    // ---- Download page: installed marks and favorites ----
+    // What the target instance already has (PrismBridge.requestInstalledContent).
+    property var installedContent: ({})
+    property bool installedWatch: false
+    Timer {
+        id: installedRefresh; interval: 150
+        // Opened straight on the Download page, the instances are not loaded yet: ask again
+        // (up to 30 s), or no card showed its mark until the category changed.
+        property int misses: 0
+        onTriggered: {
+            if (appRoot.activePage === "Download" && appRoot.selectedId.indexOf("prism:") === 0 && ["Mods", "Resource packs", "Shaders"].indexOf(appRoot.downloadCategory) >= 0) {
+                if (prismBridge.requestInstalledContent(appRoot.selectedId, appRoot.downloadCategory)) misses = 0
+                else if (++misses < 200) restart()
+            } else { misses = 0; appRoot.installedContent = ({}) }
+        }
+        Component.onCompleted: start()
+    }
+    Connections {
+        target: appRoot
+        function onSelectedIdChanged() { appRoot.installedContent = ({}); installedRefresh.misses = 0; installedRefresh.restart() }
+        function onDownloadCategoryChanged() { appRoot.installedContent = ({}); installedRefresh.restart(); appRoot.syncFavoriteRows() }
+        function onActivePageChanged() { if (appRoot.activePage === "Download") installedRefresh.restart() }
+        function onEditingInstanceKeyChanged() { appRoot.refreshEditorRollback() }
+    }
+    // Key sets of installedContent: every card asks, so no scan of the lists per card.
+    readonly property var installedLookup: {
+        var c = installedContent, projects = {}, ids = {}, names = {}
+        ;(c.projects || []).forEach(function(p) { projects[String(p)] = true })
+        ;(c.modIds || []).forEach(function(m) { ids[String(m)] = true })
+        ;(c.names || []).forEach(function(n) { var k = plainName(n); if (k.length > 2) names[k] = true })
+        return { ready: !!c.projects, projects: projects, modIds: ids, names: names }
+    }
+    // Letters and digits only: "Xaero's Minimap" is the same name however it is written.
+    function plainName(name) { return String(name).toLowerCase().replace(/[^a-z0-9\u0080-\uffff]/g, "") }
+    function isInstalled(entry) {
+        var c = installedLookup
+        if (!entry || !c.ready || entry.category === "Versions" || entry.category === "Modpacks") return false
+        if (c.projects[String(entry.projectId)]) return true
+        if (entry.category === "Mods" && entry.slug) {
+            var slug = String(entry.slug).toLowerCase()
+            if (c.modIds[slug] || c.modIds[slug.replace(/-/g, "_")]) return true
+        }
+        // A jar put there by hand, whose mod id is not the project's slug: its own name.
+        return entry.category === "Mods" && !!c.names[plainName(entry.name)]
+    }
+    // Favorites: projects kept to install later (Settings keeps the JSON).
+    property string downloadFavoritesJson: "[]"
+    readonly property var downloadFavorites: { try { var list = JSON.parse(downloadFavoritesJson); return Array.isArray(list) ? list : [] } catch (e) { return [] } }
+    property bool downloadFavoritesOnly: false
+    onDownloadFavoritesOnlyChanged: syncFavoriteRows()
+    onDownloadFavoritesChanged: syncFavoriteRows()
+    function favoriteKey(entry) { return (entry.provider || "") + ":" + (entry.projectId || "") }
+    readonly property var favoriteLookup: { var keys = {}; downloadFavorites.forEach(function(f) { keys[favoriteKey(f)] = true }); return keys }
+    function isFavorite(entry) {
+        if (!entry || !entry.projectId) return false
+        return !!favoriteLookup[favoriteKey(entry)]
+    }
+    function toggleFavorite(entry) {
+        if (!entry || !entry.projectId) return
+        var key = favoriteKey(entry), list = downloadFavorites.filter(function(f) { return favoriteKey(f) !== key })
+        if (list.length === downloadFavorites.length) {
+            var kept = {}
+            ;["category", "provider", "projectId", "slug", "name", "detail", "badge", "icon", "preview", "gallery"].forEach(function(field) { if (entry[field] !== undefined) kept[field] = entry[field] })
+            list.unshift(kept)
+        }
+        downloadFavoritesJson = JSON.stringify(list)
+    }
+    // One-tap downloads (App Store's Get): a card's Download takes the best release for the
+    // selected instance, with what it requires, and shows its progress on the button. Several
+    // taps wait their turn. The version page opens when nothing fits or the instance refuses.
+    // Each: { id, key, entry, target, loader, game, state, message }; state: waiting, finding,
+    // installing, done (until the installed marks are read again), failed.
+    property var quickJobs: []
+    property int quickRun: 0
+    property bool quickStarting: false
+    readonly property bool quickReady: selectedId.indexOf("prism:") === 0 && targetMinecraftVersion !== ""
+    function canQuickDownload(entry) {
+        return quickReady && !!entry && !!entry.projectId && (entry.category === "Resource packs" || entry.category === "Shaders"
+            || (entry.category === "Mods" && targetLoader !== "Vanilla"))
+    }
+    function quickJob(entry) {
+        if (!entry || !quickJobs.length) return null
+        var key = favoriteKey(entry)
+        for (var i = 0; i < quickJobs.length; i++) if (quickJobs[i].key === key && quickJobs[i].target === selectedId) return quickJobs[i]
+        return null
+    }
+    function setQuickJob(id, change) {
+        quickJobs = change ? quickJobs.map(function(j) { return j.id === id ? Object.assign({}, j, change) : j })
+                           : quickJobs.filter(function(j) { return j.id !== id })
+    }
+    function quickState(state) { for (var i = 0; i < quickJobs.length; i++) if (quickJobs[i].state === state) return quickJobs[i]; return null }
+    // What a card's button does.
+    function downloadPressed(entry, installed) {
+        var job = quickJob(entry)
+        if (job && job.state === "failed") { setQuickJob(job.id, { state: "waiting", message: "" }); runQuickJobs(); return }
+        if (job && job.state !== "done") { cancelQuickJob(job); return }
+        if (entry.category === "Versions") sidebarQuickVersion = entry.version
+        if (installed || !canQuickDownload(entry)) { beginDownload(entry); return }
+        quickJobs = quickJobs.concat([{ id: ++quickRun, key: favoriteKey(entry), entry: JSON.parse(JSON.stringify(entry)), target: selectedId,
+                                        loader: targetLoader, game: targetMinecraftVersion, state: "waiting", message: "" }])
+        runQuickJobs()
+    }
+    function cancelQuickJob(job) {
+        if (job.state === "installing") { prismBridge.cancelInstall(); return }
+        if (job.state === "finding") downloadData.dropFind()
+        setQuickJob(job.id, null)
+        runQuickJobs()
+    }
+    function runQuickJobs() {
+        var job = quickState("waiting")
+        if (!job || prismBridge.installing || missingModBusy || quickState("finding") || quickState("installing")) return
+        setQuickJob(job.id, { state: "finding" })
+        downloadData.findRelease(job.entry, job.loader, job.game, function(error, release) {
+            if (error) { quickFailed(job, error, false, false); return }
+            if (!release) { quickFailed(job, tr("No version of %1 works with %2. Choose another instance or project.").replace("%1", job.entry.name).replace("%2", job.loader + " " + job.game), true, false); return }
+            if (prismBridge.installing) { setQuickJob(job.id, { state: "waiting" }); return }
+            setQuickJob(job.id, { state: "installing" })
+            quickStarting = true
+            var e = job.entry
+            var started = e.provider === "CurseForge"
+                ? prismBridge.installCurseForge(job.target, e.category, e.projectId, e.name, release.raw, e.slug || "", e.icon || "")
+                : prismBridge.installModrinth(job.target, e.category, e.projectId, e.name, release.raw, e.slug || "", e.icon || "")
+            quickStarting = false
+            if (!started) quickFailed(job, prismBridge.status, true, true)
+            else if (!prismBridge.installing) quickFinished()
+        })
+    }
+    // open: the reason is something to choose or put right, so the versions are shown (only
+    // straight after the tap: nothing else waits and the list is still what's on screen).
+    function quickFailed(job, message, open, refused) {
+        var shown = !!downloadSelection && favoriteKey(downloadSelection) === job.key
+        if (open && quickJobs.length === 1 && activePage === "Download" && (!downloadSelection || shown) && selectedId === job.target) {
+            setQuickJob(job.id, null)
+            if (shown) projectIntroduction = false; else beginDownload(job.entry)
+            installRequested = refused
+        } else setQuickJob(job.id, { state: "failed", message: message })
+        Qt.callLater(runQuickJobs)
+    }
+    function quickFinished() {
+        var job = quickState("installing")
+        if (job) {
+            if (prismBridge.status === tr("Installation complete")) setQuickJob(job.id, { state: "done" })
+            else if (prismBridge.status === tr("Installation cancelled")) setQuickJob(job.id, null)
+            else setQuickJob(job.id, { state: "failed", message: prismBridge.status })
+        }
+        Qt.callLater(runQuickJobs)
+    }
+    Connections {
+        target: prismBridge
+        function onChanged() { if (!appRoot.quickStarting && !prismBridge.installing && appRoot.quickJobs.length) appRoot.quickFinished() }
+    }
+    ListModel { id: favoriteRows; dynamicRoles: true }
+    function syncFavoriteRows() {
+        favoriteRows.clear()
+        if (!downloadFavoritesOnly) return
+        downloadFavorites.forEach(function(f) { if (f.category === downloadCategory) favoriteRows.append({ entry: f }) })
+    }
+    // Instance editor › Mods › Undo update: the newest update that can be undone.
+    property var editorRollback: ({})
+    function refreshEditorRollback() { editorRollback = editingInstanceKey ? prismBridge.lastModUpdate(editingInstanceKey) : ({}) }
     function startGame(key) {
         if (!prismBridge.launch(key)) return
         if (afterLaunch !== "Stay open") { showMinimized(); restoreAfterKey = afterLaunch === "Minimize until it exits" ? key : "" }
@@ -1912,13 +2786,25 @@ ApplicationWindow {
     }
     readonly property var downloadProviders: downloadData.curseForgeKey ? ["Modrinth", "CurseForge"] : ["Modrinth"]
     property bool downloadReady: false
+    // Startup: the Instance, Settings, Download and project pages are built on
+    // first use, or in the background (a slice per frame) shortly after the
+    // window shows. macOS keeps them eager: its native glass reads their items.
+    readonly property bool macNativeGlue: Qt.platform.os === "osx"
+    readonly property bool eagerPages: macNativeGlue
+    property bool pagesWarm: false
+    // Not during the cold start animation: building pages would make it stutter.
+    Timer { interval: 700; running: appRoot.startupDone; onTriggered: appRoot.pagesWarm = true }
     Component.onCompleted: {
         // Prism's QWidget dialogs (core settings, prompts) follow the launcher style.
         prismBridge.setWidgetStyle(accent.toString(), darkMode)
         prismBridge.setProcessPriority(processPriority)
         prismBridge.setOptimizeBeforeLaunch(optimizeMemoryBeforeLaunch)
+        prismBridge.setLaunchCheck(checkModsBeforeLaunch)
+        prismBridge.setWorldBackups(backupWorldsBeforeLaunch, worldBackupsKept)
+        syncFavoriteRows()
         if(instanceRecordsJson.length) {
-            try { var records=JSON.parse(instanceRecordsJson);if(Array.isArray(records)){instances.clear();records.forEach(function(r){instances.append(r)})} } catch(e) {}
+            // One append for all rows: each row change re-sorts every card list.
+            try { var records=JSON.parse(instanceRecordsJson);if(Array.isArray(records)){instances.clear();if(records.length)instances.append(records)} } catch(e) {}
         }
         if(activePage==="Instance")activePage="Launch"
         syncPrismInstances()
@@ -1935,35 +2821,74 @@ ApplicationWindow {
         macWindowMetrics.setDockInfo(selectedLabel(), selectedVersion())
         macWindowMetrics.setDockGeometry(bottomDock.x, bottomDock.y, bottomDock.width,
                                          bottomDock.height, bottomDock.radius)
-        if (activePage === "Download") catalogueRefresh.restart()
+        if (activePage === "Download") refreshCatalogue()
+    }
+    // Only what works with the selected instance (the Download page's header switches it off).
+    property bool downloadFitsOnly: true
+    readonly property bool downloadFitsKnown: quickReady && ["Mods", "Resource packs", "Shaders"].indexOf(downloadCategory) >= 0
+        && (downloadCategory !== "Mods" || targetLoader !== "Vanilla" || downloadLoaderFilter !== "All loaders")
+    readonly property bool downloadFitting: downloadFitsOnly && downloadFitsKnown
+    // A loader chosen in the toolbar goes before the instance's.
+    readonly property string queryLoader: downloadLoaderFilter === "All loaders" && downloadFitting && downloadCategory === "Mods" ? targetLoader : downloadLoaderFilter
+    readonly property string queryGame: downloadFitting ? targetMinecraftVersion : ""
+    readonly property string fittingText: (downloadCategory === "Mods" ? queryLoader : "Minecraft") + " " + queryGame
+    readonly property string queryFit: queryLoader + "@" + queryGame
+    onQueryFitChanged: refreshCatalogue(true)
+    function catalogueQuery(append) {
+        downloadData.loadCatalogue(downloadCategory, downloadSearch, downloadSort, append, queryLoader, downloadProvider, downloadShelf, queryGame)
+    }
+    function catalogueCurrent() {
+        return downloadData.shownKey === downloadData.queryKey(downloadCategory, downloadSearch, downloadSort, queryLoader, downloadProvider, downloadShelf, queryGame)
     }
     Timer {
         id: catalogueRefresh
-        interval: 350
-        onTriggered: {
-            if (appRoot.downloadReady && appRoot.activePage === "Download" && !appRoot.downloadSelection)
-                downloadData.loadCatalogue(appRoot.downloadCategory, appRoot.downloadSearch, appRoot.downloadSort, false, appRoot.downloadLoaderFilter, appRoot.downloadProvider)
-        }
+        onTriggered: if (appRoot.downloadReady && appRoot.activePage === "Download" && !appRoot.downloadSelection && !appRoot.downloadShelvesShown) appRoot.catalogueQuery(false)
     }
-    function refreshCatalogue() {
-        if (!downloadReady) return
-        downloadData.invalidateCatalogue()
+    // keep: the results on screen stay until the new ones arrive (typing, another order); they
+    // go at once when the new ones are something else (category, section). typing: waits for a
+    // pause between keys.
+    function refreshCatalogue(keep, typing) {
+        if (!downloadReady || activePage !== "Download" || downloadSelection || downloadShelvesShown) return
+        if (keep) downloadData.keepCatalogue(); else downloadData.invalidateCatalogue()
+        catalogueRefresh.interval = typing ? 350 : 1
         catalogueRefresh.restart()
+    }
+    // Back on the list (from a project or another page): as it was left, with its place and
+    // pages, unless it is another list now or ten minutes old.
+    function returnToCatalogue() {
+        if (downloadShelvesShown) return
+        if (catalogueCurrent() && !downloadData.stale && Date.now() - downloadData.catalogueTime < 600000) return
+        refreshCatalogue()
     }
     function submitDownloadSearch(query) {
         if (!downloadReady || activePage !== "Download" || downloadSelection) return
         downloadSearch = String(query).trim()
         catalogueRefresh.stop()
-        downloadData.invalidateCatalogue()
-        downloadData.loadCatalogue(downloadCategory, downloadSearch, downloadSort, false,
-                                   downloadLoaderFilter, downloadProvider)
+        if (downloadShelvesShown || (catalogueCurrent() && !downloadData.stale)) return
+        downloadData.keepCatalogue()
+        catalogueQuery(false)
     }
-    onDownloadSearchChanged: refreshCatalogue()
-    onDownloadCategoryChanged: refreshCatalogue()
-    onDownloadSortChanged: refreshCatalogue()
-    onDownloadProviderChanged: { if (downloadProviders.indexOf(downloadProvider) < 0) downloadProvider = "Modrinth"; else refreshCatalogue() }
-    onDownloadLoaderFilterChanged: refreshCatalogue()
+    // Browse rows (Apple Music's browse page; user, 2026-12-12): a category opens on one
+    // sideways row per subcategory. A search, a loader, Favorites or See All shows the grid.
+    property var downloadShelf: null   // the row opened with See All
+    readonly property bool downloadShelvesShown: downloadCards && !macWindowMetrics.nativeGlassDock && downloadCategory !== "Versions"
+        && downloadSearch.trim() === "" && downloadLoaderFilter === "All loaders" && !downloadFavoritesOnly && !downloadShelf
+    onDownloadShelvesShownChanged: if (!downloadShelvesShown) refreshCatalogue()
+    // Each row's own order, kept: "<category>|<row>" → sort.
+    property string shelfSortsJson: "{}"
+    readonly property var shelfSorts: { try { return JSON.parse(shelfSortsJson) || {} } catch (e) { return {} } }
+    function shelfSort(shelf) { return shelfSorts[shelf.category + "|" + shelf.key] || shelf.sort || "Featured" }
+    function setShelfSort(shelf, sort) {
+        var all = Object.assign({}, shelfSorts)
+        all[shelf.category + "|" + shelf.key] = sort; shelfSortsJson = JSON.stringify(all)
+    }
+    function openShelf(shelf) { downloadSort = shelfSort(shelf); downloadShelf = shelf }
+    onDownloadSearchChanged: refreshCatalogue(true, true)
+    onDownloadCategoryChanged: { downloadShelf = null; refreshCatalogue() }
+    onDownloadSortChanged: refreshCatalogue(true)
+    onDownloadProviderChanged: { downloadShelf = null; if (downloadProviders.indexOf(downloadProvider) < 0) downloadProvider = "Modrinth"; else refreshCatalogue() }
     onActivePageChanged: {
+        if (activePage !== "Settings" && settingsSearchOpen) closeSettingsSearch()
         // The instance editor belongs to Launch: left for Download or Settings,
         // Launch returns to it. Back (or Launch while it shows) leaves it.
         var from=shownPage
@@ -1980,17 +2905,18 @@ ApplicationWindow {
         if (!downloadReady) return
         if (activePage === "Download") {
             if (downloadSelection) releaseRefresh.restart()
-            else refreshCatalogue()
+            else returnToCatalogue()
         } else {
             catalogueRefresh.stop()
             releaseRefresh.stop()
-            downloadData.invalidateCatalogue()
+            downloadData.cancel("catalogue"); downloadData.catalogueBusy = false
             downloadData.closeReleases()
             selectedRelease = ""
         }
     }
     function openDownloadCategory(category) {
         downloadCategory = category
+        downloadShelf = null
         activePage = "Download"
         downloadSelection = null
         accountMenuOpen = false
@@ -2079,6 +3005,7 @@ ApplicationWindow {
         })
     }
     property string projectBodyError: ""
+    property var projectGallery: []
     property bool projectBodyBusy: false
     property bool projectBodyHtml: false
     // Projects left for one of their dependencies; Back returns to them.
@@ -2118,12 +3045,35 @@ ApplicationWindow {
         }
         return result
     }
+    // A release's changelog: Modrinth sends it with the release, CurseForge on request.
+    property var curseChangelogs: ({})
+    function releaseChangelog(release) {
+        if (!release || release.heading) return ""
+        if (release.provider !== "CurseForge") return release.changelog ? DownloadLogic.modrinthDescription(release.changelog) : ""
+        var known = curseChangelogs[release.id]
+        return known === undefined ? tr("Loading changelog…") : known
+    }
+    Connections {
+        target: appRoot
+        function onSelectedReleaseChanged() {
+            var release = appRoot.selectedReleaseDetails
+            if (!release || release.provider !== "CurseForge" || appRoot.curseChangelogs[release.id] !== undefined || !appRoot.downloadSelection) return
+            var id = release.id
+            var url = downloadData.curseForgeBase + "/mods/" + encodeURIComponent(appRoot.downloadSelection.projectId) + "/files/" + encodeURIComponent(id) + "/changelog"
+            downloadData.request("changelog", url, function(error, data) {
+                var done = Object.assign({}, appRoot.curseChangelogs)
+                done[id] = error || !data ? "" : DownloadLogic.curseForgeDescription(data.data || "")
+                appRoot.curseChangelogs = done
+            })
+        }
+    }
     function openProject(entry) {
         beginDownload(entry)
         if(entry.category === "Versions") return
         projectIntroduction=true; projectIntroductionSeen=true; projectBody=""; projectSegments=[]; projectBodyError=""; projectBodyHtml=false
+        projectGallery = entry.gallery || []
         resetProjectTranslation()
-        introductionFlick.contentY = -introductionFlick.topMargin
+        if (releasePageLoader.item) releasePageLoader.item.introduction.contentY = -releasePageLoader.item.introduction.topMargin
         if(!entry.projectId) { projectBody=entry.detail || "";return }
         projectBodyBusy=true
         var identity=downloadSelection
@@ -2135,6 +3085,7 @@ ApplicationWindow {
             if(appRoot.downloadSelection!==identity)return
             appRoot.projectBodyBusy=false
             appRoot.projectBodyError=error || ""
+            if(!curse && data && Array.isArray(data.gallery)) appRoot.projectGallery=data.gallery.slice().sort(function(a,b){return (b.featured?1:0)-(a.featured?1:0)}).map(function(g){return g.url}).filter(function(u){return !!u})
             appRoot.projectSegments=!data ? [] : DownloadLogic.descriptionSegments(curse ? data.data : (data.body || data.description), curse)
             appRoot.projectBody=appRoot.projectSegments.length ? "" : (entry.detail || "")
             if(!error && appRoot.autoTranslating) appRoot.translateProject(appRoot.contentLanguage, true)
@@ -2224,7 +3175,7 @@ ApplicationWindow {
             downloadData.cancel("catalogue")
             downloadData.catalogueBusy = false
             releaseRefresh.restart()
-        } else if (activePage === "Download") refreshCatalogue()
+        } else if (activePage === "Download") returnToCatalogue()
     }
     onSelectedLoaderChanged: {
         if (!downloadReady || !downloadSelection || downloadSelection.category !== "Versions") return
@@ -2280,10 +3231,59 @@ ApplicationWindow {
 
     // One animation drives sidebar, navigation and the content-region geometry.
     property real sidebarProgress: macWindowMetrics.nativeSidebar
-        ? macWindowMetrics.sidebarAnimationProgress : (sidebarMode ? 1.0 : 0.0)
-    Behavior on sidebarProgress {
-        enabled: !macWindowMetrics.nativeSidebar
-        NumberAnimation { duration: 390; easing.type: Easing.InOutCubic }
+        ? macWindowMetrics.sidebarAnimationProgress : sidebarSlide
+    // Sidebar toggle copied from iPad Music (user's recording, 2026-12-09, 60 fps): the
+    // tab bar's glass itself becomes the sidebar. Opening, it slides left onto the rail
+    // at once while its labels fade (half way in ~55 ms), and 50 ms later grows down to
+    // the full height, slower (half in ~90 ms, there in ~300 ms), the rail's contents
+    // fading in as it grows; the page slides right by the rail's width (half in ~75 ms).
+    // Closing goes the other way round: the rail first shrinks back to the bar's height
+    // (contents fading out), and only ~140 ms in does the bar slide home and the page
+    // back left. Critically damped springs (no overshoot), rates fitted to the frames.
+    property real sidebarMorphX: 0   // bar → rail, across (0 bar, 1 rail)
+    property real sidebarMorphY: 0   // bar height → full height
+    property real sidebarSlide: 0    // the page's shift
+    property real sidebarMorphXV: 0
+    property real sidebarMorphYV: 0
+    property real sidebarSlideV: 0
+    property real sidebarMorphTime: 0
+    property bool sidebarMorphOpening: false
+    property bool sidebarMorphRunning: false
+    // The bar's labels and glass are gone a quarter of the way across, before the glass,
+    // narrowing to the rail's width, uncovers the bar's far end; the rail's glass is in by then too.
+    readonly property real sidebarBarFade: macWindowMetrics.nativeSidebar ? sidebarProgress : Math.min(1, sidebarMorphX * 4)
+    function springStep(x, v, target, w, dt) {
+        var d = x - target, a = v + w * d, e = Math.exp(-w * dt)
+        return [target + (d + a * dt) * e, (v - w * a * dt) * e]
+    }
+    function snapSidebarMorph() {
+        var t = sidebarMode ? 1 : 0
+        sidebarMorphX = t; sidebarMorphY = t; sidebarSlide = t
+        sidebarMorphXV = 0; sidebarMorphYV = 0; sidebarSlideV = 0
+        sidebarMorphRunning = false
+    }
+    function stepSidebarMorph(dt) {
+        dt = Math.min(dt, 0.05)
+        sidebarMorphTime += dt
+        var target = sidebarMode ? 1 : 0, open = sidebarMorphOpening, r
+        if (open || sidebarMorphTime >= 0.14 || sidebarMorphY < 0.02) {
+            r = springStep(sidebarMorphX, sidebarMorphXV, target, open ? 30 : 20, dt)
+            sidebarMorphX = r[0]; sidebarMorphXV = r[1]
+            r = springStep(sidebarSlide, sidebarSlideV, target, open ? 22 : 20, dt)
+            sidebarSlide = r[0]; sidebarSlideV = r[1]
+        }
+        if (!open || sidebarMorphTime >= 0.05) {
+            r = springStep(sidebarMorphY, sidebarMorphYV, target, open ? 18 : 25, dt)
+            sidebarMorphY = r[0]; sidebarMorphYV = r[1]
+        }
+        if (Math.abs(sidebarMorphX - target) + Math.abs(sidebarMorphY - target) + Math.abs(sidebarSlide - target) < 0.001
+                && Math.abs(sidebarMorphXV) + Math.abs(sidebarMorphYV) + Math.abs(sidebarSlideV) < 0.01)
+            snapSidebarMorph()
+    }
+    FrameAnimation {
+        running: appRoot.sidebarMorphRunning && !macWindowMetrics.nativeSidebar
+        onTriggered: appRoot.stepSidebarMorph(frameTime)
+        Component.onCompleted: if (!appRoot.sidebarMorphRunning) appRoot.snapSidebarMorph()
     }
     property real sidebarPreferredWidth: 282
     readonly property real sidebarMaximumWidth: Math.max(240, Math.min(420, width - 520))
@@ -2363,6 +3363,12 @@ ApplicationWindow {
     readonly property int motionMs: 280
     onSidebarModeChanged: {
         if (macWindowMetrics.nativeSidebar) macWindowMetrics.animateSidebar(sidebarMode)
+        else {
+            sidebarMorphOpening = sidebarMode
+            sidebarMorphTime = 0
+            if (glassTuning.reducedMotion) snapSidebarMorph()
+            else sidebarMorphRunning = true
+        }
         accountMenuOpen = false
         instancePickerOpen = false
         // Keep the canvas offsets and zoom untouched.
@@ -2386,6 +3392,7 @@ ApplicationWindow {
         property alias sidebarWidth: appRoot.sidebarPreferredWidth
         property alias smartLayout: appRoot.smartLayout
         property alias quickCards: appRoot.quickCards
+        property alias spotlightSearch: appRoot.spotlightSearch
         property alias macWindowControls: appRoot.macWindowControls
         property alias greyInactiveWindowButtons: appRoot.greyInactiveWindowButtons
         property alias greyInactiveWindow: appRoot.greyInactiveWindow
@@ -2401,9 +3408,27 @@ ApplicationWindow {
         property alias cardGlassCaption: appRoot.cardGlassCaption
         property alias cardGlassBlur: appRoot.cardGlassBlur
         property alias useSystemFont: appRoot.useSystemFont
+        property alias boldText: appRoot.boldText
+        property alias downloadCategoryMenu: appRoot.downloadCategoryMenu
+        property alias downloadListStyle: appRoot.downloadListStyle
+        property alias downloadRowStyle: appRoot.downloadRowStyle
+        property alias downloadCards: appRoot.downloadCards
+        property alias downloadCardRadius: appRoot.downloadCardRadius
+        property alias downloadCardScale: appRoot.downloadCardScale
+        property alias downloadCardGap: appRoot.downloadCardGap
+        property alias downloadShelfRows: appRoot.downloadShelfRows
+        property alias downloadCardSummary: appRoot.downloadCardSummary
+        property alias shelfSortsJson: appRoot.shelfSortsJson
+        property alias startupAnimation: appRoot.startupAnimation
+        property alias hdrOutput: appRoot.hdrOutputEnabled
+        property alias hdrGamma22: appRoot.hdrGamma22
         property alias afterLaunch: appRoot.afterLaunch
         property alias processPriority: appRoot.processPriority
         property alias optimizeMemoryBeforeLaunch: appRoot.optimizeMemoryBeforeLaunch
+        property alias checkModsBeforeLaunch: appRoot.checkModsBeforeLaunch
+        property alias backupWorldsBeforeLaunch: appRoot.backupWorldsBeforeLaunch
+        property alias worldBackupsKept: appRoot.worldBackupsKept
+        property alias downloadFavoritesJson: appRoot.downloadFavoritesJson
         property alias dockLiveBlur: appRoot.dockLiveBlur
         property alias dockBlurAmount: appRoot.dockBlurAmount
         property alias themeChoice: appRoot.themeChoice
@@ -2421,6 +3446,7 @@ ApplicationWindow {
         Component.onCompleted: appRoot.syncCoreMemory()
         property alias glassOpacity: appRoot.glassOpacity
         property alias glassSettingsVisible: appRoot.glassSettingsVisible
+        property alias performanceMode: appRoot.performanceMode
         property alias pickerBlurAmount: appRoot.pickerBlurAmount
         property alias pickerShadowAmount: appRoot.pickerShadowAmount
         property alias pickerVertical: appRoot.pickerVertical
@@ -2433,6 +3459,7 @@ ApplicationWindow {
         property alias sidebarQuickLoader: appRoot.sidebarQuickLoader
         property alias downloadCategory: appRoot.downloadCategory
         property alias downloadProvider: appRoot.downloadProvider
+        property alias downloadFitsOnly: appRoot.downloadFitsOnly
         property alias activePage: appRoot.activePage
         property alias searchText: appRoot.searchText
         property alias searchExpanded: appRoot.searchExpanded
@@ -2463,13 +3490,17 @@ ApplicationWindow {
 
 
     // Window-space navigation: top 14pt + height 56pt + equal bottom gap 14pt.
-    readonly property real navigationTopInset: 14
+    // The bar's distance from the window top, and the same again from the bar down to the
+    // page's first row (user 2026-12-10: both a little higher, was 14). Sideways it stays 14.
+    readonly property real navigationTopInset: 10
+    readonly property real navigationSideInset: 14
     // Compact navigation hidden while a project page is scrolled down
     // (releasePage.trackScroll); 0..1 with an Apple-style ease.
     property bool navigationCollapsed: false
     property real navigationCollapse: navigationCollapsed && activePage === "Download" && !sidebarMode ? 1 : 0
     Behavior on navigationCollapse { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutQuint } }
-    readonly property real navigationBarHeight: 56
+    // iPad's top tab bar (user's recording, 2026-12-09): 44 pt, text only.
+    readonly property real navigationBarHeight: 44
     readonly property real compactPageTop: navigationTopInset * 2 + navigationBarHeight
     readonly property real sidebarPageTop: sidebarScroll && sidebar ? sidebar.y + sidebarScroll.y : 28
     readonly property real sidebarPageWindowTop: sidebarPageTop + contentItem.y
@@ -2489,11 +3520,13 @@ ApplicationWindow {
     readonly property bool sidebarDownloadCategories: customWindowChrome && sidebarProgress > 0.5
     function syncNativePageUI() {
         if (!downloadReady || !macWindowMetrics.nativeGlassDock) return
-        var page = activePage === "Instance" ? (editorTab === "Minecraft Log" ? logControlsNativeArea : instanceMemoryNativeArea) : (activePage === "Settings" ? pageContent : downloadPage)
+        var editor = instanceEditorLoader.item, settingsPage = settingsPageLoader.item
+        var page = activePage === "Instance" ? (editor ? (editorTab === "Minecraft Log" ? editor.logControlsArea : editor.memoryArea) : null) : (activePage === "Settings" ? settingsPage : downloadPageLoader.item)
+        if (!page || !settingsPage) return
         var point = page.mapToItem(null, 0, 0)
         macWindowMetrics.setPageUI({editorTab: editorTab, logKeepUpdating: logKeepUpdating, logWrapLines: logWrapLines,
             gradientStops:gradientStops,customGradient:customGradient,customColorStart:customColorStart.toString(),customGradientAngle:customGradientAngle,themeChoice: themeChoice, customAccent: customAccent.toString(), accent: accent.toString(),
-            edgeX: contentLeft, settingsTop: pageContent.mapToItem(null,0,0).y, page: activePage, sidebarDownloads: sidebarDownloadTools, categoriesExpanded: sidebarDownloadExpanded,
+            edgeX: contentLeft, settingsTop: settingsPage.mapToItem(null,0,0).y, page: activePage, sidebarDownloads: sidebarDownloadTools, categoriesExpanded: sidebarDownloadExpanded,
             categoryX: sidebarDownloadAnchor ? sidebarDownloadAnchor.mapToItem(null,0,0).x : 0,
             categoryY: sidebarDownloadAnchor ? sidebarDownloadAnchor.mapToItem(null,0,0).y : 0,
             categoryWidth: sidebarDownloadAnchor ? sidebarDownloadAnchor.width : 0,
@@ -2626,9 +3659,14 @@ ApplicationWindow {
         property bool defaultArtwork: false
         // The instance's placement of a custom picture (artworkPlacement).
         property var placement: ({})
+        // Opaque tile under the artwork (the default art's tint is translucent), cut
+        // to the same continuous corners: a round-cornered Rectangle behind showed up
+        // to 7 px of its edge past the squircle near each corner (user, 2026-12-11).
+        property color backing: "transparent"
         layer.enabled: true
         layer.smooth: true
         layer.effect: ContinuousClip { radius: roundedInstanceImage.cornerRadius }
+        Rectangle { anchors.fill: parent; visible: roundedInstanceImage.backing.a > 0; color: roundedInstanceImage.backing }
         Rectangle { anchors.fill: parent; visible: roundedInstanceImage.defaultArtwork; color: roundedInstanceImage.defaultArtwork ? (macWindowMetrics.artworkTint(roundedInstanceImage.source) || "#80466E41") : "transparent" }
         Image {
             anchors.fill: parent
@@ -2658,14 +3696,19 @@ ApplicationWindow {
         property color fallbackColor: "transparent"
         property bool nativeSelected: false
         property string nativeRole: "row"
+        // On the iPad's material (Windows) a selected row is a flat capsule, white at
+        // 6.9 % (recording: (39, 42, 46) on (23, 26, 30)), in light black at 10 %
+        // ((204, 207, 213) on (227, 230, 236)): no glass, lift or rim.
+        readonly property bool padRow: sidebar.padMaterial && nativeRole === "row"
         // Matches the AppKit sidebar: rows gain glass only while selected.
-        liquidGlass: nativeSelected || ["panel", "account", "avatar", "field"].indexOf(nativeRole) >= 0
-        selectedGlass: appRoot.liquidGlass && nativeSelected
+        liquidGlass: !padRow && (nativeSelected || ["panel", "account", "avatar", "field"].indexOf(nativeRole) >= 0)
+        selectedGlass: appRoot.liquidGlass && nativeSelected && !padRow
         // Neutral capsule with a rim; the accent stays in the label and icon.
         selectedTint: appRoot.darkMode ? Qt.rgba(1, 1, 1, 0.3) : Qt.rgba(0, 0, 0, 0.1)
-        surfaceLift: nativeSelected ? 0.17 : 0
-        rimColor: nativeSelected ? appRoot.hairline : "transparent"
-        color: macWindowMetrics.nativeSidebar ? "transparent" : fallbackColor
+        surfaceLift: nativeSelected && !padRow ? 0.17 : 0
+        rimColor: nativeSelected && !padRow ? appRoot.hairline : "transparent"
+        color: macWindowMetrics.nativeSidebar ? "transparent"
+             : padRow ? (nativeSelected ? (appRoot.darkMode ? "#12FFFFFF" : "#1A000000") : "transparent") : fallbackColor
         // No outline by default: over selected glass it drew a dark box.
         border.width: 0
         onXChanged: if (appRoot) appRoot.queueSidebarMaterials()
@@ -2709,10 +3752,13 @@ ApplicationWindow {
         sidebarMaterialSignature = signature
         macWindowMetrics.setSidebarControls(rows)
     }
+    // macOS: hands the native AppKit materials their geometry every frame.
+    // Nothing reads it elsewhere, so other platforms skip the per-frame work.
     Connections {
         target: appRoot
+        enabled: appRoot.macNativeGlue
         function onAfterAnimating() {
-            macWindowMetrics.setEditorGlass(appRoot.activePage === "Launch" ? appRoot.contentItem : appRoot.activePage === "Download" ? (appRoot.downloadSelection ? releasePage : downloadPage) : instanceEditorPage,
+            macWindowMetrics.setEditorGlass(appRoot.activePage === "Launch" ? appRoot.contentItem : appRoot.activePage === "Download" ? (appRoot.downloadSelection ? releasePageLoader.item : downloadPageLoader.item) : instanceEditorLoader.item,
                 appRoot.activePage === "Instance" || appRoot.activePage === "Download" || appRoot.activePage === "Launch")
             appRoot.syncNativePageUI()
             appRoot.syncCanvasCards()
@@ -2729,6 +3775,9 @@ ApplicationWindow {
                 macWindowMetrics.setSidebarButton(point.x, point.y, appRoot.sidebarProgress, topBar.parent.height)
             }
         }
+    }
+    Connections {
+        target: appRoot
         function onSelectedIdChanged() { appRoot.queueSidebarMaterials() }
         function onSidebarInstancesExpandedChanged() { appRoot.queueSidebarMaterials() }
         function onSidebarQuickDownloadExpandedChanged() {
@@ -2903,18 +3952,19 @@ ApplicationWindow {
             anchors.fill: parent; radius: height / 2
             opacity: installButton.busy ? 0 : (installButton.ready ? 1 : 0.45)
             Behavior on opacity { NumberAnimation { duration: 160 } }
-            color: macWindowMetrics.nativeGlassDock ? "transparent" : Qt.darker(appRoot.accent, installTap.pressed ? 1.18 : installHover.hovered ? 1.08 : 1)
+            color: macWindowMetrics.nativeGlassDock ? "transparent" : appRoot.primaryFill(installTap.pressed, installHover.hovered)
             border.width: 0; edgeGlow: false
+            ButtonRim { visible: appRoot.customWindowChrome; primary: true }
             GlassText {
                 anchors.centerIn: parent
                 text: appRoot.tr("Install")
-                color: macWindowMetrics.nativeGlassDock ? appRoot.ink : "white"
-                font.pixelSize: 13; font.bold: true
+                color: macWindowMetrics.nativeGlassDock ? appRoot.ink : appRoot.accentButtonText
+                font.pixelSize: 13
             }
         }
         Canvas {
             id: installRing
-            anchors.fill: parent
+            anchors.right: parent.right; width: height; height: parent.height
             visible: installButton.busy
             readonly property real progress: prismBridge.installProgress
             onProgressChanged: requestPaint()
@@ -2957,6 +4007,43 @@ ApplicationWindow {
     // contour as contentItem's clip). Qt's default dim is a plain rectangle
     // over the whole window, which greyed the transparent pixels outside the
     // rounded corners.
+    // Progress bar (Glisse's Progress): a thin track. While the end is unknown
+    // a part of it slides back and forth (macOS).
+    component GlassProgress: Item {
+        id: glassProgress
+        property real value: 0
+        property bool indeterminate: false
+        readonly property real shown: Math.max(0, Math.min(1, value || 0))
+        implicitWidth: 200; implicitHeight: 18
+        Accessible.role: Accessible.ProgressBar
+        Accessible.name: indeterminate ? "" : Math.floor(shown * 100 + 0.000001) + "%"
+        Rectangle {
+            id: progressTrack
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            height: 6; radius: 3
+            color: appRoot.darkMode ? "#26FFFFFF" : "#1A000000"
+            Rectangle {
+                visible: !glassProgress.indeterminate && glassProgress.shown > 0
+                width: Math.max(height, parent.width * glassProgress.shown); height: parent.height; radius: 3
+                color: appRoot.accent
+                Behavior on width { enabled: glassProgress.visible && !glassTuning.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            }
+            Rectangle {
+                id: progressSlider
+                property real phase: 0
+                visible: glassProgress.indeterminate
+                width: Math.max(24, parent.width * 0.3); height: parent.height; radius: 3
+                x: (parent.width - width) * phase
+                color: appRoot.accent
+                SequentialAnimation on phase {
+                    running: glassProgress.indeterminate && glassProgress.visible; loops: Animation.Infinite
+                    NumberAnimation { from: 0; to: 1; duration: 1200; easing.type: Easing.InOutSine }
+                    NumberAnimation { from: 1; to: 0; duration: 1200; easing.type: Easing.InOutSine }
+                }
+            }
+        }
+    }
     component SheetDim: RoundedPanel { radius: appRoot.windowRadius; color: Qt.rgba(0, 0, 0, 0.5) }
     component SheetBar: Item {
         id: sheetBar
@@ -2995,6 +4082,21 @@ ApplicationWindow {
             rimWidth: 1; rimColor: appRoot.darkMode ? "#1FFFFFFF" : "#14000000"
         }
     }
+    // The launcher's sheet: centred, dimmed, Liquid Glass (crash, launch check,
+    // import, backups; the account sheets are built the same way).
+    component GlassSheet: Popup {
+        id: glassSheet
+        parent: appRoot.contentItem
+        anchors.centerIn: parent
+        modal: true; focus: true; padding: 24
+        popupType: appRoot.liquidGlass ? Popup.Item : Popup.Window
+        closePolicy: Popup.CloseOnEscape
+        Overlay.modal: SheetDim {}
+        onOpened: macWindowMetrics.setAccountGlass(contentItem, true)
+        onClosed: macWindowMetrics.setAccountGlass(contentItem, false)
+        Timer { interval: 32; repeat: true; running: glassSheet.visible && macWindowMetrics.nativeGlassDock; onTriggered: macWindowMetrics.setAccountGlass(glassSheet.contentItem, true) }
+        background: SheetBackground {}
+    }
     // macOS 27 context menu. macOS keeps the system menu (Popup.Native);
     // The macOS 27 menu material. A menu floats directly over the page, so it
     // samples it, unless its host is inside a popup: that hides the page.
@@ -3003,6 +4105,10 @@ ApplicationWindow {
         property bool open: false
         property Item host: null
         property real radius: 13
+        // A select menu on its way out of its field is clearer (Glass Lab picker).
+        property real glassFrost: 1
+        property real glassRefraction: 0
+        property bool overArtwork: false
         implicitWidth: 250
         onOpenChanged: appRoot.openGlassMenus += open ? 1 : -1
         readonly property bool blurred: appRoot.liquidGlass && glassTuning.materialVisible && !glassTuning.reducedTransparency && !appRoot.insidePopup(host)
@@ -3025,7 +4131,7 @@ ApplicationWindow {
                 sharpTexture: sceneSharpTexture
                 blurredTexture: menuFrostTexture
                 radius: menuPanel.radius
-                frost: 1; density: 0; refraction: 0; glare: 0
+                frost: menuPanel.glassFrost; density: 0; refraction: menuPanel.glassRefraction; glare: 0
                 // The bevel thins the frost, which would leave the rim legible.
                 bevelWidth: 1
                 fresnelAmount: 0; specularAmount: 0; edgeAmount: 0; strokeWidth: 0
@@ -3037,7 +4143,7 @@ ApplicationWindow {
             anchors.fill: parent
             visible: menuPanel.blurred
             radius: menuPanel.radius
-            color: appRoot.darkMode ? "#1AFFFFFF" : "#40FFFFFF"
+            color: menuPanel.overArtwork ? (appRoot.darkMode ? "#8C1C1C1E" : "#99FFFFFF") : appRoot.darkMode ? "#1AFFFFFF" : "#40FFFFFF"
             // The glass edge comes from Settings › Liquid Glass, not a fixed border.
             border.width: 0
         }
@@ -3121,10 +4227,117 @@ ApplicationWindow {
         HoverHandler { id: menuRowHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: menuRow.activated() }
     }
+    // The Download lists' header: the instance downloads go to, and whether only what works
+    // with it is listed.
+    component DownloadTarget: Row {
+        id: downloadTarget
+        property real maxWidth: 0
+        spacing: 12; height: 38
+        BackdropText {
+            height: parent.height; verticalAlignment: Text.AlignVCenter
+            width: Math.min(implicitWidth, Math.max(0, downloadTarget.maxWidth - (fitsChip.visible ? fitsChip.width + 12 : 0)))
+            text: appRoot.tr("Target · ") + appRoot.targetText; textFormat: Text.PlainText
+            color: appRoot.muted; font.pixelSize: 12; elide: Text.ElideRight
+        }
+        Rectangle {
+            id: fitsChip
+            readonly property bool on: appRoot.downloadFitsOnly
+            visible: appRoot.downloadFitsKnown && !appRoot.downloadFavoritesOnly
+            anchors.verticalCenter: parent.verticalCenter
+            width: fitsRow.width + 22; height: 26; radius: 13
+            color: on ? Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, fitsTap.pressed ? 0.5 : fitsHover.hovered ? 0.4 : 0.3)
+                      : appRoot.buttonFill(fitsTap.pressed, fitsHover.hovered)
+            Row {
+                id: fitsRow
+                anchors.centerIn: parent; spacing: 5
+                SymbolImage { visible: fitsChip.on; width: 11; height: 11; anchors.verticalCenter: parent.verticalCenter; symbol: "checkmark.round"; tint: appRoot.accentLabel }
+                GlassText { text: appRoot.tr("Compatible only"); color: fitsChip.on ? appRoot.accentLabel : appRoot.muted; font.pixelSize: 12; font.bold: fitsChip.on }
+            }
+            HoverHandler { id: fitsHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { id: fitsTap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: appRoot.downloadFitsOnly = !appRoot.downloadFitsOnly }
+            Accessible.role: Accessible.CheckBox; Accessible.name: appRoot.tr("Compatible only"); Accessible.checked: on
+        }
+    }
+    FontMetrics { id: cardTitleMetrics; font.pixelSize: 18; font.bold: true }
+    // A card title's size: down to 4/5 when its longest word does not fit the column.
+    function cardTitleSize(text, width, base) {
+        var widest = 0
+        if (width > 0) text.split(/[\s\u200B]+/).forEach(function(word) { widest = Math.max(widest, cardTitleMetrics.advanceWidth(word) * base / 18) })
+        return widest > width ? Math.max(Math.round(base * 0.8), Math.floor(base * width / widest)) : base
+    }
+    // What a card's or row's Download button shows and does (downloadPressed): the label, or a
+    // stop square, the progress and a fill behind them while it installs.
+    component DownloadGet: GlassPane {
+        id: getButton
+        property var entry: null
+        property bool installed: false
+        property color labelColor: "white"
+        property color fill: "#40FFFFFF"
+        property real fontSize: 13
+        property alias pressed: getTap.pressed
+        property alias hovered: getHover.hovered
+        readonly property var job: appRoot.quickJob(entry)
+        readonly property bool working: !!job && job.state === "installing"
+        liquidGlass: false; border.width: 0; edgeGlow: false
+        radius: height / 2
+        Rectangle {
+            visible: getButton.working
+            height: parent.height; radius: height / 2; color: getButton.fill
+            width: Math.max(height, parent.width * (getButton.working ? prismBridge.installProgress : 0))
+            Behavior on width { enabled: getButton.working && !glassTuning.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        }
+        Row {
+            anchors.centerIn: parent; spacing: 5
+            SymbolImage { visible: getButton.working; width: 9; height: 9; anchors.verticalCenter: parent.verticalCenter; symbol: "stop.fill"; tint: getButton.labelColor }
+            GlassText {
+                text: getButton.working ? Math.round(prismBridge.installProgress * 100) + "%"
+                      : getButton.job && (getButton.job.state === "waiting" || getButton.job.state === "finding") ? appRoot.tr("Waiting…")
+                      : getButton.job && getButton.job.state === "failed" ? appRoot.tr("Retry")
+                      : getButton.installed ? appRoot.tr("Version…") : appRoot.tr("Download")
+                color: getButton.labelColor; font.pixelSize: getButton.fontSize; font.bold: true
+            }
+        }
+        HoverHandler { id: getHover; cursorShape: Qt.PointingHandCursor }
+        TapHandler { id: getTap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: appRoot.downloadPressed(getButton.entry, getButton.installed) }
+        // Made only when there is something to say: a hint per card made every card heavier.
+        Loader {
+            active: !!getButton.job && getButton.job.state === "failed"
+            sourceComponent: GlassHint { target: getButton; text: getButton.job ? getButton.job.message : ""; wanted: getHover.hovered && getButton.visible }
+        }
+        Accessible.role: Accessible.Button
+        Accessible.name: getButton.working ? appRoot.tr("Stop installing, ") + Math.round(prismBridge.installProgress * 100) + "%" : getButton.installed ? appRoot.tr("Version…") : appRoot.tr("Download")
+    }
     // Download toolbar filters: refresh, loader (Mods only) and sort.
     component DownloadFilters: RowLayout {
+        // Off when the Spotlight-style search field has its own round Refresh.
+        property bool showRefresh: true
         spacing: 6
+        GlassSelect {
+            visible: appRoot.downloadCategory === "Mods"
+            Layout.preferredWidth: 132
+            Layout.preferredHeight: appRoot.downloadControlHeight
+            controlHeight: appRoot.downloadControlHeight
+            cornerRadius: appRoot.downloadControlRadius
+            glassMaterial: true; overArtwork: true
+            options: ["All loaders", "Fabric", "Forge", "NeoForge", "Quilt"]
+            selected: appRoot.downloadLoaderFilter
+            onChosen: function(value) { appRoot.downloadLoaderFilter = value }
+        }
+        GlassSelect {
+            // The browse rows have an order each.
+            visible: !appRoot.downloadShelvesShown
+            Layout.preferredWidth: 142
+            Layout.preferredHeight: appRoot.downloadControlHeight
+            controlHeight: appRoot.downloadControlHeight
+            cornerRadius: appRoot.downloadControlRadius
+            glassMaterial: true; overArtwork: true
+            options: ["Featured", "Most Downloaded", "Newest", "Updated"]
+            selected: appRoot.downloadSort
+            onChosen: function(value) { appRoot.downloadSort = value }
+        }
+        // Refresh at the far right of the toolbar.
         GlassPane {
+            visible: parent.showRefresh
             objectName: "editorGlassControl"
             property string materialRole:"button"
             color: macWindowMetrics.nativeGlassDock ? "transparent" : prominent ? Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,0.24) : (appRoot.darkMode ? "#0CFFFFFF" : "#35FFFFFF")
@@ -3132,28 +4345,7 @@ ApplicationWindow {
             edgeGlow: !macWindowMetrics.nativeGlassDock
             Layout.preferredWidth: 84; Layout.preferredHeight: appRoot.downloadControlHeight; radius: appRoot.downloadControlRadius
             GlassText { anchors.centerIn: parent; text: appRoot.tr("Refresh"); color: appRoot.ink; font.pixelSize: 13 }
-            TapHandler { enabled: !downloadData.catalogueBusy; onTapped: appRoot.refreshCatalogue() }
-        }
-        GlassSelect {
-            visible: appRoot.downloadCategory === "Mods"
-            Layout.preferredWidth: 132
-            Layout.preferredHeight: appRoot.downloadControlHeight
-            controlHeight: appRoot.downloadControlHeight
-            cornerRadius: appRoot.downloadControlRadius
-            glassMaterial: true
-            options: ["All loaders", "Fabric", "Forge", "NeoForge", "Quilt"]
-            selected: appRoot.downloadLoaderFilter
-            onChosen: function(value) { appRoot.downloadLoaderFilter = value }
-        }
-        GlassSelect {
-            Layout.preferredWidth: 142
-            Layout.preferredHeight: appRoot.downloadControlHeight
-            controlHeight: appRoot.downloadControlHeight
-            cornerRadius: appRoot.downloadControlRadius
-            glassMaterial: true
-            options: ["Featured", "Newest", "Updated"]
-            selected: appRoot.downloadSort
-            onChosen: function(value) { appRoot.downloadSort = value }
+            TapHandler { enabled: !downloadData.catalogueBusy; onTapped: { downloadData.dropShelves(); appRoot.refreshCatalogue(true) } }
         }
     }
     // Multi-line field for long values (JVM arguments), styled like GroupField.
@@ -3194,6 +4386,7 @@ ApplicationWindow {
         opacity: enabled ? 1 : 0.4
         color: appRoot.buttonFill(glyphTap.pressed, glyphHover.hovered)
         Accessible.role: Accessible.Button; Accessible.name: glyph
+        ButtonRim {}
         GlassText { anchors.centerIn: parent; text: glyphButton.glyph; color: appRoot.buttonText; font.pixelSize: 16; font.bold: true }
         HoverHandler { id: glyphHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { id: glyphTap; onTapped: glyphButton.clicked() }
@@ -3261,8 +4454,26 @@ ApplicationWindow {
         property bool glassMaterial: false
         property real controlHeight: appRoot.customWindowChrome ? 26 : 34
         property real cornerRadius: appRoot.customWindowChrome ? 8 : 14
-        readonly property real rowHeight: appRoot.customWindowChrome ? 24 : 32
+        readonly property real rowHeight: 32
+        // Windows menu text: the popup is as wide as its longest option.
+        FontMetrics { id: selectMenuMetrics; font.pixelSize: 14; font.bold: appRoot.boldText }
+        readonly property real menuTextWidth: {
+            var widest = 0
+            for (var i = 0; i < options.length; ++i)
+                widest = Math.max(widest, selectMenuMetrics.advanceWidth(appRoot.tr(options[i])))
+            return Math.ceil(widest)
+        }
+        // The menu opens over cards: a tint keeps its text legible on bright artwork.
+        property bool overArtwork: false
         signal chosen(string value)
+        // Glass Lab picker: the field's label is gone while its menu is open, and
+        // fades and grows back (~170 ms) once the menu has shrunk into it.
+        property real labelReveal: 1
+        SequentialAnimation {
+            id: labelBack
+            PauseAnimation { duration: glassTuning.reducedMotion ? 0 : 130 }
+            NumberAnimation { target: glassSelectRoot; property: "labelReveal"; to: 1; duration: glassTuning.reducedMotion ? 0 : 170; easing.type: Easing.OutCubic }
+        }
         height: controlHeight
         implicitHeight: controlHeight
         model: options
@@ -3274,14 +4485,23 @@ ApplicationWindow {
         onOptionsChanged: syncSelectedIndex()
         Component.onCompleted: syncSelectedIndex()
         onActivated: function(index) { chosen(options[index]) }
+        // The open menu highlights a row once the pointer or a key moves there,
+        // not the chosen row as soon as it opens.
+        onHighlightedIndexChanged: if (popup.opened) popup.highlightMoved = true
 
         contentItem: GlassText {
             leftPadding: 12
             rightPadding: 30
             // Options stay English values; only their labels are translated.
             text: appRoot.tr(glassSelectRoot.selected)
-            color: appRoot.customWindowChrome ? appRoot.buttonText : appRoot.ink
+            color: glassSelectRoot.background && glassSelectRoot.background.barTone === true ? appRoot.barInk : appRoot.customWindowChrome ? appRoot.buttonText : appRoot.ink
             font.pixelSize: 13
+            // Hands over to the menu's drop as it opens (glisse).
+            opacity: glassSelectRoot.popup.growMenu ? glassSelectRoot.labelReveal : 1
+            transform: Scale {
+                origin.x: glassSelectRoot.width - 24; origin.y: glassSelectRoot.height / 2
+                xScale: glassSelectRoot.popup.growMenu ? 0.8 + 0.2 * glassSelectRoot.labelReveal : 1; yScale: xScale
+            }
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
@@ -3305,12 +4525,17 @@ ApplicationWindow {
             property bool nativeSelected: glassSelectRoot.popup.visible
             property bool glassHovered: glassSelectRoot.hovered || glassSelectRoot.popup.visible
             property string nativeRole: "field"
+            opacity: glassSelectRoot.popup.growMenu ? glassSelectRoot.labelReveal : 1
+            transform: Scale {
+                origin.x: glassSelectRoot.width - 24; origin.y: glassSelectRoot.height / 2
+                xScale: glassSelectRoot.popup.growMenu ? 0.8 + 0.2 * glassSelectRoot.labelReveal : 1; yScale: xScale
+            }
             // Every selector field is native glass on macOS (popup button or
             // a sidebar/account/editor material).
             // On a glass pane: plain blur (GlassSurface.plainBlur).
             liquidGlass: !appRoot.customWindowChrome || glassSelectRoot.glassMaterial || onLiquidPane
             radius: glassSelectRoot.cornerRadius
-            color: glassSelectRoot.glassMaterial && appRoot.customWindowChrome ? appRoot.buttonFill(glassSelectRoot.down, glassSelectRoot.hovered) : appRoot.customWindowChrome ? appRoot.selectFill(glassSelectRoot.down, glassSelectRoot.hovered) : (glassSelectRoot.accountMaterial && macWindowMetrics.nativeGlassDock) || (glassSelectRoot.nativeDownloadMaterial && macWindowMetrics.nativeGlassDock) || (macWindowMetrics.nativeSidebar && glassSelectRoot.sidebarMaterial) ? "transparent" : (appRoot.darkMode ? "#3E57768C" : "#C7EAF4FC")
+            color: glassSelectRoot.glassMaterial && appRoot.customWindowChrome ? appRoot.buttonFill(glassSelectRoot.down, glassSelectRoot.hovered) : glassSelectRoot.overArtwork && appRoot.customWindowChrome && !appRoot.darkMode ? (glassSelectRoot.hovered ? "#D9FFFFFF" : "#B3FFFFFF") : appRoot.customWindowChrome ? appRoot.selectFill(glassSelectRoot.down, glassSelectRoot.hovered) : (glassSelectRoot.accountMaterial && macWindowMetrics.nativeGlassDock) || (glassSelectRoot.nativeDownloadMaterial && macWindowMetrics.nativeGlassDock) || (macWindowMetrics.nativeSidebar && glassSelectRoot.sidebarMaterial) ? "transparent" : (appRoot.darkMode ? "#3E57768C" : "#C7EAF4FC")
             border.width: appRoot.customWindowChrome ? 0 : (glassSelectRoot.accountMaterial && macWindowMetrics.nativeGlassDock) || (glassSelectRoot.nativeDownloadMaterial && macWindowMetrics.nativeGlassDock) || (macWindowMetrics.nativeSidebar && glassSelectRoot.sidebarMaterial) ? 0 : 1
             border.color: glassSelectRoot.hovered || glassSelectRoot.popup.visible
                           ? appRoot.accent : appRoot.outline
@@ -3324,24 +4549,36 @@ ApplicationWindow {
             // macOS menu: the item under the pointer (or keyboard) gets an
             // accent highlight with white text; the chosen value has a checkmark.
             readonly property bool chosenItem: modelData === glassSelectRoot.selected
-            readonly property bool lit: !macWindowMetrics.nativeGlassDock && (hovered || glassSelectRoot.highlightedIndex === index)
+            // Windows (glisse Menu): one plate lights the row under the pointer
+            // and slides between rows (see selectorPlate), also while a press
+            // drags across them.
+            readonly property bool grownMenu: appRoot.customWindowChrome
+            readonly property bool lit: !macWindowMetrics.nativeGlassDock
+                                        && (selectorPopup.dragIndex >= 0 ? selectorPopup.dragIndex === index
+                                            : hovered || ((!grownMenu || selectorPopup.highlightMoved) && glassSelectRoot.highlightedIndex === index))
+            onLitChanged: {
+                if (!grownMenu) return
+                if (lit) selectorPopup.litRow = index
+                else if (selectorPopup.litRow === index) selectorPopup.litRow = -1
+            }
             width: glassSelectRoot.popup.availableWidth
             height: glassSelectRoot.rowHeight
             highlighted: glassSelectRoot.highlightedIndex === index
-            leftPadding: appRoot.customWindowChrome ? 25 : 30
+            leftPadding: grownMenu ? 32 : 30
+            rightPadding: grownMenu ? 12 : 6
             topPadding: 0; bottomPadding: 0
             contentItem: GlassText {
                 text: appRoot.tr(modelData)
-                color: selectorItem.lit ? "white" : appRoot.ink
-                font.pixelSize: 13
+                color: selectorItem.lit && !selectorItem.grownMenu ? "white" : appRoot.ink
+                font.pixelSize: selectorItem.grownMenu ? 14 : 13
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
             }
             SymbolImage {
                 visible: selectorItem.chosenItem
-                x: appRoot.customWindowChrome ? 6 : 10; anchors.verticalCenter: parent.verticalCenter
+                x: selectorItem.grownMenu ? 13 : 10; anchors.verticalCenter: parent.verticalCenter
                 width: 12; height: 12; symbol: visible ? "checkmark" : ""
-                tint: selectorItem.lit ? "white" : appRoot.ink
+                tint: selectorItem.lit && !selectorItem.grownMenu ? "white" : appRoot.ink
             }
             onHoveredChanged: if(selectorPopup.visible && macWindowMetrics.nativeGlassDock)macWindowMetrics.setAccountGlass(selectorPopup.contentItem,true)
             background: GlassSurface {
@@ -3350,7 +4587,7 @@ ApplicationWindow {
                 selectedGlass: macWindowMetrics.nativeGlassDock && selectorItem.chosenItem
                 solidInPopup: false
                 radius: 8
-                color: selectorItem.lit ? appRoot.accent : "transparent"
+                color: selectorItem.lit && !selectorItem.grownMenu ? appRoot.accent : "transparent"
             }
             onClicked: {
                 glassSelectRoot.currentIndex = index
@@ -3362,31 +4599,188 @@ ApplicationWindow {
             id: selectorPopup
             popupType:macWindowMetrics.nativeGlassDock ? Popup.Window : Popup.Item
             onOpened:if(macWindowMetrics.nativeGlassDock)macWindowMetrics.setAccountGlass(contentItem,true)
-            onClosed:if(macWindowMetrics.nativeGlassDock)macWindowMetrics.setAccountGlass(contentItem,false)
+            onClosed: {
+                if (macWindowMetrics.nativeGlassDock) macWindowMetrics.setAccountGlass(contentItem, false)
+                pressing = false; dragIndex = -1; litRow = -1; leanX = 0; leanY = 0
+            }
             Timer { interval:16;repeat:true;running:selectorPopup.visible && macWindowMetrics.nativeGlassDock;onTriggered:macWindowMetrics.setAccountGlass(selectorPopup.contentItem,true) }
             focus: true
             modal: false
-            readonly property bool overTrigger: appRoot.customWindowChrome
-            padding: overTrigger ? 5 : 6
+            // Windows: the Glass Lab's menu picker (2026-12-09), aligned frame by
+            // frame with the iOS Settings picker recording (60 fps):
+            //  open    the field's label vanishes at once; a round, clear glass blob
+            //          starts on the field, grows into the menu (held by the field's
+            //          right edge) in ~150 ms, overshoots ~3 % and settles by ~200 ms
+            //          while it frosts and its rows come into focus.
+            //  press   one highlight capsule follows the pointer from row to row and
+            //          the menu leans a few pixels after it; the row it's released on
+            //          is chosen.
+            //  close   the menu turns clear at once and shrinks back into the field
+            //          in ~130 ms; only then the label fades and grows back (~170 ms),
+            //          already showing the new value.
+            // With no room below it grows up from the field's foot instead.
+            readonly property bool growMenu: appRoot.customWindowChrome
+            readonly property bool calm: glassTuning.reducedMotion
+            readonly property real cardRadius: growMenu ? 20 : 14
+            padding: 6
             z: 300
-            // macOS pop-up button: the chosen row lies over the control, its
-            // title on the control's; margins keep the list inside the window.
-            readonly property real titleOffset: padding + 25 - 12
-            margins: overTrigger ? 8 : -1
-            x: overTrigger ? -titleOffset : 0
-            width: glassSelectRoot.width + (overTrigger ? titleOffset : 0)
-            height: Math.min(glassSelectRoot.options.length * glassSelectRoot.rowHeight + 2 * padding, appRoot.height - 24)
+            margins: growMenu ? 8 : -1
+            width: growMenu ? Math.min(appRoot.width - 16, Math.max(glassSelectRoot.width, glassSelectRoot.menuTextWidth + 32 + 12 + 2 * padding))
+                            : glassSelectRoot.width
+            // Up to 12 rows show whole. A longer list (languages, game versions) is ten and
+            // a half high and scrolls: the cut row says that there is more.
+            readonly property real visibleRows: glassSelectRoot.options.length > 12 ? 10.5 : glassSelectRoot.options.length
+            height: Math.min(visibleRows * glassSelectRoot.rowHeight + 2 * padding, appRoot.height - 24)
             readonly property point triggerPoint: glassSelectRoot.mapToItem(appRoot.contentItem, 0, 0)
-            readonly property real triggerGap: 8
-            y: overTrigger ? (glassSelectRoot.height - glassSelectRoot.rowHeight) / 2 - padding - Math.max(0, glassSelectRoot.currentIndex) * glassSelectRoot.rowHeight
-               : triggerPoint.y + glassSelectRoot.height + triggerGap + height <= appRoot.height - 12
-               ? glassSelectRoot.height + triggerGap
-               : -height - triggerGap
+            // No room below the field's top, and more above its foot.
+            readonly property bool rises: {
+                var below = appRoot.height - (triggerPoint.y + height)
+                var above = triggerPoint.y + glassSelectRoot.height - height
+                return below < 8 && above > below
+            }
+            x: growMenu ? glassSelectRoot.width - width : 0
+            y: growMenu ? (rises ? glassSelectRoot.height - height : 0)
+                        : triggerPoint.y + glassSelectRoot.height + 8 + height <= appRoot.height - 12
+                          ? glassSelectRoot.height + 8 : -height - 8
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+
+            // The selector in the card's coordinates, taken as the menu opens
+            // (the window's margins may have pushed the card off its edge).
+            property rect triggerRect: Qt.rect(width - glassSelectRoot.width, 0, glassSelectRoot.width, glassSelectRoot.height)
+            property bool up: false
+            function captureTrigger() {
+                // From the card's requested place: the popup item isn't moved
+                // there yet when the enter transition starts. Corrected a moment
+                // later in case the window's margins pushed it.
+                triggerRect = Qt.rect(-x, -y, glassSelectRoot.width, glassSelectRoot.height)
+                up = rises
+                Qt.callLater(function() {
+                    if (!selectorPopup.visible) return
+                    var p = glassSelectRoot.mapToItem(selectorBackground, 0, 0)
+                    selectorPopup.triggerRect = Qt.rect(p.x, p.y, glassSelectRoot.width, glassSelectRoot.height)
+                })
+            }
+            // 0 = the field, 1 = the menu; unclamped, so the overshoot carries the
+            // size past the end.
+            property real progress: 1
+            property bool leaving: false
+            enter: Transition {
+                enabled: selectorPopup.growMenu
+                SequentialAnimation {
+                    ScriptAction { script: {
+                        selectorPopup.captureTrigger()
+                        selectorPopup.leaving = false
+                        labelBack.stop()
+                        glassSelectRoot.labelReveal = 0
+                        selectorPopup.progress = 0
+                    } }
+                    NumberAnimation { target: selectorPopup; property: "progress"; to: 1; duration: selectorPopup.calm ? 0 : 230; easing.type: Easing.OutBack; easing.overshoot: 1.0 }
+                }
+            }
+            exit: Transition {
+                enabled: selectorPopup.growMenu
+                SequentialAnimation {
+                    ScriptAction { script: { selectorPopup.leaving = true; labelBack.restart() } }
+                    NumberAnimation { target: selectorPopup; property: "progress"; to: 0; duration: selectorPopup.calm ? 0 : 130; easing.type: Easing.InOutQuad }
+                }
+            }
+
+            // ── The morph, from progress ──
+            function clamp01(v) { return Math.max(0, Math.min(1, v)) }
+            readonly property real p: growMenu ? progress : 1
+            readonly property real shapeT: clamp01(p)
+            readonly property bool morphing: growMenu && shapeT > 0.001 && shapeT < 0.999
+            readonly property real fromW: triggerRect.width
+            readonly property real fromH: triggerRect.height
+            // The glass grows between the field's rectangle and the menu's, held by
+            // the field's right edge, dipping ~10 pt on the way. It ends on the card's own
+            // place: the window's margins may have pushed the card off the field (it used to
+            // stay at the field then, its last rows below the window).
+            readonly property real dropW: fromW + (width - fromW) * p
+            readonly property real dropH: fromH + (height - fromH) * p
+            readonly property real fromRight: triggerRect.x + triggerRect.width
+            readonly property real heldRight: fromRight + (width - fromRight) * p
+            readonly property real fromFoot: triggerRect.y + triggerRect.height
+            readonly property real bump: Math.sin(Math.PI * shapeT) * 10
+            readonly property real dropX: heldRight - dropW + leanX
+            readonly property real dropY: (up ? fromFoot + (height - fromFoot) * p - dropH - bump : triggerRect.y * (1 - p) + bump) + leanY
+            // Round while small, the card's corners once open.
+            readonly property real dropCorner: Math.min(dropW / 2, dropH / 2, cardRadius + Math.max(0, dropH / 2 - cardRadius) * (1 - shapeT))
+            readonly property real dropHead: dropCorner
+            readonly property real dropFoot: dropCorner
+            readonly property real centerX: dropX + dropW / 2
+            readonly property real centerY: dropY + dropH / 2
+            // The rows: scaled about the glass' middle (0.55 -> 1.04 with the
+            // overshoot), coming into focus as it opens.
+            readonly property real contentScale: growMenu ? Math.min(1.04, 0.55 + 0.45 * p) : 1
+            readonly property real contentX: dropX + (dropW - width * contentScale) / 2
+            readonly property real contentY: dropY + (dropH - height * contentScale) / 2
+            readonly property real contentOpacity: !growMenu ? 1 : clamp01((shapeT - 0.2) / 0.5)
+            // Clear and strongly refracting while small, dense frost once open; it
+            // clears again the moment it is dismissed.
+            readonly property real glassOpacity: !growMenu ? 1 : leaving ? Math.min(1, shapeT * 1.4) * 0.75 : Math.min(1, shapeT * 4)
+            readonly property real glassFrost: leaving ? 0.25 * shapeT : 0.15 + 0.85 * shapeT
+            readonly property real glassRefraction: 0.6 * (1 - shapeT)
+
+            // ── Pressed: the menu leans a few pixels after the pointer ──
+            property bool pressing: false
+            property int dragIndex: -1
+            property int pressIndex: -1
+            property int litRow: -1
+            property bool highlightMoved: false
+            property real leanX: 0
+            property real leanY: 0
+            Behavior on leanX { enabled: !selectorPopup.pressing && !selectorPopup.calm; NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
+            Behavior on leanY { enabled: !selectorPopup.pressing && !selectorPopup.calm; NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
+            function lean(delta) { return calm ? 0 : 9 * delta / (Math.abs(delta) + 90) }
+            onAboutToShow: {
+                pressing = false; dragIndex = -1; litRow = -1; highlightMoved = false; leanX = 0; leanY = 0
+                // A long list opens with the chosen row in the middle (its rows exist once it is visible).
+                Qt.callLater(function() { if (visible && selectorList.interactive && glassSelectRoot.currentIndex >= 0) selectorList.positionViewAtIndex(glassSelectRoot.currentIndex, ListView.Center) })
+            }
+            // The rows' list (at the padding) onto the glass: card point q goes to
+            // (contentX, contentY) + s·q.
+            readonly property matrix4x4 contentMatrix: {
+                var s = contentScale, p = leftPadding, q = topPadding
+                return Qt.matrix4x4(s, 0, 0, s * p + contentX - p,
+                                    0, s, 0, s * q + contentY - q,
+                                    0, 0, 1, 0,
+                                    0, 0, 0, 1)
+            }
+
             background: Item {
-                MenuPanel { anchors.fill: parent; visible: selectorPopup.overTrigger; open: selectorPopup.overTrigger && selectorPopup.visible; host: glassSelectRoot }
+                id: selectorBackground
+                // The card's glass: the blob while it morphs, then the card.
+                Item {
+                    id: grownCard
+                    visible: selectorPopup.growMenu && selectorPopup.shapeT > 0.001
+                    x: selectorPopup.dropX
+                    y: selectorPopup.dropY
+                    width: Math.max(1, selectorPopup.dropW)
+                    height: Math.max(1, selectorPopup.dropH)
+                    opacity: selectorPopup.glassOpacity
+                    layer.enabled: selectorPopup.morphing
+                    layer.smooth: true
+                    layer.effect: MenuMorphEffect {
+                        shapeRect: Qt.rect(0, 0, grownCard.width, grownCard.height)
+                        cornerX: selectorPopup.dropCorner
+                        headY: selectorPopup.dropHead
+                        footY: selectorPopup.dropFoot
+                        // Its own lit edge while it is still a clear blob.
+                        rim: (appRoot.darkMode ? 0.22 : 0.5) * (1 - selectorPopup.shapeT)
+                    }
+                    MenuPanel {
+                        anchors.fill: parent
+                        open: selectorPopup.growMenu && selectorPopup.visible
+                        host: glassSelectRoot
+                        overArtwork: glassSelectRoot.overArtwork
+                        radius: selectorPopup.morphing ? selectorPopup.dropCorner : selectorPopup.cardRadius
+                        glassFrost: selectorPopup.glassFrost
+                        glassRefraction: selectorPopup.glassRefraction
+                    }
+                }
                 GlassPane {
-                    anchors.fill: parent; visible: !selectorPopup.overTrigger
+                    anchors.fill: parent; visible: !selectorPopup.growMenu
                     // Item radius (8) plus the 6 pt menu padding.
                     radius: 14
                     emphasized: true
@@ -3397,12 +4791,398 @@ ApplicationWindow {
                 }
             }
             contentItem: ListView {
+                id: selectorList
                 clip: true
                 model: selectorPopup.visible ? glassSelectRoot.delegateModel : null
                 currentIndex: glassSelectRoot.highlightedIndex
                 onContentYChanged:if(selectorPopup.visible && macWindowMetrics.nativeGlassDock)macWindowMetrics.setAccountGlass(selectorPopup.contentItem,true)
                 implicitHeight: contentHeight
+                // A drag across the rows selects; the list only scrolls when it must.
+                boundsBehavior: Flickable.StopAtBounds
+                interactive: contentHeight > height + 1
                 ScrollBar.vertical: ScrollBar { }
+                opacity: selectorPopup.contentOpacity
+                transform: Matrix4x4 { matrix: selectorPopup.growMenu ? selectorPopup.contentMatrix : Qt.matrix4x4() }
+                // Clipped to the drop (in the list's own coordinates) and coming into focus.
+                layer.enabled: selectorPopup.morphing
+                layer.smooth: true
+                layer.effect: MenuMorphEffect {
+                    readonly property real s: Math.max(0.001, selectorPopup.contentScale)
+                    shapeRect: Qt.rect((selectorPopup.dropX - selectorPopup.contentX) / s - selectorPopup.leftPadding,
+                                       (selectorPopup.dropY - selectorPopup.contentY) / s - selectorPopup.topPadding,
+                                       selectorPopup.dropW / s, selectorPopup.dropH / s)
+                    cornerX: selectorPopup.dropCorner / s
+                    headY: selectorPopup.dropHead / s
+                    footY: selectorPopup.dropFoot / s
+                    blur: 8 * (1 - selectorPopup.shapeT)
+                }
+                // The plate: lights the row under the pointer. The first row lights
+                // up in place and at once; later rows slide to it.
+                Rectangle {
+                    id: selectorPlate
+                    // Among the rows, so it scrolls with them (a ListView keeps its own children still).
+                    parent: selectorList.contentItem
+                    visible: selectorPopup.growMenu
+                    z: -1
+                    // Glass Lab: one capsule slides between rows; brighter while pressed.
+                    width: selectorList.width
+                    height: glassSelectRoot.rowHeight - 2
+                    radius: height / 2
+                    color: appRoot.ink
+                    opacity: selectorPopup.litRow < 0 ? 0 : selectorPopup.pressing ? 0.2 : 0.11
+                    Behavior on opacity { enabled: !selectorPopup.calm; NumberAnimation { duration: 110 } }
+                    property bool slides: false
+                    Behavior on y {
+                        enabled: selectorPlate.slides && !selectorPopup.calm
+                        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                    }
+                    Connections {
+                        target: selectorPopup
+                        function onLitRowChanged() {
+                            if (selectorPopup.litRow < 0) { selectorPlate.slides = false; return }
+                            selectorPlate.y = selectorPopup.litRow * glassSelectRoot.rowHeight + 1
+                            selectorPlate.slides = true
+                        }
+                    }
+                }
+                // Watches presses without taking them, so the rows still click.
+                Item {
+                    parent: selectorList
+                    anchors.fill: parent
+                    z: 100
+                    visible: selectorPopup.growMenu
+                    PointHandler {
+                        id: selectorPointer
+                        acceptedButtons: Qt.LeftButton
+                        property point pressAt
+                        function rowAt(pos) {
+                            var row = selectorList.indexAt(pos.x + selectorList.contentX, pos.y + selectorList.contentY)
+                            return row >= 0 && row < glassSelectRoot.options.length ? row : -1
+                        }
+                        onActiveChanged: {
+                            if (active) {
+                                pressAt = point.scenePressPosition
+                                selectorPopup.pressIndex = rowAt(point.pressPosition)
+                                selectorPopup.dragIndex = selectorPopup.pressIndex
+                                selectorPopup.pressing = true
+                                selectorPopup.leanX = selectorPopup.lean(point.position.x - selectorList.width / 2)
+                                selectorPopup.leanY = selectorPopup.lean(point.position.y - selectorList.height / 2)
+                                return
+                            }
+                            var release = selectorPopup.dragIndex
+                            selectorPopup.pressing = false
+                            selectorPopup.dragIndex = -1
+                            selectorPopup.leanX = 0; selectorPopup.leanY = 0
+                            // A press released on the row it started on is that row's click.
+                            if (release >= 0 && release !== selectorPopup.pressIndex) {
+                                glassSelectRoot.currentIndex = release
+                                glassSelectRoot.chosen(glassSelectRoot.options[release])
+                                selectorPopup.close()
+                            }
+                        }
+                        onPointChanged: {
+                            if (!active) return
+                            selectorPopup.dragIndex = rowAt(point.position)
+                            selectorPopup.leanX = selectorPopup.lean(point.position.x - selectorList.width / 2)
+                            selectorPopup.leanY = selectorPopup.lean(point.position.y - selectorList.height / 2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // A value on a damped spring, as glisse's spring.ts: integrated exactly
+    // each frame; set(target, instant) heads for a new target.
+    component GlisseSpring: Item {
+        id: spring
+        visible: false
+        property real value: 0
+        property real target: 0
+        property real velocity: 0
+        property real stiffness: 600
+        property real damping: 46
+        property bool moving: false
+        function set(to, instant) {
+            target = to
+            if (instant) { velocity = 0; moving = false; value = to; return }
+            moving = true
+        }
+        function advance(dt) {
+            var x = value - target, v = velocity, half = damping / 2
+            var disc = half * half - stiffness
+            var nx, nv
+            if (Math.abs(disc) < 1e-4) {
+                var decay0 = Math.exp(-half * dt), b0 = v + half * x
+                nx = decay0 * (x + b0 * dt); nv = decay0 * (v - half * b0 * dt)
+            } else if (disc > 0) {
+                var root = Math.sqrt(disc), r1 = -half + root, r2 = -half - root
+                var a = (v - r2 * x) / (r1 - r2), b = x - a
+                nx = a * Math.exp(r1 * dt) + b * Math.exp(r2 * dt)
+                nv = a * r1 * Math.exp(r1 * dt) + b * r2 * Math.exp(r2 * dt)
+            } else {
+                var omega = Math.sqrt(-disc), decay = Math.exp(-half * dt)
+                var cs = Math.cos(omega * dt), sn = Math.sin(omega * dt)
+                nx = decay * (x * cs + ((v + half * x) / omega) * sn)
+                nv = decay * (v * cs - ((half * v + stiffness * x) / omega) * sn)
+            }
+            if (Math.abs(nx) < 1e-4 && Math.abs(nv) < 1e-3) { nx = 0; nv = 0; moving = false }
+            velocity = nv
+            value = target + nx
+        }
+        FrameAnimation {
+            running: spring.moving
+            onTriggered: spring.advance(Math.min(0.1, Math.max(0, frameTime)))
+        }
+    }
+    // The layer pass of a select menu while it morphs (shaders/menumorph.frag).
+    component MenuMorphEffect: ShaderEffect {
+        readonly property size itemSize: Qt.size(width, height)
+        property rect shapeRect: Qt.rect(0, 0, width, height)
+        property real cornerX: 0
+        property real headY: 0
+        property real footY: 0
+        property real blur: 0
+        property real rim: 0
+        property real masked: 1
+        fragmentShader: "qrc:/pgshaders/menumorph.frag.qsb"
+    }
+
+    // A hover hint on Liquid Glass (the download toolbar's round buttons): a
+    // small capsule under its button, in front of everything, after a moment.
+    component GlassHint: Item {
+        id: hint
+        property Item target: null
+        property string text: ""
+        property bool wanted: false
+        property bool shown: false
+        parent: appRoot.contentItem
+        z: 500
+        width: hintLabel.implicitWidth + 24
+        height: 28
+        visible: opacity > 0.01
+        opacity: shown ? 1 : 0
+        scale: shown ? 1 : 0.9
+        transformOrigin: Item.Top
+        Behavior on opacity { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        Behavior on scale { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
+        function place() {
+            if (!target) return
+            var p = target.mapToItem(parent, target.width / 2, target.height)
+            x = Math.round(Math.max(8, Math.min(parent.width - width - 8, p.x - width / 2)))
+            y = Math.round(p.y + 8)
+        }
+        onWantedChanged: {
+            if (wanted) showDelay.restart()
+            else { showDelay.stop(); shown = false }
+        }
+        // Made by the pointer that wants it (a Loader).
+        Component.onCompleted: if (wanted) showDelay.restart()
+        Timer { id: showDelay; interval: 450; onTriggered: { hint.place(); hint.shown = true } }
+        GlassPane {
+            anchors.fill: parent
+            objectName: "editorGlassControl"
+            property string materialRole: "button"
+            color: appRoot.darkMode ? "#1AFFFFFF" : "#59FFFFFF"
+            border.width: 1
+            radius: height / 2
+            subtle: true
+        }
+        GlassText {
+            id: hintLabel
+            anchors.centerIn: parent
+            text: hint.text
+            color: appRoot.ink
+            font.pixelSize: 12
+        }
+    }
+
+    // The download search field, after macOS Tahoe's Spotlight: with the
+    // pointer over it (and nothing typed), the field's right end draws back and
+    // its glass pulls out of it as a drop that stretches into a row of circles
+    // (one per mode) and comes apart; the icons come into focus as they part.
+    // Leaving, or typing, runs them back into the field, quickly and without
+    // bounce. Studied frame by frame from screen recordings of Spotlight:
+    // see LIQUID_GLASS_WINDOWS.md, "搜索条".
+    component SpotlightSearchField: Item {
+        id: spot
+        property alias field: spotField
+        property alias placeholderText: spotField.placeholderText
+        property alias text: spotField.text
+        signal textEdited()
+        signal accepted()
+        property var modes: []          // [{ name, symbol }]
+        property string current: ""
+        signal modeChosen(string name)
+        readonly property bool morphs: appRoot.customWindowChrome
+        readonly property bool calm: glassTuning.reducedMotion
+        readonly property int count: modes.length
+        readonly property real gap: 8
+        // Circles as tall as the field (smaller only when it's short of room).
+        readonly property real dia: Math.max(26, Math.min(height, (width - 140) / Math.max(1, count) - gap))
+        readonly property real restBar: width - count * (dia + gap)
+        readonly property bool canOpen: morphs && count > 0 && restBar >= 100 && spotField.text.length === 0
+        property bool shown: false
+        implicitHeight: appRoot.downloadControlHeight
+
+        function open() {
+            if (shown || !canOpen) return
+            shown = true
+            closeDelay.stop()
+            barSpring.stiffness = 900; barSpring.damping = 60
+            barSpring.set(1, calm)
+            // The drop leaves a moment after the field starts to draw back.
+            if (calm) { circleSpring.set(1, true); return }
+            circleDelay.restart()
+        }
+        function close() {
+            if (!shown) return
+            shown = false
+            circleDelay.stop()
+            // Back in together, the field taking them as it reaches them.
+            circleSpring.stiffness = 900; circleSpring.damping = 60
+            barSpring.stiffness = 900; barSpring.damping = 60
+            circleSpring.set(0, calm)
+            barSpring.set(0, calm)
+        }
+        Timer {
+            id: circleDelay
+            interval: 16
+            onTriggered: { circleSpring.stiffness = 95; circleSpring.damping = 14; circleSpring.set(1, false) }
+        }
+        Timer { id: closeDelay; interval: 220; onTriggered: spot.close() }
+        onCanOpenChanged: if (!canOpen) close(); else if (spotHover.hovered) open()
+        GlisseSpring { id: barSpring }
+        GlisseSpring { id: circleSpring }
+        HoverHandler {
+            id: spotHover
+            onHoveredChanged: {
+                if (hovered) { closeDelay.stop(); spot.open() }
+                else closeDelay.restart()
+            }
+        }
+
+        // ── The shape, from the two springs ──
+        readonly property real barT: barSpring.value
+        readonly property real circleT: circleSpring.value
+        readonly property bool active: morphs && (barSpring.moving || circleSpring.moving || barT > 0.002 || circleT > 0.002)
+        readonly property real barEnd: width - (width - restBar) * barT
+        // The field's end becomes the drop: it starts as one blob a third of the
+        // way along the row (under the field until the field draws back past
+        // it), and stretches into a chain, the farther circles faster.
+        readonly property real startX: restBar + gap + dia / 2 + (count - 1) * (dia + gap) * 0.3
+        function circleX(i) {
+            var target = restBar + gap + dia / 2 + i * (dia + gap)
+            return startX + (target - startX) * circleT
+        }
+        function clamp01(v) { return Math.max(0, Math.min(1, v)) }
+        function smooth(a, b, v) { var t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t) }
+        readonly property real circleR: circleT <= 0.001 ? 0 : dia / 2 * (0.7 + 0.3 * clamp01(circleT * 1.6))
+        // The drop lets go of the field early, the circles of each other late.
+        readonly property real joinK: dia * 0.35 * (1 - smooth(0.7, 1.0, circleT))
+        // ...and lets go of it again as they sink back into it: a smooth union
+        // swells where shapes overlap, which left a bump on the field's edges
+        // while the circles were still inside it at the end of closing.
+        readonly property real barK: dia * 0.6 * (1 - smooth(0.2, 0.55, circleT)) * smooth(0.0, 0.25, circleT)
+        readonly property real tailAlpha: 0.45 + 0.55 * smooth(0.3, 0.9, circleT)
+        function circleRect(i) {
+            return i < count && circleR > 0 ? Qt.vector4d(circleX(i) - circleR, height / 2 - circleR, 2 * circleR, 2 * circleR)
+                                            : Qt.vector4d(0, 0, 0, 0)
+        }
+        function circleVec(i) {
+            return i < count ? Qt.vector4d(circleX(i), height / 2, circleR, 0) : Qt.vector4d(0, 0, 0, 0)
+        }
+
+        // One piece of the field's glass, the size of the whole field, cut to the shape.
+        GlassPane {
+            id: spotGlass
+            anchors.fill: parent
+            objectName: "editorGlassControl"
+            property string materialRole: "button"
+            color: macWindowMetrics.nativeGlassDock ? "transparent" : (appRoot.darkMode ? "#0CFFFFFF" : "#35FFFFFF")
+            border.width: macWindowMetrics.nativeGlassDock ? 0 : 1
+            edgeGlow: !macWindowMetrics.nativeGlassDock
+            radius: appRoot.downloadControlRadius
+            subtle: true
+            // Liquid Glass draws the chain itself, lit along its own edge; the
+            // field alone is a capsule the size of the glass, as before.
+            readonly property bool chained: liquidActive && glassTuning.materialVisible && spot.morphs
+            readonly property bool circlesOut: spot.active && spot.circleR > 0
+            chainCount: !chained ? 0 : circlesOut ? 1 + Math.min(5, spot.count) : 1
+            chainFirstJoin: spot.barK
+            chainJoin: spot.joinK
+            chainOne: Qt.vector4d(0, 0, Math.max(spot.height, spot.barEnd), spot.height)
+            chainTwo: spot.circleRect(0); chainThree: spot.circleRect(1); chainFour: spot.circleRect(2)
+            chainFive: spot.circleRect(3); chainSix: spot.circleRect(4)
+            // Without Liquid Glass: the plain glass cut to the shape.
+            layer.enabled: spot.active && !chained
+            layer.smooth: true
+            layer.effect: ShaderEffect {
+                readonly property size itemSize: Qt.size(width, height)
+                readonly property vector4d bar: Qt.vector4d(0, 0, Math.max(spot.height, spot.barEnd), spot.height)
+                readonly property vector4d c0: spot.circleVec(0)
+                readonly property vector4d c1: spot.circleVec(1)
+                readonly property vector4d c2: spot.circleVec(2)
+                readonly property vector4d c3: spot.circleVec(3)
+                readonly property vector4d c4: spot.circleVec(4)
+                readonly property real k: spot.joinK
+                readonly property real kBar: spot.barK
+                readonly property real tailAlpha: spot.tailAlpha
+                readonly property real rimA: appRoot.darkMode ? 0.2 : 0.45
+                readonly property vector4d rim: Qt.vector4d(rimA, rimA, rimA, rimA)
+                fragmentShader: "qrc:/pgshaders/liquidunion.frag.qsb"
+            }
+        }
+        SearchField {
+            id: spotField
+            width: Math.max(spot.height, spot.barEnd)
+            height: spot.height
+            clip: true
+            background: Item { }
+            Keys.onEscapePressed: focus = false
+            onTextEdited: spot.textEdited()
+            onAccepted: spot.accepted()
+        }
+        Repeater {
+            model: spot.morphs ? spot.modes : []
+            delegate: Item {
+                id: modeButton
+                required property var modelData
+                required property int index
+                readonly property bool isCurrent: spot.current === modelData.name
+                // In focus as they part.
+                readonly property real focusT: spot.clamp01((spot.circleT - 0.45) / 0.45)
+                visible: spot.active && spot.circleR > 0
+                width: spot.dia; height: spot.dia
+                x: spot.circleX(index) - width / 2
+                y: (spot.height - height) / 2
+                opacity: focusT
+                scale: 0.7 + 0.3 * spot.clamp01(spot.circleT)
+                Rectangle {
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: modeButton.isCurrent ? Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, modeTap.pressed ? 0.34 : 0.22)
+                         : modeTap.pressed ? (appRoot.darkMode ? "#26FFFFFF" : "#1A000000")
+                         : modeHover.hovered ? (appRoot.darkMode ? "#14FFFFFF" : "#0D000000") : "transparent"
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                }
+                Item {
+                    anchors.fill: parent
+                    layer.enabled: modeButton.focusT < 0.98
+                    layer.effect: MenuMorphEffect { masked: 0; blur: 5 * (1 - modeButton.focusT) }
+                    SymbolImage {
+                        anchors.centerIn: parent
+                        // The traced stand-ins sit in a 28 pt box (glyph about 2/3 of it).
+                        width: Math.round(spot.dia * (Qt.platform.os === "osx" ? 0.46 : 0.6)); height: width
+                        sourceSize.width: width * 2; sourceSize.height: height * 2
+                        symbol: modeButton.modelData.symbol
+                        tint: modeButton.isCurrent ? appRoot.accentLabel : appRoot.ink
+                    }
+                }
+                HoverHandler { id: modeHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { id: modeTap; enabled: spot.shown; onTapped: spot.modeChosen(modeButton.modelData.name) }
+                Accessible.role: Accessible.Button
+                Accessible.name: appRoot.tr(modelData.name)
+                GlassHint { target: modeButton; text: appRoot.tr(modeButton.modelData.name); wanted: modeHover.hovered && spot.shown && modeButton.focusT > 0.9 }
             }
         }
     }
@@ -3437,10 +5217,267 @@ ApplicationWindow {
         macStyle: glassTuning.macStyle
     }
 
-    // Glass Lab switch/slider thumb: a white capsule at rest that grows and
-    // fades into Liquid Glass while pressed. The glass samples `backdrop`, a
-    // small composite of the wallpaper and the control's own track that never
-    // contains the thumb itself.
+    // Variable (progressive) blur of the page under this item, as iOS's
+    // variableBlur filter (github.com/nikstar/VariableBlur): the blur radius
+    // goes continuously from maxRadius at the blurred end (`blurAtBottom` false: the
+    // top) down to nothing, so the page below joins it without a seam. Full
+    // radius over solidHeight from that end, then falling over fadeHeight.
+    // Two separable Gaussian passes over the scene capture (variableblur.frag).
+    // Only over the window's own content (sceneSharpTexture): not in popups.
+    // With layerItem it can sit inside the captured scene, so the glass above
+    // refracts the blurred page: it then reads the wallpaper and layerItem's
+    // strip (layerRect, in layerItem's coordinates) instead of the scene capture.
+    component VariableBlur: Item {
+        id: vblur
+        property Item layerItem: null
+        property rect layerRect: Qt.rect(0, 0, 0, 0)
+        // The layer alone, its transparency kept (a list inside a glass pane): laid
+        // over the pane, with the sharp list masked out under this item.
+        property bool transparentLayer: false
+        readonly property bool layered: layerItem !== null
+        // layerItem already drawn through a texture (the Download page): a
+        // ShaderEffectSource of it, read directly, so the page is not drawn a
+        // second time for the strip.
+        property Item layerTexture: null
+        readonly property bool directLayer: layered && layerTexture !== null && layerTexture.sourceItem === layerItem && !transparentLayer
+        // That texture's rectangle in layerItem.
+        readonly property rect directBounds: directLayer ? layerTexture.sourceRect : Qt.rect(0, 0, 1, 1)
+        readonly property vector4d directRect: Qt.vector4d((layerRect.x - directBounds.x) / Math.max(1, directBounds.width),
+                                                           (layerRect.y - directBounds.y) / Math.max(1, directBounds.height),
+                                                           layerRect.width / Math.max(1, directBounds.width), layerRect.height / Math.max(1, directBounds.height))
+        SceneRect { id: vblurWallRect; surface: vblur; viewport: backgroundLayer }
+        ShaderEffectSource {
+            id: vblurLayer
+            format: appRoot.bufferFormat
+            sourceItem: vblur.layered && !vblur.directLayer && vblur.visible ? vblur.layerItem : null
+            sourceRect: vblur.layerRect
+            textureSize: Qt.size(Math.max(1, Math.ceil(vblur.width * appRoot.glassPixelRatio)), Math.max(1, Math.ceil(vblur.height * appRoot.glassPixelRatio)))
+            live: vblur.visible && !vblur.directLayer && vblur.width > 0 && vblur.height > 0; hideSource: false; visible: false; smooth: true
+        }
+        property real maxRadius: 24
+        property bool blurAtBottom: false
+        property real solidHeight: 0
+        property real fadeHeight: 40
+        property color tintColor: "transparent"
+        SceneRect { id: vblurRect; surface: vblur; viewport: contentScene }
+        readonly property vector4d sceneUv: Qt.vector4d(vblurRect.rect.x / Math.max(1, contentScene.width), vblurRect.rect.y / Math.max(1, contentScene.height),
+                                                        vblurRect.rect.z / Math.max(1, contentScene.width), vblurRect.rect.w / Math.max(1, contentScene.height))
+        readonly property vector3d maskShape: Qt.vector3d(solidHeight, fadeHeight, blurAtBottom ? 1 : 0)
+        // Performance mode: the Download page's blur at half size (the page is first drawn
+        // to half size, then blurred there), an eighth of the work. It fades into the sharp
+        // page where the radius is under ~1 pt, so the smaller size does not show.
+        readonly property bool half: appRoot.performanceMode && directLayer
+        readonly property size passSize: {
+            var scale = half ? Math.max(1, Screen.devicePixelRatio) / 2 : appRoot.glassPixelRatio
+            return Qt.size(Math.max(1, Math.ceil(width * scale)), Math.max(1, Math.ceil(height * scale)))
+        }
+        Loader {
+            id: vblurHalf
+            anchors.fill: parent
+            active: vblur.half
+            visible: false
+            readonly property var texture: item ? item.texture : null
+            sourceComponent: Item {
+                readonly property alias texture: vblurHalfTexture
+                ShaderEffect {
+                    id: vblurHalfPage
+                    anchors.fill: parent
+                    visible: false
+                    property var source: vblur.layerTexture
+                    property vector4d sourceRect: vblur.directRect
+                    property var under: wallpaperSharpTexture
+                    property vector4d underRect: vblurAcross.wallRect
+                    property real layered: 1
+                    property vector2d itemSize: Qt.vector2d(vblur.width, vblur.height)
+                    property vector2d direction: Qt.vector2d(1, 0)
+                    property real maxSigma: 0
+                    property vector3d mask: vblur.maskShape
+                    property color tintColor: "transparent"
+                    property real finalPass: 0
+                    property size sourceTexels: vblur.passSize
+                    fragmentShader: "qrc:/pgshaders/variableblur.frag.qsb"
+                }
+                ShaderEffectSource {
+                    id: vblurHalfTexture
+                    format: appRoot.bufferFormat
+                    sourceItem: vblurHalfPage
+                    textureSize: vblur.passSize
+                    live: vblur.visible && vblur.width > 0 && vblur.height > 0; hideSource: true; visible: false; smooth: true
+                }
+            }
+        }
+        ShaderEffect {
+            id: vblurAcross
+            anchors.fill: parent
+            visible: false
+            readonly property bool fromHalf: vblur.half && vblurHalf.texture !== null
+            property var source: fromHalf ? vblurHalf.texture : vblur.directLayer ? vblur.layerTexture : vblur.layered ? vblurLayer : sceneSharpTexture
+            property vector4d sourceRect: fromHalf ? Qt.vector4d(0, 0, 1, 1) : vblur.directLayer ? vblur.directRect : vblur.layered ? Qt.vector4d(0, 0, 1, 1) : vblur.sceneUv
+            property var under: vblur.layered ? wallpaperSharpTexture : sceneSharpTexture
+            readonly property vector4d wallRect: Qt.vector4d(vblurWallRect.rect.x / Math.max(1, backgroundLayer.width), vblurWallRect.rect.y / Math.max(1, backgroundLayer.height),
+                                                             vblurWallRect.rect.z / Math.max(1, backgroundLayer.width), vblurWallRect.rect.w / Math.max(1, backgroundLayer.height))
+            property vector4d underRect: wallRect
+            property real layered: fromHalf ? 0 : vblur.layered ? (vblur.transparentLayer ? 2 : 1) : 0
+            property vector2d itemSize: Qt.vector2d(vblur.width, vblur.height)
+            property vector2d direction: Qt.vector2d(1, 0)
+            property real maxSigma: vblur.maxRadius / 2
+            property vector3d mask: vblur.maskShape
+            property color tintColor: "transparent"
+            property real finalPass: 0
+            property size sourceTexels: fromHalf ? vblur.passSize : vblur.directLayer ? vblur.layerTexture.textureSize
+                                      : vblur.layered ? vblurLayer.textureSize : sceneSharpTexture.textureSize
+            fragmentShader: "qrc:/pgshaders/variableblur.frag.qsb"
+        }
+        ShaderEffectSource {
+            id: vblurAcrossTexture
+            format: appRoot.bufferFormat
+            // Always the first pass (a null source the frame the blur fades in left
+            // pass 2 without a texture: "Texture t1 is not assigned"); updated only while shown.
+            sourceItem: vblurAcross
+            textureSize: vblur.passSize
+            live: vblur.visible && vblur.width > 0 && vblur.height > 0; hideSource: true; visible: false; smooth: true
+        }
+        ShaderEffect {
+            id: vblurDown
+            anchors.fill: parent
+            visible: !vblur.half
+            property var source: vblurAcrossTexture
+            property var under: vblurAcrossTexture
+            property vector4d underRect: Qt.vector4d(0, 0, 1, 1)
+            property real layered: vblur.layered && vblur.transparentLayer ? 2 : 0
+            property vector4d sourceRect: Qt.vector4d(0, 0, 1, 1)
+            property vector2d itemSize: Qt.vector2d(vblur.width, vblur.height)
+            property vector2d direction: Qt.vector2d(0, 1)
+            property real maxSigma: vblur.maxRadius / 2
+            property vector3d mask: vblur.maskShape
+            property color tintColor: vblur.tintColor
+            property real finalPass: 1
+            property size sourceTexels: vblurAcrossTexture.textureSize
+            fragmentShader: "qrc:/pgshaders/variableblur.frag.qsb"
+        }
+        // At half size: the second pass, shown enlarged (also drawn twice a frame, to the
+        // window and to the glass's capture).
+        ShaderEffectSource {
+            anchors.fill: parent
+            format: appRoot.bufferFormat
+            sourceItem: vblur.half ? vblurDown : null
+            textureSize: vblur.passSize
+            live: vblur.half && vblur.visible && vblur.width > 0 && vblur.height > 0
+            hideSource: vblur.half; visible: vblur.half; smooth: true
+        }
+    }
+
+    // Scroll edge under a floating toolbar (iOS 26): the page scrolled under
+    // it blurs progressively toward the window's top edge and fades into the
+    // sharp page below. It is part of the captured scene (parent contentScene,
+    // above the pages, z 45), so the toolbar and navigation glass refract the
+    // blurred page, as on iOS: the blur does not make way for glass. pageItem /
+    // pageRect: the page under it (see VariableBlur.layerItem). Without
+    // Liquid Glass: a plain fade of the window colour.
+    component ScrollEdgeBlur: Item {
+        id: edge
+        property Item pageItem: null
+        property rect pageRect: Qt.rect(0, 0, 0, 0)
+        // Optional: a ShaderEffectSource the page is already drawn through (VariableBlur.layerTexture).
+        property Item pageTexture: null
+        // Fully blurred down to here (in this item), then fading out over fadeHeight.
+        property real solidHeight: 0
+        // Long enough that the radius falls off with no visible boundary (28 showed one).
+        property real fadeHeight: 64
+        z: 45
+        readonly property bool glassy: appRoot.liquidGlass && glassTuning.materialVisible && !glassTuning.reducedTransparency
+                                      && sceneFrostTexture.active && Window.window === appRoot
+        // A true progressive blur: the radius falls continuously from the top
+        // to nothing, instead of two fixed blur levels faded over the page.
+        VariableBlur {
+            anchors.fill: parent
+            visible: edge.glassy && edge.height > 0
+            layerItem: edge.pageItem
+            layerRect: edge.pageRect
+            layerTexture: edge.pageTexture
+            solidHeight: edge.solidHeight
+            fadeHeight: edge.fadeHeight
+            // Dims toward the edge with the blur (iOS: the bar area darkens over the page).
+            tintColor: appRoot.darkMode ? Qt.rgba(0.07, 0.07, 0.08, 0.40) : Qt.rgba(0.97, 0.97, 0.98, 0.36)
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: !edge.glassy && edge.height > 0
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.rgba(appRoot.backgroundColor.r, appRoot.backgroundColor.g, appRoot.backgroundColor.b, 0.92) }
+                GradientStop { position: edge.solidHeight / Math.max(1, edge.height); color: Qt.rgba(appRoot.backgroundColor.r, appRoot.backgroundColor.g, appRoot.backgroundColor.b, 0.78) }
+                GradientStop { position: 1; color: Qt.rgba(appRoot.backgroundColor.r, appRoot.backgroundColor.g, appRoot.backgroundColor.b, 0) }
+            }
+        }
+    }
+
+    // The same scroll edge inside a glass pane (instance editor lists, the log):
+    // the list scrolled under the pane's header blurs progressively toward the
+    // pane's top edge, the radius reaching nothing at this item's bottom, where
+    // the sharp list (masked out above that line by the caller) continues it.
+    // Fills the pane's top; listItem / listRect: the Flickable's contentItem and
+    // this item's rectangle in it. Clipped to the pane's top corners.
+    component PaneEdgeBlur: Item {
+        id: paneEdge
+        property Item listItem: null
+        property rect listRect: Qt.rect(0, 0, 0, 0)
+        property real radius: 24
+        clip: true
+        Item {
+            width: parent.width; height: parent.height + paneEdge.radius + 6
+            layer.enabled: paneEdge.visible; layer.smooth: true
+            layer.effect: ContinuousClip { radius: paneEdge.radius }
+            VariableBlur {
+                width: paneEdge.width; height: paneEdge.height
+                layerItem: paneEdge.visible ? paneEdge.listItem : null
+                layerRect: paneEdge.listRect
+                transparentLayer: true
+                solidHeight: 0
+                fadeHeight: paneEdge.height
+            }
+            // Dims toward the edge with the blur, as the Download page's.
+            Rectangle {
+                width: paneEdge.width; height: paneEdge.height
+                gradient: Gradient {
+                    GradientStop { position: 0; color: appRoot.darkMode ? Qt.rgba(0.07, 0.07, 0.08, 0.40) : Qt.rgba(0.97, 0.97, 0.98, 0.36) }
+                    GradientStop { position: 0.35; color: appRoot.darkMode ? Qt.rgba(0.07, 0.07, 0.08, 0.30) : Qt.rgba(0.97, 0.97, 0.98, 0.27) }
+                    GradientStop { position: 1; color: appRoot.darkMode ? Qt.rgba(0.07, 0.07, 0.08, 0) : Qt.rgba(0.97, 0.97, 0.98, 0) }
+                }
+            }
+        }
+    }
+
+    // Glass Lab thumb outline: a capsule with exact circular ends whose flat
+    // sides join them continuously (it starts to bend ~0.3 radii before the
+    // junction and lies up to 1.65 % of the radius inside a plain capsule just
+    // past it). The same curve as capsuleJunction() in liquidglass.frag.
+    component PillFill: Shape {
+        id: pill
+        property color color: "white"
+        preferredRendererType: Shape.CurveRenderer
+        function outline(w, h) {
+            var b = h / 2, a = w / 2, r = Math.min(a, b), flat = a - r
+            var gain = .0165 * r * Math.max(0, Math.min(1, flat / (.4 * r))), quarter = [], steps = 40
+            function inset(along) { var u = along / r - .14; return gain * Math.exp(-u * u / (u < 0 ? .09 : .06)) }
+            // One quarter, from the middle of the top side round to the right end.
+            for (var i = 0; i < steps; i++) { var x = flat * i / steps; quarter.push([x, b - inset(x - flat)]) }
+            for (var j = 0; j <= steps; j++) { var t = j / steps * Math.PI / 2, rr = r - inset(r * t); quarter.push([flat + rr * Math.sin(t), (b - r) + rr * Math.cos(t)]) }
+            var pts = [], n = quarter.length, k
+            for (k = 0; k < n; k++) pts.push(Qt.point(a + quarter[k][0], b - quarter[k][1]))
+            for (k = n - 1; k >= 0; k--) pts.push(Qt.point(a + quarter[k][0], b + quarter[k][1]))
+            for (k = 0; k < n; k++) pts.push(Qt.point(a - quarter[k][0], b + quarter[k][1]))
+            for (k = n - 1; k >= 0; k--) pts.push(Qt.point(a - quarter[k][0], b - quarter[k][1]))
+            pts.push(pts[0]); return pts
+        }
+        ShapePath { strokeWidth: -1; fillColor: pill.color; PathPolyline { path: pill.outline(pill.width, pill.height) } }
+    }
+
+    // Glass Lab switch/slider thumb (2026-12-09): a white capsule at rest that
+    // turns into the lab's "control lens" (liquidglass.frag, flatBevel < 0)
+    // while pressed: clear glass with a strongly refracting rim, frosted on the
+    // way in and out, casting a lens-shaped shadow that shows below it only.
+    // The glass samples `backdrop`, a small composite of the wallpaper and the
+    // control's own track that never contains the thumb itself.
     component GlassThumb: Item {
         id: thumb
         property real amount: 0
@@ -3448,30 +5485,63 @@ ApplicationWindow {
         property var backdropTexture: null
         property real refractionDirection: 1
         property real gain: 1
+        // < 1 shrinks what is seen through the lens toward its axis (switch 0.75).
+        property real magnificationScale: 1
+        property real fillMargin: 0
+        // The cast shadow (lab units scaled by the caller): drop, spread, blur, alpha.
+        property vector4d shadowStyle: Qt.vector4d(0, 0, 1, 0)
         property point pointer: Qt.point(width / 2, height / 2)
-        Behavior on width { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on height { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        readonly property bool glassOn: appRoot.liquidGlass && glassTuning.materialVisible && thumb.amount > 0.001
+                                        && thumb.backdrop !== null && thumb.backdropTexture !== null && Window.window === appRoot
+        RectangularShadow {
+            y: thumb.shadowStyle.x; width: thumb.width; height: thumb.height; radius: height / 2
+            spread: thumb.shadowStyle.y; blur: thumb.shadowStyle.z
+            color: Qt.rgba(0, 0, 0, thumb.shadowStyle.w)
+            opacity: thumb.glassOn ? thumb.amount : 0
+            visible: opacity > 0.01
+        }
+        // The lens is frosted on its way in and out: a blurred copy of the backdrop.
+        MultiEffect {
+            id: thumbBlur
+            visible: false
+            width: thumb.backdrop ? thumb.backdrop.width : 1; height: thumb.backdrop ? thumb.backdrop.height : 1
+            // Always wired: cleared as the lens ended, the effect still drew once without
+            // its texture ("ShaderEffect: Texture t1 is not assigned"). Idle, nothing renders it.
+            source: thumb.backdropTexture
+            blurEnabled: true; blur: 0.85; blurMax: 40; autoPaddingEnabled: false
+        }
+        ShaderEffectSource {
+            id: thumbFrost
+            format: appRoot.bufferFormat
+            sourceItem: thumb.glassOn ? thumbBlur : null
+            textureSize: Qt.size(Math.max(1, Math.ceil(thumbBlur.width / 2)), Math.max(1, Math.ceil(thumbBlur.height / 2)))
+            live: thumb.glassOn; hideSource: false; visible: false; smooth: true
+        }
         Loader {
             anchors.fill: parent
             opacity: thumb.amount
-            active: appRoot.liquidGlass && glassTuning.materialVisible && thumb.amount > 0.001
-                    && thumb.backdrop !== null && Window.window === appRoot
+            active: thumb.glassOn
             sourceComponent: TunedLiquidGlass {
                 surface: thumb
                 viewport: thumb.backdrop
                 sharpTexture: thumb.backdropTexture
-                blurredTexture: thumb.backdropTexture
+                blurredTexture: thumbFrost
                 radius: Math.min(thumb.width, thumb.height) / 2
                 refractionDirection: thumb.refractionDirection
+                // Clear glass whatever the global density is, as in the reference;
+                // frosted only while it turns from thumb into lens and back.
+                density: 0
+                frost: Math.min(1, 1.3 * (1 - thumb.amount))
+                refraction: 1
+                flatBevel: -Math.max(thumb.amount, 0.002)
+                magnification: glassTuning.magnification * thumb.magnificationScale
                 externalInteractionEnabled: true
                 externalInteraction: Qt.vector4d(thumb.pointer.x, thumb.pointer.y, 1, 1)
                 interactionStrength: glassTuning.interactionStrength * thumb.gain
             }
         }
-        Rectangle {
-            anchors.fill: parent; anchors.margins: 1
-            radius: height / 2
-            color: "white"
+        PillFill {
+            anchors.fill: parent; anchors.margins: thumb.fillMargin
             // Without Liquid Glass the thumb stays a white capsule.
             opacity: !appRoot.liquidGlass || !glassTuning.materialVisible ? 1 : 1 - thumb.amount
         }
@@ -3506,7 +5576,9 @@ ApplicationWindow {
             visible: thumbBackdrop.glassPane
             opacity: glassTuning.reducedTransparency ? 0 : Math.max(0.35, glassTuning.effectiveFrost)
             sourceItem: thumbBackdrop.active && thumbBackdrop.glassPane ? wallpaperBlur : null
-            sourceRect: thumbBackdrop.wallpaperRect
+            // wallpaperBlur is half size in performance mode.
+            sourceRect: Qt.rect(thumbBackdrop.wallpaperRect.x * appRoot.glassCaptureScale, thumbBackdrop.wallpaperRect.y * appRoot.glassCaptureScale,
+                                thumbBackdrop.wallpaperRect.width * appRoot.glassCaptureScale, thumbBackdrop.wallpaperRect.height * appRoot.glassCaptureScale)
             live: thumbBackdrop.active
             hideSource: false; smooth: true
         }
@@ -3520,23 +5592,116 @@ ApplicationWindow {
         }
     }
 
-    // Switch from the Glass Lab: grey/green capsule track, white thumb that
-    // stretches into a convex glass lens while pressed. Click, drag and keys
-    // keep the stock Switch behaviour, including toggled().
+    // Switch from the Glass Lab (2026-12-09), timed frame by frame against
+    // the iOS switch recordings (dark and light): a press turns the thumb into
+    // a lens larger than the track in ~100 ms (overshooting), a tap crosses in
+    // ~250 ms without bounce while the lens stretches along the track, and the
+    // lens shrinks back from ~230 ms after the press; a held lens follows the
+    // pointer and rubber-bands past either end; the track recolours late.
+    // Click, drag and keys keep the stock Switch behaviour, including toggled().
+    // Geometry is the lab's (113 x 50 track) scaled to this track.
     component GlassSwitch: Switch {
         id: glassSwitch
-        property real interactionAmount: pressed ? 1 : 0
-        Behavior on interactionAmount { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        property real thumbPosition: visualPosition
+        readonly property bool calm: glassTuning.reducedMotion
+        readonly property real trackWidth: 64
+        readonly property real trackHeight: 28
+        readonly property real unit: trackHeight / 50
+        readonly property real inset: 2
+        readonly property real thumbWidth: appRoot.customWindowChrome ? 38 : 40
+        readonly property real thumbHeight: 24
+        readonly property real travel: trackWidth - thumbWidth - 2 * inset
+        // Pointer drag with a rubber band past either end (the stock Switch clamps).
+        property bool dragging: false
+        property real dragPosition: 0
+        property real startPosition: 0
+        function rubber(value) {
+            var limit = .4
+            if (value < 0) return -limit * (1 - 1 / (-value / limit + 1))
+            if (value > 1) return 1 + limit * (1 - 1 / ((value - 1) / limit + 1))
+            return value
+        }
+        readonly property real restPosition: checked ? 1 : 0
+        property real thumbPosition: dragging ? dragPosition : restPosition
+        // Frame by frame, share of the way across: .08 .19 .32 .44 .55 .. .87 (frame 12)
+        // .93 (15) .975 (18) 1 (21): a short lag, then an exponential approach.
+        // Tapped again while the lens is still up (iOS dark recording, rapid taps): the lens
+        // swings end to end in ~120 ms, ease in and out, so each tap clearly lands on a side.
+        property bool quickTap: false
         Behavior on thumbPosition {
-            enabled: !glassSwitch.pressed && !glassTuning.reducedMotion
-            NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 0.65 }
+            enabled: !glassSwitch.dragging && !glassSwitch.calm
+            SequentialAnimation {
+                PauseAnimation { duration: glassSwitch.quickTap ? 0 : 20 }
+                NumberAnimation { duration: glassSwitch.quickTap ? 130 : 600; easing.type: glassSwitch.quickTap ? Easing.InOutSine : Easing.OutExpo }
+            }
+        }
+        readonly property bool traveling: !dragging && Math.abs(thumbPosition - restPosition) > .02
+        // Crossing on its own the lens stretches along the track (+14 % mid-way).
+        readonly property real crossing: traveling ? 4 * Math.max(0, Math.min(1, thumbPosition)) * (1 - Math.max(0, Math.min(1, thumbPosition))) : 0
+        readonly property bool visualOn: dragging ? dragPosition >= .5 : checked
+        // The lens lasts at least ~230 ms from the press (a tap crosses meanwhile).
+        Timer { id: switchLensHold; interval: 230 }
+        onPressedChanged: {
+            if (pressed) {
+                quickTap = grow > .3
+                switchLensHold.restart()
+                startPosition = checked ? 1 : 0
+                dragPosition = startPosition
+            } else dragging = false
+        }
+        PointHandler {
+            id: switchPointer; target: null
+            onPointChanged: {
+                if (!glassSwitch.pressed || !active) return
+                var dx = point.position.x - point.pressPosition.x
+                if (!glassSwitch.dragging && Math.abs(dx) < Qt.styleHints.startDragDistance) return
+                var p = glassSwitch.startPosition + dx / glassSwitch.travel
+                glassSwitch.dragPosition = glassSwitch.calm ? Math.max(0, Math.min(1, p)) : glassSwitch.rubber(p)
+                glassSwitch.dragging = true
+            }
+        }
+        readonly property bool lensActive: !calm && (pressed || switchLensHold.running)
+        // 0 = thumb, 1 = lens. In: overshooting; out (light recording, from the release):
+        // .85 .6 .45 .3 .2 .1 .05, a little under the resting size, then back.
+        property real grow: 0
+        NumberAnimation { id: switchGrowIn; target: glassSwitch; property: "grow"; to: 1; duration: 230; easing.type: Easing.OutBack; easing.overshoot: 1.9 }
+        // Out (iOS dark recording 2026-12-10, rapid taps): about linear, the full lens
+        // back to the thumb in ~140 ms; a press on the way grows it again from there.
+        SequentialAnimation {
+            id: switchGrowOut
+            NumberAnimation { target: glassSwitch; property: "grow"; to: -.05; duration: 150 }
+            PauseAnimation { duration: 60 }
+            NumberAnimation { target: glassSwitch; property: "grow"; to: 0; duration: 250; easing.type: Easing.InOutSine }
+        }
+        onLensActiveChanged: {
+            switchGrowIn.stop(); switchGrowOut.stop()
+            if (calm) grow = 0
+            else if (lensActive) switchGrowIn.start()
+            else switchGrowOut.start()
+        }
+        // How clear the thumb is (0 white .. 1 lens). Press: .7 .4 .2 .05 in four frames.
+        // Back to white only once the lens has (nearly) shrunk back, in two frames (iOS
+        // dark recording, rapid taps): tapped again and again it stays a clear lens that
+        // only breathes, never flashing white between the taps.
+        property real interactionAmount: 0
+        readonly property bool lensWanted: pressed || lensActive
+        NumberAnimation { id: switchAmountIn; target: glassSwitch; property: "interactionAmount"; to: 1; duration: 75; easing.type: Easing.OutSine }
+        NumberAnimation { id: switchAmountOut; target: glassSwitch; property: "interactionAmount"; to: 0; duration: 35; easing.type: Easing.OutQuad }
+        function settleAmount() {
+            if (!lensWanted && grow < .1 && interactionAmount > 0 && !switchAmountOut.running) {
+                switchAmountIn.stop(); switchAmountOut.start()
+            }
+        }
+        onGrowChanged: settleAmount()
+        onLensWantedChanged: {
+            switchAmountIn.stop(); switchAmountOut.stop()
+            if (calm) interactionAmount = lensWanted ? 1 : 0
+            else if (lensWanted) switchAmountIn.start()
+            else settleAmount()
         }
         readonly property bool glassActive: appRoot.liquidGlass && interactionAmount > 0.001
-        PointHandler { id: switchPointer; target: null }
         indicator: Item {
             id: switchIndicator
-            implicitWidth: 64; implicitHeight: 28
+            implicitWidth: glassSwitch.trackWidth; implicitHeight: glassSwitch.trackHeight
             x: glassSwitch.text ? (glassSwitch.mirrored ? glassSwitch.width - width - glassSwitch.rightPadding : glassSwitch.leftPadding)
                                 : glassSwitch.leftPadding + (glassSwitch.availableWidth - width) / 2
             y: glassSwitch.topPadding + (glassSwitch.availableHeight - height) / 2
@@ -3544,47 +5709,60 @@ ApplicationWindow {
             Rectangle {
                 id: switchTrack
                 anchors.fill: parent; radius: height / 2
-                // Accent (macOS) or green (iOS): Settings › Appearance.
-                color: glassSwitch.checked ? (appRoot.accentSwitches ? appRoot.accent : "#34C759") : (appRoot.customWindowChrome && appRoot.darkMode ? "#1AFFFFFF" : "#DADADA")
-                Behavior on color { enabled: !glassTuning.reducedMotion; ColorAnimation { duration: 220 } }
+                // Accent (macOS) or green (iOS): Settings › Appearance. Off: the lab's
+                // measured greys (light recording 195,195,199).
+                color: glassSwitch.visualOn ? (appRoot.accentSwitches ? appRoot.accent : "#2ED158") : (appRoot.darkMode ? "#59595E" : "#C3C3C7")
+                // Light recording, a tap: still fully on 100 ms in, half way at 170 ms.
+                Behavior on color { enabled: !glassSwitch.calm; SequentialAnimation { PauseAnimation { duration: 60 } ColorAnimation { duration: 150 } } }
             }
             GlassThumbBackdrop {
                 id: switchBackdrop
-                x: -16; y: -16; width: parent.width + 32; height: parent.height + 32
+                x: -24; y: -20; width: parent.width + 48; height: parent.height + 40
                 active: glassSwitch.glassActive
-                Rectangle { x: 16; y: 16; width: switchTrack.width; height: switchTrack.height; radius: switchTrack.radius; color: switchTrack.color }
+                Rectangle { x: 24; y: 20; width: switchTrack.width; height: switchTrack.height; radius: switchTrack.radius; color: switchTrack.color }
             }
             ShaderEffectSource {
                 id: switchBackdropTexture
                 sourceItem: glassSwitch.glassActive ? switchBackdrop : null
-                textureSize: Qt.size(Math.ceil(switchBackdrop.width * appRoot.glassPixelRatio), Math.ceil(switchBackdrop.height * appRoot.glassPixelRatio))
+                textureSize: Qt.size(Math.ceil(switchBackdrop.width * Math.max(2, appRoot.glassPixelRatio)), Math.ceil(switchBackdrop.height * Math.max(2, appRoot.glassPixelRatio)))
                 live: glassSwitch.glassActive; hideSource: false; visible: false; smooth: true
             }
             GlassThumb {
-                // The resting thumb's centre stays fixed while the lens grows.
-                readonly property bool grown: glassSwitch.pressed && !glassTuning.reducedMotion
-                width: grown ? 56 : (appRoot.customWindowChrome ? 38 : 40); height: grown ? 39 : 24
-                x: 2 + (appRoot.customWindowChrome ? 19 : 20) + Math.max(0, Math.min(1, glassSwitch.thumbPosition)) * (switchIndicator.width - (appRoot.customWindowChrome ? 42 : 44)) - width / 2
+                // The resting thumb's centre stays fixed while the lens grows; only a
+                // drag may leave the track (rubber band), a settling thumb never does.
+                readonly property real lensWidth: 106.5 / 113 * glassSwitch.trackWidth
+                readonly property real lensHeight: 70 / 50 * glassSwitch.trackHeight
+                readonly property real position: glassSwitch.dragging ? glassSwitch.thumbPosition : Math.max(0, Math.min(1, glassSwitch.thumbPosition))
+                width: (glassSwitch.thumbWidth + (lensWidth - glassSwitch.thumbWidth) * glassSwitch.grow) * (1 + .14 * glassSwitch.crossing * Math.min(1, glassSwitch.grow))
+                height: glassSwitch.thumbHeight + (lensHeight - glassSwitch.thumbHeight) * glassSwitch.grow
+                x: glassSwitch.inset + glassSwitch.thumbWidth / 2 + position * glassSwitch.travel - width / 2
                 y: (switchIndicator.height - height) / 2
                 amount: glassSwitch.interactionAmount
                 backdrop: switchBackdrop
                 backdropTexture: switchBackdropTexture
                 refractionDirection: -1
                 gain: 3
+                magnificationScale: 1 - .25 * glassSwitch.interactionAmount
+                // Lab, dark: 20 pt lower, spread 2.5, blur 7, 20 %; light: fainter and softer.
+                shadowStyle: Qt.vector4d(20 * glassSwitch.unit, (appRoot.darkMode ? 2.5 : 5.5) * glassSwitch.unit,
+                                         (appRoot.darkMode ? 7 : 12) * glassSwitch.unit, appRoot.darkMode ? .20 : .055)
                 pointer: switchPointer.active ? mapFromItem(glassSwitch, switchPointer.point.position.x, switchPointer.point.position.y)
                                               : Qt.point(width / 2, height / 2)
             }
         }
     }
 
-    // Slider from the Glass Lab: thin track with an accent fill and a white
-    // horizontal capsule (40 x 30 at rest, 50 x 36 pressed) that turns into
-    // glass while dragged. thumbScale shrinks it for compact toolbars.
+    // Slider from the Glass Lab (2026-12-09): thin track with an accent fill and
+    // a white capsule (46 x 30 at rest, 1.55:1 as in the iOS reference) that
+    // grows ~1.56x into the control lens while pressed, stretches and flattens
+    // while it changes speed, and pulls the track (rubber band) when dragged
+    // past an end. thumbScale shrinks it for compact toolbars.
     component GlassSlider: Slider {
         id: glassSlider
+        readonly property bool calm: glassTuning.reducedMotion
         // Windows: a smaller pill, close to the macOS 26 slider knob.
         property real thumbScale: appRoot.customWindowChrome ? 0.8 : 1
-        // macOS tick marks: short marks under the track; snapToTick() pulls a
+        // Marks under the track (the lab's detent dots); snapToTick() pulls a
         // value within 2.5% of the range onto the nearest mark.
         property var tickValues: []
         function snapToTick(v) {
@@ -3592,72 +5770,147 @@ ApplicationWindow {
             for (var i = 0; i < tickValues.length; i++) if (Math.abs(v - tickValues[i]) <= reach) return tickValues[i]
             return v
         }
-        readonly property real thumbWidth: 40 * thumbScale
+        readonly property real thumbWidth: 46 * thumbScale
         readonly property real thumbHeight: 30 * thumbScale
-        property real interactionAmount: pressed ? 1 : 0
-        Behavior on interactionAmount { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        readonly property bool glassActive: appRoot.liquidGlass && interactionAmount > 0.001
+        readonly property real trackHeight: 7 * thumbScale
         PointHandler { id: sliderPointer; target: null }
+        // Pulling past either end drags the track a few points (rubber band, at
+        // most 9 pt) and it springs back on release, as in the iOS reference.
+        readonly property real overdrag: {
+            if (!pressed || !sliderPointer.active || calm) return 0
+            var px = sliderPointer.point.position.x
+            var lo = leftPadding + thumbWidth / 2, hi = width - rightPadding - thumbWidth / 2
+            return px < lo ? px - lo : px > hi ? px - hi : 0
+        }
+        property real stretch: (overdrag < 0 ? -1 : 1) * 9 * thumbScale * (1 - 1 / (Math.abs(overdrag) / (50 * thumbScale) + 1))
+        Behavior on stretch { enabled: !glassSlider.pressed && !glassSlider.calm; NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.2 } }
+        // At full over-drag the far end of the track moves ~3.5 % of its length,
+        // the near end a third of that, and the track thins; the lens is pushed
+        // narrower and taller.
+        readonly property real strain: Math.abs(stretch) / (9 * thumbScale)
+        readonly property real lowShift: stretch < 0 ? stretch : .37 * stretch
+        readonly property real highShift: stretch < 0 ? .37 * stretch : stretch
+        // 0 = resting thumb, 1 = lens. Height 70 -> 117 in 7 frames, 112 by frame 15;
+        // release eases back over ~19 frames, dipping ~5 % under the resting size.
+        property real grow: 0
+        NumberAnimation { id: sliderGrowIn; target: glassSlider; property: "grow"; to: 1; duration: 230; easing.type: Easing.OutBack; easing.overshoot: 1.9 }
+        SequentialAnimation {
+            id: sliderGrowOut
+            NumberAnimation { target: glassSlider; property: "grow"; to: -.05; duration: 270; easing.type: Easing.OutSine }
+            PauseAnimation { duration: 130 }
+            NumberAnimation { target: glassSlider; property: "grow"; to: 0; duration: 50 }
+        }
+        // How clear the thumb is. Press: .90 .56 .31 .13 .02 (white share); release:
+        // a straight ramp over ten frames, a jump, then full white at frame 25.
+        property real interactionAmount: 0
+        SequentialAnimation {
+            id: sliderAmountIn
+            PauseAnimation { duration: 12 }
+            NumberAnimation { target: glassSlider; property: "interactionAmount"; to: 1; duration: 83; easing.type: Easing.OutQuad }
+        }
+        SequentialAnimation {
+            id: sliderAmountOut
+            PauseAnimation { duration: 13 }
+            NumberAnimation { target: glassSlider; property: "interactionAmount"; to: .25; duration: 150 }
+            NumberAnimation { target: glassSlider; property: "interactionAmount"; to: .08; duration: 16 }
+            NumberAnimation { target: glassSlider; property: "interactionAmount"; to: 0; duration: 230 }
+        }
+        onPressedChanged: {
+            sliderGrowIn.stop(); sliderGrowOut.stop(); sliderAmountIn.stop(); sliderAmountOut.stop()
+            if (calm) { grow = 0; interactionAmount = pressed ? 1 : 0 }
+            else if (pressed) { sliderGrowIn.start(); sliderAmountIn.start() }
+            else { sliderGrowOut.start(); sliderAmountOut.start() }
+        }
+        // While the lens changes speed it stretches along the track and flattens
+        // (up to +6 % wide, -7 % high), then relaxes at a steady speed.
+        property real motion: 0
+        property real lastCentre: 0
+        property real steadySpeed: 0
+        FrameAnimation {
+            running: glassSlider.pressed && !glassSlider.calm
+            onRunningChanged: { glassSlider.lastCentre = glassSlider.visualPosition; glassSlider.steadySpeed = 0; if (!running) glassSlider.motion = 0 }
+            onTriggered: {
+                var dt = Math.max(frameTime, .004)
+                var speed = (glassSlider.visualPosition - glassSlider.lastCentre) * (glassSlider.availableWidth - glassSlider.thumbWidth) / dt
+                glassSlider.lastCentre = glassSlider.visualPosition
+                glassSlider.steadySpeed += (speed - glassSlider.steadySpeed) * Math.min(1, dt / .25)
+                var target = Math.min(1, Math.abs(speed - glassSlider.steadySpeed) / 200)
+                glassSlider.motion += (target - glassSlider.motion) * Math.min(1, dt / .06)
+            }
+        }
+        Behavior on motion { enabled: !glassSlider.pressed && !glassSlider.calm; NumberAnimation { duration: 120 } }
+        readonly property bool glassActive: appRoot.liquidGlass && interactionAmount > 0.001
         background: Item {
             id: sliderBackground
             x: glassSlider.leftPadding
             y: glassSlider.topPadding + (glassSlider.availableHeight - height) / 2
-            implicitWidth: 200; implicitHeight: 6
-            width: glassSlider.availableWidth; height: 6
+            implicitWidth: 200; implicitHeight: glassSlider.trackHeight
+            width: glassSlider.availableWidth; height: glassSlider.trackHeight
             opacity: glassSlider.enabled ? 1 : 0.45
-            // The track ends at the thumb centres, as in the lab.
+            // The track ends at the thumb centres, as in the lab; a stretched track thins.
             Rectangle {
                 id: sliderTrack
-                x: glassSlider.thumbWidth / 2
-                width: Math.max(0, parent.width - glassSlider.thumbWidth); height: 6; radius: 3
-                color: appRoot.darkMode ? "#4B4B4D" : "#DADADA"
-                Rectangle { width: parent.width * glassSlider.visualPosition; height: 6; radius: 3; color: appRoot.accent }
+                x: glassSlider.thumbWidth / 2 + glassSlider.lowShift
+                width: Math.max(0, parent.width - glassSlider.thumbWidth + glassSlider.highShift - glassSlider.lowShift)
+                height: glassSlider.trackHeight * (1 - .4 * glassSlider.strain); y: (parent.height - height) / 2; radius: height / 2
+                color: appRoot.darkMode ? Qt.rgba(120 / 255, 120 / 255, 128 / 255, 0.24) : "#DADADA"
+                Rectangle { width: parent.width * glassSlider.visualPosition; height: parent.height; radius: height / 2; color: appRoot.accent }
             }
             Repeater {
                 model: glassSlider.tickValues
                 delegate: Rectangle {
                     required property var modelData
                     readonly property real position: (modelData - glassSlider.from) / Math.max(1e-9, glassSlider.to - glassSlider.from)
-                    x: sliderTrack.x + position * sliderTrack.width - width / 2
-                    y: sliderTrack.height + 9
-                    width: 2; height: 6; radius: 1
-                    color: appRoot.darkMode ? "#59FFFFFF" : "#40000000"
+                    // Lab: 3 pt dots, ~13 % of the label colour, centred 9 pt below the axis.
+                    x: sliderTrack.x + 3 + position * (sliderTrack.width - 6) - width / 2
+                    y: sliderBackground.height / 2 + 9 * glassSlider.thumbScale - height / 2
+                    width: 3; height: 3; radius: 1.5
+                    color: appRoot.ink; opacity: .13
                 }
             }
             GlassThumbBackdrop {
                 id: sliderBackdrop
-                x: -16; y: -24; width: parent.width + 32; height: parent.height + 48
+                x: -24; y: -32; width: parent.width + 48; height: parent.height + 64
                 active: glassSlider.glassActive
                 Rectangle {
-                    x: 16 + sliderTrack.x; y: 24; width: sliderTrack.width; height: 6; radius: 3; color: sliderTrack.color
-                    Rectangle { width: parent.width * glassSlider.visualPosition; height: 6; radius: 3; color: appRoot.accent }
+                    x: 24 + sliderTrack.x; y: 32 + sliderTrack.y; width: sliderTrack.width; height: sliderTrack.height; radius: sliderTrack.radius; color: sliderTrack.color
+                    Rectangle { width: parent.width * glassSlider.visualPosition; height: parent.height; radius: height / 2; color: appRoot.accent }
                 }
             }
             ShaderEffectSource {
                 id: sliderBackdropTexture
                 sourceItem: glassSlider.glassActive ? sliderBackdrop : null
-                textureSize: Qt.size(Math.ceil(sliderBackdrop.width * appRoot.glassPixelRatio), Math.ceil(sliderBackdrop.height * appRoot.glassPixelRatio))
+                // At least 2x: at 1x the thin track was soft inside the lens.
+                textureSize: Qt.size(Math.ceil(sliderBackdrop.width * Math.max(2, appRoot.glassPixelRatio)), Math.ceil(sliderBackdrop.height * Math.max(2, appRoot.glassPixelRatio)))
                 live: glassSlider.glassActive; hideSource: false; visible: false; smooth: true
             }
-        }
-        // A fixed-size handle keeps Slider's pointer-to-value mapping exact;
-        // the visible thumb grows around its centre.
-        handle: Item {
-            x: glassSlider.leftPadding + glassSlider.visualPosition * (glassSlider.availableWidth - width)
-            y: glassSlider.topPadding + (glassSlider.availableHeight - height) / 2
-            implicitWidth: glassSlider.thumbWidth; implicitHeight: glassSlider.thumbHeight
-            opacity: glassSlider.enabled ? 1 : 0.45
+            // The visible thumb. The over-drag offset is part of x: the glass tracks
+            // geometry, not transforms.
             GlassThumb {
-                readonly property bool grown: glassSlider.pressed && !glassTuning.reducedMotion
-                anchors.centerIn: parent
-                width: glassSlider.thumbWidth * (grown ? 1.25 : 1); height: glassSlider.thumbHeight * (grown ? 1.2 : 1)
+                z: 2
+                readonly property real grownScale: 1 + .56 * glassSlider.grow
+                width: glassSlider.thumbWidth * grownScale * (1 - .13 * glassSlider.strain) * (1 + .06 * glassSlider.motion)
+                height: glassSlider.thumbHeight * grownScale * (1 + .15 * Math.pow(glassSlider.strain, 3)) * (1 - .07 * glassSlider.motion)
+                x: glassSlider.thumbWidth / 2 + glassSlider.visualPosition * (sliderBackground.width - glassSlider.thumbWidth) - width / 2 + glassSlider.stretch * 1.6
+                y: (sliderBackground.height - height) / 2
                 amount: glassSlider.interactionAmount
                 backdrop: sliderBackdrop
                 backdropTexture: sliderBackdropTexture
                 gain: 1.8
+                // Lab, dark: 13.5 pt lower, spread 1.9, blur 5, 19 %; light: fainter and softer.
+                shadowStyle: Qt.vector4d(13.5 * glassSlider.thumbScale, (appRoot.darkMode ? 1.9 : 4.2) * glassSlider.thumbScale,
+                                         (appRoot.darkMode ? 5 : 8.5) * glassSlider.thumbScale, appRoot.darkMode ? .19 : .05)
                 pointer: sliderPointer.active ? mapFromItem(glassSlider, sliderPointer.point.position.x, sliderPointer.point.position.y)
                                               : Qt.point(width / 2, height / 2)
             }
+        }
+        // A fixed-size handle keeps Slider's pointer-to-value mapping exact (the
+        // grown lens as the handle moved 12 % further than the finger); the
+        // visible thumb is drawn with the track above.
+        handle: Item {
+            x: glassSlider.leftPadding + glassSlider.visualPosition * (glassSlider.availableWidth - width)
+            y: glassSlider.topPadding + (glassSlider.availableHeight - height) / 2
+            implicitWidth: glassSlider.thumbWidth; implicitHeight: glassSlider.thumbHeight
         }
     }
 
@@ -3715,6 +5968,35 @@ ApplicationWindow {
         property bool solidInPopup: !appRoot.insideMenuPanel(glassSurface)
         // Extra frost on top of the Settings value (e.g. the dock fan's capsules).
         property real frostBoost: 0
+        // Keeps Liquid Glass in performance mode (navigation and launch bars).
+        property bool primaryGlass: false
+        // The navigation bar's base over dark content (liquidglass.frag, appearance.w):
+        // on for the Download toolbar's controls, so they are the same material
+        // as the bar above them (user, 2026-12-11).
+        property bool barTone: {
+            for (var item = parent; item; item = item.parent)
+                if (item.objectName === "downloadToolbar" || item.objectName === "releaseBar") return true
+            return false
+        }
+        // Labels on it stay readable over anything (appRoot.textGlassStyle).
+        property bool holdsText: barTone
+        readonly property vector4d faceStyle: holdsText ? (objectName === "bottomDock" ? appRoot.launchBarStyle : appRoot.textGlassStyle) : cardStyle
+        readonly property bool onTextPane: {
+            for (var item = parent; item; item = item.parent)
+                if (item.holdsText === true) return true
+            return false
+        }
+        // A chain of shapes the glass is cut to and lit along (the download
+        // search field's buttons coming out of it): see liquidglass.frag, z = -2.
+        property int chainCount: 0
+        property real chainFirstJoin: 0
+        property real chainJoin: 0
+        property vector4d chainOne: Qt.vector4d(0, 0, 0, 0)
+        property vector4d chainTwo: Qt.vector4d(0, 0, 0, 0)
+        property vector4d chainThree: Qt.vector4d(0, 0, 0, 0)
+        property vector4d chainFour: Qt.vector4d(0, 0, 0, 0)
+        property vector4d chainFive: Qt.vector4d(0, 0, 0, 0)
+        property vector4d chainSix: Qt.vector4d(0, 0, 0, 0)
         readonly property real glassFrost: Math.min(1, (insideSidebar || frosted || insideFrosted ? glassTuning.effectiveSidebarFrost : glassTuning.effectiveFrost) + frostBoost)
         // A button or selector on a Liquid Glass pane (instance editor, dock,
         // sidebar panels) is plain blur: the blurred backdrop only, without
@@ -3729,6 +6011,7 @@ ApplicationWindow {
         }
         // Plain blur wherever it sits (the sidebar's quick download panel).
         property bool forcePlainBlur: false
+        property bool softPlainBlur: false
         readonly property bool plainBlur: liquidActive && (onLiquidPane || forcePlainBlur)
         Rectangle {
             anchors.fill: parent
@@ -3747,17 +6030,25 @@ ApplicationWindow {
             active: glassSurface.liquidActive && !glassSurface.plainBlur && glassTuning.materialVisible && glassSurface.visible
                     && glassSurface.width > 0 && glassSurface.height > 0
             sourceComponent: TunedLiquidGlass {
+                lite: appRoot.performanceMode && !glassSurface.primaryGlass
                 surface: glassSurface
                 viewport: glassSurface.insideContent ? backgroundLayer : contentScene
                 sharpTexture: glassSurface.insideContent ? wallpaperSharpTexture : sceneSharpTexture
-                blurredTexture: glassSurface.glassFrost <= 0.001 || glassTuning.reducedTransparency ? sharpTexture
+                blurredTexture: glassSurface.glassFrost <= 0.001 && !lite || glassTuning.reducedTransparency ? sharpTexture
                                 : glassSurface.insideContent ? wallpaperFrostTexture : sceneFrostTexture
                 frost: glassSurface.glassFrost
                 radius: Math.min(glassSurface.radius, glassSurface.width / 2, glassSurface.height / 2)
                 tint: glassSurface.prominent ? appRoot.accent
                       : glassSurface.selectedGlass ? glassSurface.selectedTint : glassSurface.glassTint
-                cardStyle: glassSurface.cardStyle
-                softTexture: glassSurface.cardStyle.w > 0.5 ? (glassSurface.insideContent ? wallpaperSoftTexture : sceneSoftTexture) : null
+                barTone: glassSurface.barTone ? 1 : 0
+                cardStyle: glassSurface.faceStyle
+                softTexture: glassSurface.faceStyle.w > 0.5 ? (glassSurface.insideContent ? wallpaperSoftTexture : sceneSoftTexture) : null
+                capsuleCount: glassSurface.chainCount
+                pressedCapsule: glassSurface.chainCount > 0 ? -2 : -1
+                fusionDistance: glassSurface.chainCount > 0 ? Math.max(0.01, glassSurface.chainFirstJoin) : 40
+                capsuleFusionProgress: glassSurface.chainJoin
+                capsuleOne: glassSurface.chainOne; capsuleTwo: glassSurface.chainTwo; capsuleThree: glassSurface.chainThree
+                capsuleFour: glassSurface.chainFour; capsuleFive: glassSurface.chainFive; capsuleSix: glassSurface.chainSix
             }
         }
         Loader {
@@ -3765,12 +6056,16 @@ ApplicationWindow {
             active: glassSurface.plainBlur && glassTuning.materialVisible && glassSurface.visible
                     && glassSurface.width > 0 && glassSurface.height > 0
             sourceComponent: TunedLiquidGlass {
+                readonly property var softBackdrop: glassSurface.insideContent ? wallpaperSoftTexture : sceneSoftTexture
+                lite: appRoot.performanceMode
                 surface: glassSurface
                 viewport: glassSurface.insideContent ? backgroundLayer : contentScene
                 sharpTexture: glassSurface.insideContent ? wallpaperSharpTexture : sceneSharpTexture
                 blurredTexture: glassTuning.reducedTransparency ? sharpTexture
+                                : (glassSurface.softPlainBlur || glassSurface.onTextPane) && softBackdrop.active ? softBackdrop
                                 : glassSurface.insideContent ? wallpaperFrostTexture : sceneFrostTexture
                 radius: Math.min(glassSurface.radius, glassSurface.width / 2, glassSurface.height / 2)
+                cardStyle: Qt.vector4d(0, 0, glassSurface.onTextPane ? -3 : 0, 0)
                 // As the menus' panel: all frost, no optics.
                 frost: 1; density: 0; refraction: 0; glare: 0; dispersion: 0; magnification: 1
                 bevelWidth: 1
@@ -3780,6 +6075,12 @@ ApplicationWindow {
                 macStyle: Qt.vector4d(0, 0, 0, glassTuning.macStyle.w)
                 tint: glassSurface.prominent ? Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, 0.55)
                       : glassSurface.selectedGlass ? glassSurface.selectedTint : glassSurface.glassTint
+                capsuleCount: glassSurface.chainCount
+                pressedCapsule: glassSurface.chainCount > 0 ? -2 : -1
+                fusionDistance: glassSurface.chainCount > 0 ? Math.max(0.01, glassSurface.chainFirstJoin) : 40
+                capsuleFusionProgress: glassSurface.chainJoin
+                capsuleOne: glassSurface.chainOne; capsuleTwo: glassSurface.chainTwo; capsuleThree: glassSurface.chainThree
+                capsuleFour: glassSurface.chainFour; capsuleFive: glassSurface.chainFive; capsuleSix: glassSurface.chainSix
             }
         }
         // A plain-blur control's own light veil, brighter under the pointer,
@@ -3787,7 +6088,7 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent
             radius: glassSurface.radius
-            visible: glassSurface.plainBlur && !glassSurface.prominent
+            visible: glassSurface.plainBlur && !glassSurface.prominent && glassSurface.chainCount === 0
             color: glassSurface.glassHovered === true
                    ? (appRoot.darkMode ? "#26FFFFFF" : "#59FFFFFF")
                    : (appRoot.darkMode ? "#14FFFFFF" : "#40FFFFFF")
@@ -3796,8 +6097,9 @@ ApplicationWindow {
         Rectangle {
             anchors.fill: parent
             radius: glassSurface.radius
-            visible: appRoot.customWindowChrome && (glassSurface.surfaceLift > 0 || glassSurface.rimColor.a > 0)
-            color: appRoot.darkMode ? Qt.rgba(1, 1, 1, glassSurface.surfaceLift) : "transparent"
+            visible: appRoot.customWindowChrome && (glassSurface.surfaceLift > 0 || glassSurface.rimColor.a > 0) && glassSurface.chainCount === 0
+            // With the bar's tone the shader already lifts it (the search field was lighter than the bar).
+            color: appRoot.darkMode && !(glassSurface.barTone && glassSurface.liquidActive) ? Qt.rgba(1, 1, 1, glassSurface.surfaceLift) : "transparent"
             // Over Liquid Glass the shader draws the edge from Settings › Liquid
             // Glass (stroke width, outline highlight); no fixed hairline on top.
             border.width: glassSurface.rimColor.a > 0 && !glassSurface.liquidActive ? 1 : 0
@@ -3984,6 +6286,11 @@ ApplicationWindow {
     readonly property var selectedDockCard: {
         var cards=sortedCards
         for(var i=0;i<cards.length;i++)if(cards[i].key===selectedId)return cards[i]
+        // A search leaves the selected instance out of sortedCards; the bar still shows it.
+        for(var j=0;j<instances.count;j++) {
+            var v=instances.get(j)
+            if(v.key===selectedId)return {key:v.key,label:v.label,version:v.version,coverKey:v.coverKey||v.key,background:(cardMetadata[v.key]||{}).background||""}
+        }
         return null
     }
     readonly property string selectedDockArtwork: selectedDockCard ? (selectedDockCard.background || defaultCardArt(selectedDockCard)) : ""
@@ -3997,6 +6304,11 @@ ApplicationWindow {
     function selectedLabel() {
         for (var i=0;i<instances.count;i++) if (instances.get(i).key === selectedId) return instances.get(i).label
         return appRoot.tr("Select a version")
+    }
+    // An instance named after its version ("Fabric 26.3") is named once.
+    readonly property string targetText: {
+        var name = selectedLabel(), version = selectedVersion()
+        return !version || name.indexOf(version) >= 0 ? name : name + " · " + version
     }
     function selectedVersion() {
         for (var i=0;i<instances.count;i++) if (instances.get(i).key === selectedId) return instances.get(i).version
@@ -4027,6 +6339,29 @@ ApplicationWindow {
         if (searchExpanded && !macWindowMetrics.nativeGlassDock) searchInput.forceActiveFocus()
         else searchInput.focus = false
     }
+    // The bar's search button, on every page (user, 2026-12-09): Launch searches the
+    // instances (the search pane, closed until asked for); Download focuses its search
+    // field, which is always out; Settings opens the settings search, closed until asked for.
+    property bool settingsSearchOpen: false
+    readonly property bool pageSearchOpen: activePage === "Launch" ? searchExpanded
+                                          : activePage === "Settings" ? settingsSearchOpen : false
+    function barSearch() {
+        if (activePage === "Launch") toggleSearch()
+        else if (activePage === "Download") focusDownloadSearch()
+        else if (activePage === "Settings") { if (settingsSearchOpen) closeSettingsSearch(); else openSettingsSearch() }
+    }
+    // The pages live in other scopes: they focus their own fields on these.
+    signal downloadSearchRequested()
+    function focusDownloadSearch() {
+        // A details view hides the toolbar: back to the list first.
+        if (downloadSelection) downloadSelection = null
+        Qt.callLater(downloadSearchRequested)
+    }
+    function openSettingsSearch() { settingsSearchOpen = true }
+    function closeSettingsSearch() { settingsSearchOpen = false }
+    // Glyph boxes sized so the drawn symbols match iPad (sidebar 20.5 pt wide, search 17 pt).
+    readonly property real barSidebarGlyph: 24
+    readonly property real barSearchGlyph: 23
     property bool cardSizeEditing:false
     // Mouse wheel distance per angleDelta unit, as Flickable scrolls: the
     // system's lines per notch (Frontend.cpp) × 24 px over 120 units.
@@ -4175,6 +6510,44 @@ ApplicationWindow {
     // Direct trackpad pinching must feel immediate; the slider animates its own thumb.
 
 
+    // A card's place on the Launch page. The card itself (a dozen layers and effects) is
+    // built when it comes within a screen's width of the window, and kept from then on:
+    // all of them at once held the start for ~8 ms each (4x that on a slow computer),
+    // also with another page open (2026-12-12).
+    component CardSlot: Loader {
+        required property var modelData
+        required property int index
+        // The card in the window's coordinates.
+        property real cardLeft: 0
+        property real cardTop: 0
+        property real cardRight: 0
+        property real cardBottom: 0
+        readonly property bool pageOpen: appRoot.activePage === "Launch"
+        function within(dx, dy) { return cardRight > -dx && cardLeft < canvas.width + dx && cardBottom > -dy && cardTop < canvas.height + dy }
+        // macOS: its native cards read every one of them (syncCanvasCards).
+        readonly property bool shown: appRoot.macNativeGlue || (pageOpen && within(0, 0))
+        readonly property bool near: shown || ((pageOpen || appRoot.pagesWarm) && within(canvas.width, canvas.height / 2))
+        property bool built: false
+        // At once when it has to be on the screen, otherwise in turn with the others.
+        // (Not `asynchronous`: a card built over several frames lost its glow.)
+        function want() { if (shown) built = true; else if (near && !built) appRoot.buildCardLater(this) }
+        onShownChanged: want()
+        onNearChanged: want()
+        Component.onCompleted: want()
+        Component.onDestruction: appRoot.dropCardToBuild(this)
+        active: built
+    }
+    property var cardsToBuild: []
+    function dropCardToBuild(slot) { if (cardsToBuild.indexOf(slot) >= 0) cardsToBuild = cardsToBuild.filter(s => s !== slot) }
+    function buildCardLater(slot) { if (cardsToBuild.indexOf(slot) < 0) cardsToBuild = cardsToBuild.concat([slot]) }
+    Timer {
+        interval: 30; repeat: true; running: appRoot.cardsToBuild.length > 0
+        onTriggered: {
+            var waiting = appRoot.cardsToBuild.filter(s => !s.built && s.near)
+            if (waiting.length) waiting[0].built = true
+            appRoot.cardsToBuild = waiting.slice(1)
+        }
+    }
     component CanvasCard: GlassPane {
         id:instanceCard
         objectName:"canvasNativeCard"
@@ -4246,8 +6619,12 @@ ApplicationWindow {
         required property var modelData
         property bool featured:false
         property bool resizeHovered:false
-        // Footer shade starts just above the caption.
-        readonly property real footerFadeStart:Math.max(0,Math.min(1,(cardCaption.y+4)/height))
+        // How far the card's bottom-right corner moves per point it grows. A group's cards
+        // share one size, so the third card's right edge moves three times as fast as its
+        // width; the canvas' first card grows from its centre. Resizing divides by these,
+        // or the handle runs away from the pointer (user, 2026-12-12).
+        property real cornerGainX:1
+        property real cornerGainY:1
         width:240;height:168;radius:appRoot.cardRadius
         selectedGlass:appRoot.selectedCardKeys.indexOf(modelData.key)>=0
         // Ambient glow (installed cards only): a heavily blurred copy of the
@@ -4328,24 +6705,13 @@ ApplicationWindow {
             layer.enabled:true; layer.smooth:true
             layer.textureSize: Qt.size(Math.ceil(width * appRoot.glassPixelRatio * Math.max(1, appRoot.zoom)), Math.ceil(height * appRoot.glassPixelRatio * Math.max(1, appRoot.zoom)))
             layer.effect:ContinuousClip { radius: Math.max(0, instanceCard.radius-instanceCard.contentInset) }
-            // Opaque base for default (loader) artwork, tinted with its colour.
-            Rectangle {
-                anchors.fill:parent;visible:instanceCard.defaultArtwork
-                color:instanceCard.iconBase
-            }
-            // The blurred footer samples a hidden copy of the placed picture:
-            // given the visible item, MultiEffect hid it and drew only itself.
-            Item {
-                id:cardArtworkBlurSource;anchors.fill:parent;visible:false
-                layer.enabled:instanceCard.modelData.installed && !instanceCard.defaultArtwork
-                CardArtwork {
-                    anchors.fill:parent
-                    source:parent.layer.enabled ? instanceCard.modelData.background : ""
-                    placement:instanceCard.modelData.backgroundPlacement || ({})
-                }
-            }
             Item {
                 id:cardArtwork;anchors.fill:parent;visible:instanceCard.modelData.installed
+                // Opaque base for default (loader) artwork, tinted with its colour.
+                Rectangle {
+                    anchors.fill:parent;visible:instanceCard.defaultArtwork
+                    color:instanceCard.iconBase
+                }
                 Image {
                     visible:instanceCard.defaultArtwork
                     readonly property real iconSize:Math.min(parent.width,parent.height)*0.55
@@ -4361,33 +6727,25 @@ ApplicationWindow {
                     placement:instanceCard.modelData.backgroundPlacement || ({})
                 }
             }
-            Rectangle {
-                id:bottomFadeMask;width:parent.width;height:parent.height
-                visible:false;layer.enabled:true
-                gradient:Gradient {
-                    GradientStop { position:0;color:"transparent" }
-                    GradientStop { position:instanceCard.footerFadeStart;color:"transparent" }
-                    GradientStop { position:instanceCard.footerFadeStart+(1-instanceCard.footerFadeStart)*0.45;color:"white" }
-                    GradientStop { position:1;color:"white" }
-                }
+            // The footer under the name: the card's picture blurred towards the bottom as on
+            // the Download cards (shaders/cardfooter.frag; user, 2026-12-12), darkened where
+            // it is bright. Strength: Settings › Layout › Caption shade.
+            ShaderEffectSource {
+                id:cardPicture;sourceItem:cardArtwork;hideSource:false;visible:false;smooth:true;mipmap:true
+                readonly property real pixels:appRoot.glassPixelRatio*Math.max(1,appRoot.zoom)
+                textureSize:Qt.size(Math.ceil(cardContent.width*pixels),Math.ceil(cardContent.height*pixels))
             }
-            MultiEffect {
-                // The blurred footer copies full-bleed covers only; a centred
-                // default icon would be stretched across the card.
-                anchors.fill:parent;visible:instanceCard.modelData.installed && !instanceCard.defaultArtwork
-                source:cardArtworkBlurSource;autoPaddingEnabled:false;blurEnabled:true;blur:0.75;blurMax:40
-                maskEnabled:true;maskSource:bottomFadeMask
-                maskThresholdMin:0.5;maskSpreadAtMin:1.0
-            }
-            Rectangle {
-                anchors.fill:parent;visible:instanceCard.modelData.installed && !instanceCard.bareIcon
-                gradient:Gradient {
-                    GradientStop { position:0;color:"transparent" }
-                    GradientStop { position:instanceCard.footerFadeStart;color:"transparent" }
-                    // Strength: Settings › Layout › Caption shade.
-                    GradientStop { position:instanceCard.footerFadeStart+(1-instanceCard.footerFadeStart)*0.45;color:Qt.rgba(0,0,0,Math.min(1,0.45*appRoot.cardCaptionShade)) }
-                    GradientStop { position:1;color:Qt.rgba(0,0,0,Math.min(1,0.7*appRoot.cardCaptionShade)) }
-                }
+            ShaderEffect {
+                visible:instanceCard.modelData.installed && !instanceCard.bareIcon
+                // Just above the name; under a picture that fills the card it starts higher.
+                y:Math.max(0,cardCaption.y-instanceCard.contentInset-(instanceCard.defaultArtwork?10:34))
+                width:parent.width;height:Math.max(0,parent.height-y)
+                property size cardSize:Qt.size(parent.width,parent.height)
+                property real startY:y
+                property real shade:appRoot.cardCaptionShade
+                property real texScale:cardPicture.pixels
+                property var picture:cardPicture
+                fragmentShader:"qrc:/pgshaders/cardfooter.frag.qsb"
             }
         }
         // Glass cards (no opaque content to inset): an accent ring on the
@@ -4403,37 +6761,50 @@ ApplicationWindow {
         }
         SymbolImage { id:quickCardSymbol;visible:!modelData.installed;x:20;y:16;width:28;height:28;symbol:visible ? "arrow.down" : "";tint:appRoot.accent }
         GlassText { visible:!modelData.installed && quickCardSymbol.status!==Image.Ready;x:20;y:16;text:"↓";color:appRoot.accent;font.pixelSize:28 }
-        Column {
-            id:cardCaption
-            anchors.left:parent.left;anchors.leftMargin:20
-            anchors.bottom:parent.bottom;anchors.bottomMargin:18
-            // The name has the whole width (the play time shares the version's
-            // line only); it shrinks to 14 pt before it is cut short, and the
-            // full name shows on hover.
-            width:Math.max(60,parent.width-40);spacing:5
-            GlassText {
-                width:parent.width;text:modelData.label;font.bold:true;elide:Text.ElideRight
-                font.pixelSize:featured?22:18;fontSizeMode:Text.HorizontalFit;minimumPixelSize:14
-                color:!modelData.installed || instanceCard.bareIcon?appRoot.ink:"white"
-                HoverHandler { id:cardNameHover }
-                ToolTip.visible:cardNameHover.hovered && truncated
-                ToolTip.text:modelData.label
-                ToolTip.delay:500
-            }
-            GlassText {
-                width:Math.max(0,parent.width-(modelData.installed?cardStats.implicitWidth+8:0))
-                text:appRoot.tr(modelData.version);font.pixelSize:12;elide:Text.ElideRight
-                color:!modelData.installed || instanceCard.bareIcon?appRoot.muted:"#DDE6ED"
-            }
+        // A very faint feathered shadow in the shape of the white text (user, 2026-12-12).
+        ShaderEffectSource { id:captionShape;sourceItem:captionLayer;hideSource:false;visible:false }
+        MultiEffect {
+            visible:modelData.installed && !instanceCard.bareIcon && !macWindowMetrics.nativeGlassDock
+            width:captionLayer.width;height:captionLayer.height
+            source:captionShape;autoPaddingEnabled:false
+            brightness:-1
+            blurEnabled:true;blur:1;blurMax:12
+            opacity:0.55
         }
-        GlassText {
-            id:cardStats
-            visible:modelData.installed
-            anchors.right:parent.right;anchors.rightMargin:16
-            anchors.bottom:parent.bottom;anchors.bottomMargin:18
-            width:Math.min(100,implicitWidth);horizontalAlignment:Text.AlignRight;elide:Text.ElideRight
-            text:Number(Number(modelData.hours || 0).toFixed(2))+appRoot.tr(" h · ")+modelData.launches+appRoot.tr(" runs")
-            color:instanceCard.bareIcon?appRoot.muted:"#DDE6ED";font.pixelSize:10
+        Item {
+            id:captionLayer;anchors.fill:parent
+            Column {
+                id:cardCaption
+                anchors.left:parent.left;anchors.leftMargin:20
+                anchors.bottom:parent.bottom;anchors.bottomMargin:18
+                // The name has the whole width (the play time shares the version's
+                // line only); it shrinks to 14 pt before it is cut short, and the
+                // full name shows on hover.
+                width:Math.max(60,parent.width-40);spacing:5
+                GlassText {
+                    width:parent.width;text:modelData.label;font.bold:true;elide:Text.ElideRight
+                    font.pixelSize:featured?22:18;fontSizeMode:Text.HorizontalFit;minimumPixelSize:14
+                    color:!modelData.installed || instanceCard.bareIcon?appRoot.ink:"white"
+                    HoverHandler { id:cardNameHover }
+                    ToolTip.visible:cardNameHover.hovered && truncated
+                    ToolTip.text:modelData.label
+                    ToolTip.delay:500
+                }
+                GlassText {
+                    width:Math.max(0,parent.width-(modelData.installed?cardStats.implicitWidth+8:0))
+                    text:appRoot.tr(modelData.version);font.pixelSize:12;elide:Text.ElideRight
+                    color:!modelData.installed || instanceCard.bareIcon?appRoot.muted:"#DDE6ED"
+                }
+            }
+            GlassText {
+                id:cardStats
+                visible:modelData.installed
+                anchors.right:parent.right;anchors.rightMargin:16
+                anchors.bottom:parent.bottom;anchors.bottomMargin:18
+                width:Math.min(100,implicitWidth);horizontalAlignment:Text.AlignRight;elide:Text.ElideRight
+                text:Number(Number(modelData.hours || 0).toFixed(2))+appRoot.tr(" h · ")+modelData.launches+appRoot.tr(" runs")
+                color:instanceCard.bareIcon?appRoot.muted:"#DDE6ED";font.pixelSize:10
+            }
         }
         DragHandler {
             target:null;enabled:appRoot.freeCanvasActive && !appRoot.cardSizeEditing;acceptedButtons:Qt.LeftButton
@@ -4449,11 +6820,15 @@ ApplicationWindow {
                 readonly property bool horizontal:modelData==="top" || modelData==="bottom"
                 readonly property bool vertical:modelData==="left" || modelData==="right"
                 readonly property real handle:12
-                x:modelData.indexOf("left")>=0?0:modelData.indexOf("right")>=0?instanceCard.width-handle:handle
-                y:modelData.indexOf("top")>=0?0:modelData.indexOf("bottom")>=0?instanceCard.height-handle:handle
-                width:horizontal?Math.max(handle,instanceCard.width-handle*2):handle
-                height:vertical?Math.max(handle,instanceCard.height-handle*2):handle
-                z:20;acceptedButtons:Qt.LeftButton;hoverEnabled:true;preventStealing:true
+                // The corner with the white arc: all of the arc, and a little around it, outside
+                // the card too (user, 2026-12-12: what can be dragged is what is drawn).
+                readonly property bool arc:modelData==="bottomright"
+                readonly property real reach:resizeArc.extent+6
+                x:arc?instanceCard.width-reach:modelData.indexOf("left")>=0?0:modelData.indexOf("right")>=0?instanceCard.width-handle:handle
+                y:arc?instanceCard.height-reach:modelData.indexOf("top")>=0?0:modelData.indexOf("bottom")>=0?instanceCard.height-handle:handle
+                width:arc?reach+12:horizontal?Math.max(handle,instanceCard.width-handle*2):handle
+                height:arc?reach+12:vertical?Math.max(handle,instanceCard.height-handle*2):handle
+                z:arc?21:20;acceptedButtons:Qt.LeftButton;hoverEnabled:true;preventStealing:true
                 cursorShape:horizontal?Qt.SizeVerCursor:vertical?Qt.SizeHorCursor:(modelData==="topleft" || modelData==="bottomright")?Qt.SizeFDiagCursor:Qt.SizeBDiagCursor
                 property var startRect:({})
                 property point startScene:Qt.point(0,0)
@@ -4471,33 +6846,41 @@ ApplicationWindow {
                 onPositionChanged:function(mouse) {
                     if(!pressed)return
                     var point=mapToItem(appRoot.contentItem,mouse.x,mouse.y)
-                    appRoot.resizeCardFromEdge(instanceCard.modelData.key,startRect,modelData,(point.x-startScene.x)/sceneScale,(point.y-startScene.y)/sceneScale)
+                    appRoot.resizeCardFromEdge(instanceCard.modelData.key,startRect,modelData,(point.x-startScene.x)/sceneScale/instanceCard.cornerGainX,(point.y-startScene.y)/sceneScale/instanceCard.cornerGainY)
                 }
                 onReleased:{appRoot.freeCardDragging=false;instanceCard.resizeHovered=containsMouse;appRoot.normalizeFreeSpacing();canvasBoundsSettle.restart()}
                 onCanceled:{appRoot.freeCardDragging=false;instanceCard.resizeHovered=false;canvasBoundsSettle.restart()}
             }
         }
-        // Resize mode: a white arc inside the bottom-right corner, following
-        // the card's corner (the edges stay draggable without drawn strips).
+        // Resize mode: a thick white arc on the card's bottom-right corner, over its edge
+        // (and the selection ring), following the continuous corner's own curve.
         Canvas {
+            id:resizeArc
             visible:appRoot.cardSizeEditing && !macWindowMetrics.nativeGlassDock
-            readonly property real cornerRadius:instanceCard.radius
-            width:cornerRadius; height:cornerRadius
-            x:instanceCard.width-width; y:instanceCard.height-height
+            readonly property real extent:Math.max(24,Math.min(instanceCard.radius*1.5,instanceCard.width/2,instanceCard.height/2))
+            readonly property real pad:12
+            width:extent+pad; height:width
+            x:instanceCard.width-extent; y:instanceCard.height-extent
             z:19
-            opacity:instanceCard.resizeHovered ? 1 : 0.85
-            Behavior on opacity { NumberAnimation { duration:120 } }
-            onCornerRadiusChanged:requestPaint()
+            scale:instanceCard.resizeHovered ? 1.06 : 1
+            Behavior on scale { enabled:!glassTuning.reducedMotion;NumberAnimation { duration:140;easing.type:Easing.OutCubic } }
+            onExtentChanged:requestPaint()
             onVisibleChanged:if(visible)requestPaint()
             onPaint: {
-                var ctx=getContext("2d"),r=Math.max(4,cornerRadius-7)
+                var ctx=getContext("2d"),e=extent-1.5
                 ctx.reset()
-                ctx.lineCap="round"
+                ctx.lineCap="round";ctx.lineJoin="round"
+                // |x|^3+|y|^3=1, the contour of ContinuousClip.
                 ctx.beginPath()
-                ctx.arc(0,0,r,Math.PI*0.1,Math.PI*0.4,false)
-                // A soft dark edge keeps it legible on pale artwork.
-                ctx.lineWidth=5;ctx.strokeStyle="rgba(0,0,0,0.25)";ctx.stroke()
-                ctx.lineWidth=3;ctx.strokeStyle="white";ctx.stroke()
+                for(var i=0;i<=40;i++) {
+                    var t=(6+78*i/40)*Math.PI/180
+                    var px=e*Math.pow(Math.cos(t),2/3),py=e*Math.pow(Math.sin(t),2/3)
+                    if(i)ctx.lineTo(px,py);else ctx.moveTo(px,py)
+                }
+                // Soft dark edges keep it legible on pale artwork and backgrounds.
+                ctx.lineWidth=13;ctx.strokeStyle="rgba(0,0,0,0.10)";ctx.stroke()
+                ctx.lineWidth=11;ctx.strokeStyle="rgba(0,0,0,0.16)";ctx.stroke()
+                ctx.lineWidth=8.5;ctx.strokeStyle="white";ctx.stroke()
             }
         }
                     MouseArea {
@@ -4523,6 +6906,17 @@ ApplicationWindow {
     Item {
         id: contentScene
         anchors.fill: parent
+    }
+    // The scene is drawn once a frame: into sceneSharpTexture (the glass
+    // capture), shown here in its place (right after contentScene, so the
+    // stacking is unchanged) instead of being drawn to the window as well.
+    // Only where that capture is full size (not performance mode). Windows.
+    readonly property bool sceneDrawnOnce: liquidGlass && glassCaptureScale === 1 && Qt.platform.os === "windows"
+    ShaderEffect {
+        id: sceneDisplay
+        x: contentScene.x; y: contentScene.y; width: contentScene.width; height: contentScene.height
+        visible: appRoot.sceneDrawnOnce
+        property var source: sceneSharpTexture
     }
 
     // Composite background and cards into one offscreen scene for sidebar blur.
@@ -4551,17 +6945,33 @@ ApplicationWindow {
         color: appRoot.backgroundMode==="Custom color"?appRoot.customColorStart:appRoot.backgroundColor
         visible: !macWindowMetrics.nativeSidebar
     }
-    Canvas {
-        id:customGradientCanvas
-        anchors.fill:parent;visible:appRoot.backgroundMode==="Custom color" && appRoot.customGradient && !macWindowMetrics.nativeSidebar
-        onWidthChanged:requestPaint();onHeightChanged:requestPaint()
-        Connections {target:appRoot
-            function onCustomColorStartChanged(){customGradientCanvas.requestPaint()}
-            function onCustomColorEndChanged(){customGradientCanvas.requestPaint()}
-            function onCustomGradientAngleChanged(){customGradientCanvas.requestPaint()}
-            function onGradientStopsJsonChanged(){customGradientCanvas.requestPaint()}
+    // A turned rectangle, not a Canvas: the GPU runs the colours between the stops, at the
+    // full depth of the texture it is drawn into (a Canvas is an 8-bit picture).
+    Item {
+        id: customGradientLayer
+        anchors.fill: parent; clip: true
+        visible: appRoot.backgroundMode==="Custom color" && appRoot.customGradient && !macWindowMetrics.nativeSidebar
+        Component { id: customGradientStop; GradientStop {} }
+        Component { id: customGradientFill; Gradient { orientation: Gradient.Horizontal } }
+        function rebuild() {
+            var old = customGradientSheet.gradient
+            var stops = appRoot.gradientStops.slice().sort(function(a, b) { return a.position - b.position })
+            var fill = customGradientFill.createObject(customGradientSheet)
+            fill.stops = stops.map(function(s) { return customGradientStop.createObject(fill, { position: s.position, color: s.color }) })
+            customGradientSheet.gradient = fill
+            if (old) old.destroy()
         }
-        onPaint:{var c=getContext("2d"),a=appRoot.customGradientAngle*Math.PI/180,span=(Math.abs(width*Math.cos(a))+Math.abs(height*Math.sin(a)))/2;var g=c.createLinearGradient(width/2-Math.cos(a)*span,height/2-Math.sin(a)*span,width/2+Math.cos(a)*span,height/2+Math.sin(a)*span);var stops=appRoot.gradientStops.slice().sort(function(a,b){return a.position-b.position});for(var i=0;i<stops.length;i++)g.addColorStop(stops[i].position,stops[i].color);c.fillStyle=g;c.fillRect(0,0,width,height)}
+        Component.onCompleted: rebuild()
+        Connections { target: appRoot; function onGradientStopsJsonChanged() { customGradientLayer.rebuild() } }
+        Rectangle {
+            id: customGradientSheet
+            readonly property real turn: appRoot.customGradientAngle * Math.PI / 180
+            anchors.centerIn: parent
+            width: Math.abs(parent.width * Math.cos(turn)) + Math.abs(parent.height * Math.sin(turn))
+            height: Math.abs(parent.width * Math.sin(turn)) + Math.abs(parent.height * Math.cos(turn)) + 4
+            rotation: appRoot.customGradientAngle
+            antialiasing: false
+        }
     }
     Image {
         id: wallpaperImage
@@ -4622,18 +7032,26 @@ ApplicationWindow {
             onCurrentPanLimitsChanged:canvasBoundsSettle.restart()
             readonly property real originX:(canvas.width+appRoot.contentLeft)/2
             x:originX+appRoot.panX
-            readonly property real layoutTop: appRoot.canvasCards.length ? Math.min.apply(null,CanvasLayout.spread(appRoot.canvasCards.length,24).map(function(rect){return rect.y})) : 0
+            readonly property real layoutTop: !appRoot.hasInstanceGroups && appRoot.canvasCards.length ? Math.min.apply(null,CanvasLayout.spread(appRoot.canvasCards.length,24).map(function(rect){return rect.y})) : 0
             readonly property real originY:(canvas.height/2-appRoot.compactContentRise)*(1-appRoot.sidebarProgress)+(appRoot.sidebarPageWindowTop-layoutTop*appRoot.zoom)*appRoot.sidebarProgress
             y:originY+appRoot.panY
             scale: appRoot.zoom
             Repeater {
                 model: appRoot.hasInstanceGroups ? [] : appRoot.canvasCards
-                delegate: CanvasCard {
-                    required property int index
-                    featured: index === 0
+                delegate: CardSlot {
+                    id: canvasSlot
                     readonly property var placement: world.cardPositions[index] || ({x:0,y:0,width:240,height:168})
-                    x: placement.x; y: placement.y; width: placement.width; height: placement.height
-                    z:appRoot.freeCanvasActive?appRoot.freeLayer(modelData.key):0
+                    cardLeft: world.x + placement.x * appRoot.zoom; cardTop: world.y + placement.y * appRoot.zoom
+                    cardRight: cardLeft + placement.width * appRoot.zoom; cardBottom: cardTop + placement.height * appRoot.zoom
+                    sourceComponent: CanvasCard {
+                        parent: world
+                        modelData: canvasSlot.modelData
+                        featured: canvasSlot.index === 0
+                        x: canvasSlot.placement.x; y: canvasSlot.placement.y; width: canvasSlot.placement.width; height: canvasSlot.placement.height
+                        // Cards of one layer stack in their order, whichever was built first.
+                        z:(appRoot.freeCanvasActive?appRoot.freeLayer(modelData.key):0)+canvasSlot.index*0.0001
+                        cornerGainX:!appRoot.freeCanvasActive && canvasSlot.index===0?0.5:1; cornerGainY:cornerGainX
+                    }
                 }
             }
         }
@@ -4670,6 +7088,10 @@ ApplicationWindow {
                     delegate: Item {
                         id: groupSection
                         required property var modelData
+                        required property int index
+                        // Where its cards are in the window. Before the column's first layout
+                        // every section is at 0: the planned place until then.
+                        readonly property real rowTop: groupedPage.contentInsetTop + (index === 0 || y > 0 ? y : modelData.y) + 40 - groupedPage.contentY
                         readonly property var cards: appRoot.canvasCards.filter(function(card) {
                             if (modelData.id === "ungrouped")
                                 return !appRoot.effectiveInstanceGroups.some(function(g){return g.keys.indexOf(card.key)>=0})
@@ -4708,12 +7130,19 @@ ApplicationWindow {
                                 clip: true
                                 Repeater {
                                     model: groupSection.cards
-                                    delegate: CanvasCard {
-                                        required property int index
+                                    delegate: CardSlot {
+                                        id: groupSlot
                                         readonly property var sizePlacement:groupSection.rowMetrics.positions[index] || ({x:0,width:240,height:168})
-                                        x: groupedPage.contentInsetLeft+sizePlacement.x; y: groupRow.glowPad
-                                        featured: groupSection.frequent
-                                        width:sizePlacement.width;height:sizePlacement.height
+                                        cardLeft: groupedPage.contentInsetLeft+sizePlacement.x-groupRow.contentX; cardRight: cardLeft+sizePlacement.width
+                                        cardTop: groupSection.rowTop; cardBottom: cardTop+sizePlacement.height
+                                        sourceComponent: CanvasCard {
+                                            parent: groupRow.contentItem
+                                            modelData: groupSlot.modelData
+                                            x: groupedPage.contentInsetLeft+groupSlot.sizePlacement.x; y: groupRow.glowPad
+                                            featured: groupSection.frequent
+                                            width:groupSlot.sizePlacement.width;height:groupSlot.sizePlacement.height
+                                            cornerGainX:groupSlot.index+1
+                                        }
                                     }
                                 }
                             }
@@ -4838,63 +7267,99 @@ ApplicationWindow {
         function onWidthChanged() { appRoot.syncNativeNavigation() }
         function onSidebarPreferredWidthChanged() { appRoot.syncNativeNavigation() }
     }
-    readonly property bool captureCompactNavigation: topBar.visible && appRoot.liquidGlass && glassTuning.materialVisible && !glassTuning.reducedTransparency
+    // The bar's glass and its lens textures are kept up while the sidebar toggles, not
+    // only once the bar shows: made as it reappeared they had no backdrop yet and the
+    // bar came in flat dark grey for a few frames (user, 2026-12-10).
+    readonly property bool navigationGlassWarm: topBar.visible
+        || (sidebarMorphRunning && !macWindowMetrics.nativeGlassDock && navigationCollapse < 0.999)
+    readonly property bool captureCompactNavigation: navigationGlassWarm && appRoot.liquidGlass && glassTuning.materialVisible && !glassTuning.reducedTransparency
     Item {
         id: navigationComposite
         visible: false; width: topBar.width+64; height: topBar.height+64
         ShaderEffectSource {
             anchors.fill: parent; sourceItem: appRoot.captureCompactNavigation ? sceneSharpTexture : null
-            sourceRect: Qt.rect(topBar.x-32,topBar.y-32,width,height)
-            live: appRoot.captureCompactNavigation; smooth: true
-        }
-        // The bar's own glass: the pressed lens shows it shrunk, inside itself.
-        ShaderEffectSource {
-            x:32; y:32; width:topBar.width; height:topBar.height
-            sourceItem: appRoot.captureCompactNavigation ? navGlassGroup : null
-            sourceRect: Qt.rect(0,0,width,height)
+            // The lens draws in the bar's scaled frame (navigationOverlay): the scene
+            // region that ends up under this texture is the padded bar, scaled as well.
+            sourceRect: Qt.rect(topBar.x + topBar.width / 2 - (topBar.width / 2 + 32) * topBar.scaleX,
+                                topBar.y + topBar.height / 2 - (topBar.height / 2 + 32) * topBar.scaleY,
+                                width * topBar.scaleX, height * topBar.scaleY)
             live: appRoot.captureCompactNavigation; smooth: true
         }
     }
-    // What sits on the bar, in the composite's frame, for the lens to refract.
+    // Glass Lab tab lens (2026-12-09): the lens looks through two textures of a
+    // padded region around the bar, the scene without the bar (above) and the bar
+    // alone (its glass, the pressed glow and the sidebar button), and puts them
+    // together itself with a crisp bar edge. Neither contains the lens.
+    Item {
+        id: navigationBarLayer
+        visible: false; width: navigationComposite.width; height: navigationComposite.height
+        ShaderEffectSource {
+            x: 32 - navGlassGroup.margin; y: 32 - navGlassGroup.margin
+            width: navGlassGroup.width; height: navGlassGroup.height
+            // The glass is drawn scaled already; the lens's frame scales it again.
+            transform: Scale { origin.x: navGlassGroup.margin + topBar.width / 2; origin.y: navGlassGroup.margin + topBar.height / 2
+                               xScale: 1 / topBar.scaleX; yScale: 1 / topBar.scaleY }
+            sourceItem: appRoot.captureCompactNavigation ? navGlassGroup : null
+            // Performance mode: at 1x. The bar's glass is the dearest shader there is, and a soft picture.
+            readonly property real drawn: appRoot.performanceMode ? Math.max(1, Screen.devicePixelRatio) : Math.max(2, appRoot.glassPixelRatio)
+            textureSize: Qt.size(Math.ceil(width*drawn),Math.ceil(height*drawn))
+            live: appRoot.captureCompactNavigation; smooth: true
+        }
+        ShaderEffectSource {
+            x:32; y:32; width:topBar.width; height:topBar.height
+            sourceItem: appRoot.captureCompactNavigation ? topBar : null
+            textureSize: Qt.size(Math.ceil(width*Math.max(2, appRoot.glassPixelRatio)),Math.ceil(height*Math.max(2, appRoot.glassPixelRatio)))
+            live: appRoot.captureCompactNavigation; smooth: true
+        }
+    }
+    ShaderEffectSource {
+        id: navigationBarTexture
+        format: appRoot.bufferFormat
+        sourceItem: appRoot.captureCompactNavigation ? navigationBarLayer : null
+        textureSize: navigationTexture.textureSize
+        live: appRoot.captureCompactNavigation; smooth:true; visible:false
+    }
+    // The selected look of the tabs (bold, accent, enlarged with the lens), in the
+    // composite's frame: only the lens shows it, so its outline masks it exactly.
     Item {
         id: navigationForeground
         visible: false; width: navigationComposite.width; height: navigationComposite.height
         ShaderEffectSource {
-            x:32; y:32; width:topBar.width; height:topBar.height
-            sourceItem: appRoot.captureCompactNavigation ? topBar : null
-            textureSize: Qt.size(Math.ceil(width*appRoot.glassPixelRatio),Math.ceil(height*appRoot.glassPixelRatio))
-            live: appRoot.captureCompactNavigation; smooth: true
-        }
-        ShaderEffectSource {
             x:32+compactTabs.labelsItem.x; y:32+compactTabs.labelsItem.y
-            width:compactTabs.labelsItem.width; height:compactTabs.labelsItem.height
-            sourceItem: appRoot.captureCompactNavigation ? compactTabs.labelsItem : null
-            textureSize: Qt.size(Math.ceil(width*appRoot.glassPixelRatio),Math.ceil(height*appRoot.glassPixelRatio))
+            width:compactTabs.width; height:compactTabs.height
+            sourceItem: appRoot.captureCompactNavigation ? compactTabs.selectedLabelsItem : null
+            textureSize: Qt.size(Math.ceil(width*Math.max(2, appRoot.glassPixelRatio)),Math.ceil(height*Math.max(2, appRoot.glassPixelRatio)))
             live: appRoot.captureCompactNavigation; smooth: true
         }
     }
     ShaderEffectSource {
         id: navigationForegroundTexture
+        format: appRoot.bufferFormat
         sourceItem: appRoot.captureCompactNavigation ? navigationForeground : null
         textureSize: navigationTexture.textureSize
         live: appRoot.captureCompactNavigation; smooth:true; visible:false
     }
     ShaderEffectSource {
         id: navigationTexture
+        format: appRoot.bufferFormat
         sourceItem: appRoot.captureCompactNavigation ? navigationComposite : null
-        textureSize: Qt.size(Math.ceil(navigationComposite.width*appRoot.glassPixelRatio),Math.ceil(navigationComposite.height*appRoot.glassPixelRatio))
+        // At the display's resolution, at least 2x: the lens enlarges what it shows.
+        textureSize: Qt.size(Math.ceil(navigationComposite.width*Math.max(2, appRoot.glassPixelRatio)),Math.ceil(navigationComposite.height*Math.max(2, appRoot.glassPixelRatio)))
         live: appRoot.captureCompactNavigation; smooth:true; visible:false
     }
     Item {
         id: navigationOverlay
         x:topBar.x; y:topBar.y; width:topBar.width; height:topBar.height
         z:51; visible:topBar.visible; opacity:topBar.opacity
+        // Pressed and pulled with the bar: the lens and labels drawn here scale with it.
+        transform: Scale { origin.x: topBar.width / 2; origin.y: topBar.height / 2; xScale: topBar.scaleX; yScale: topBar.scaleY }
         Item { id:navigationViewport; x:-32; y:-32; width:parent.width+64; height:parent.height+64; visible:false }
     }
     // Unified Apple Music-inspired compact navigation.
     GlassPane {
         id: topBar
         objectName: "topBar"
+        primaryGlass: true
         backdropBlur: false // The full-window compositor below handles blur.
         // navGlassGroup draws this bar's glass (fused with the search button).
         liquidGlass: !navGlassGroup.active
@@ -4902,205 +7367,184 @@ ApplicationWindow {
         border.width: navGlassGroup.active ? 0 : 1
         edgeGlow: !navGlassGroup.active
         z: 50
-        visible: appRoot.sidebarProgress < 0.999 && !macWindowMetrics.nativeGlassDock && appRoot.navigationCollapse < 0.999
-        opacity: (1.0 - appRoot.sidebarProgress) * (1 - appRoot.navigationCollapse)
-        enabled: appRoot.sidebarProgress < 0.15 && appRoot.navigationCollapse < 0.5
-        // Sidebar button, tabs, 6 pt insets. On Launch a separate search
-        // button grows out from the bar's right edge (Liquid Glass) and the
-        // pair re-centres as one.
-        readonly property real searchSlotWidth: 56 + 10
-        property real searchSlot: appRoot.activePage === "Launch" ? 1 : 0
-        Behavior on searchSlot { enabled: !glassTuning.reducedMotion; SpringAnimation { spring: 3.2; damping: 0.42; epsilon: 0.002 } }
-        // Apple segmented capsule: the selection is 0.82 of the bar's height,
-        // inset evenly, both shapes with semicircular ends.
-        width: 5 + 46 + 5 + 310 + 5
-        height: 56
-        x: Math.round((appRoot.width - width - searchSlotWidth * searchSlot) / 2)
+        visible: appRoot.sidebarBarFade < 0.999 && !macWindowMetrics.nativeGlassDock && appRoot.navigationCollapse < 0.999
+        opacity: (1.0 - appRoot.sidebarBarFade) * (1 - appRoot.navigationCollapse)
+        enabled: appRoot.sidebarProgress < 0.15 && !appRoot.sidebarMode && appRoot.navigationCollapse < 0.5
+        // iPad's top tab bar, one capsule (tab recording 2026-12-09, measured at 2x, in pt):
+        // bar 44 high; the sidebar glyph 20.5 x 16 with its centre 32.25 in from the left
+        // end; the first tab from 60.5 (labels 34 apart: 17 a side); the last tab ends
+        // 53.5 before the right end; the search glyph 17 x 17, centre 29.25 in from it.
+        // Search is on every page (user, 2026-12-09).
+        readonly property real leadWidth: 60.5
+        readonly property real trailWidth: 53.5
+        width: Math.round(leadWidth + compactTabs.contentWidth + trailWidth)
+        height: appRoot.navigationBarHeight
+        // Pressed, the whole bar (glass, glyphs, labels, lens) is 4.5 % larger; pulled
+        // past an end it follows the finger like a rubber band (iPad recording
+        // 2026-12-10): up to 30 pt that way, 7.2 % wider and thinner (0.92 high at the
+        // most). The shift is a real move, so the glass keeps sampling what is under it.
+        // Toggling the sidebar, the bar travels with its glass onto the rail (x 0).
+        readonly property real pull: Math.abs(compactTabs.wall)
+        readonly property real stretchX: 1 + 0.072 * pull
+        readonly property real scaleX: compactTabs.pressScale * stretchX
+        readonly property real scaleY: compactTabs.pressScale * Math.pow(stretchX, -1.15)
+        transform: Scale { origin.x: topBar.width / 2; origin.y: topBar.height / 2; xScale: topBar.scaleX; yScale: topBar.scaleY }
+        x: (Math.round((appRoot.width - width) / 2) + 30 * compactTabs.wall)
+           * (1 - (macWindowMetrics.nativeSidebar ? 0 : appRoot.sidebarMorphX))
         // Hiding, it rises a little as it fades (Safari's toolbar).
-        y: 14 - appRoot.contentItem.y - 18 * appRoot.navigationCollapse
+        y: appRoot.navigationTopInset - appRoot.contentItem.y - 18 * appRoot.navigationCollapse
         radius: height / 2
         emphasized: true
         HoverHandler { id: navHover }
-        Row {
-            anchors.fill: parent
-            anchors.margins: 5
-            spacing: 5
-            // Same 5 pt inset as the tab selection, so both are concentric
-            // with the bar (radius 28 - 5 = 23).
-            Rectangle {
-                width: 46; height: 46; radius: 23
-                anchors.verticalCenter: parent.verticalCenter
-                // Same neutral fill as the tab selection beside it (no fixed blue).
-                color: sidebarButtonHover.hovered ? (appRoot.darkMode ? "#30FFFFFF" : "#18000000") : "transparent"
-                HoverHandler { id: sidebarButtonHover }
-                PointHandler { id: sidebarButtonPress; target: null }
-                scale: glassTuning.reducedMotion ? 1 : sidebarButtonPress.active ? 1.07 : sidebarButtonHover.hovered ? 1.025 : 1
-                Behavior on scale { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
-                Accessible.role: Accessible.Button; Accessible.name: appRoot.tr("Show sidebar")
-                SymbolImage { id: expandSidebarSymbol; anchors.centerIn: parent; width: 24; height: 24; symbol: "sidebar.left" }
-                // Apple Music-style split sidebar icon (sidebar currently closed).
-                Canvas {
-                    id: expandSidebarIcon
-                    visible: expandSidebarSymbol.status !== Image.Ready
-                    anchors.centerIn: parent
-                    width: 23; height: 20
-                    Connections {
-                        target: appRoot
-                        function onDarkModeChanged() { expandSidebarIcon.requestPaint() }
-                    }
-                    onPaint: {
-                        var ctx = getContext("2d")
-                        ctx.clearRect(0, 0, width, height)
-                        ctx.strokeStyle = appRoot.darkMode ? "#EAF4FF" : "#23374B"
-                        ctx.lineWidth = 1.8
-                        ctx.lineJoin = "round"
-                        ctx.beginPath()
-                        ctx.moveTo(5, 2); ctx.lineTo(18, 2)
-                        ctx.quadraticCurveTo(21, 2, 21, 5)
-                        ctx.lineTo(21, 15); ctx.quadraticCurveTo(21, 18, 18, 18)
-                        ctx.lineTo(5, 18); ctx.quadraticCurveTo(2, 18, 2, 15)
-                        ctx.lineTo(2, 5); ctx.quadraticCurveTo(2, 2, 5, 2)
-                        ctx.closePath(); ctx.stroke()
-                        ctx.beginPath(); ctx.moveTo(8.5, 2); ctx.lineTo(8.5, 18); ctx.stroke()
-                    }
-                }
-                MouseArea {
+        // Glass Lab: pressed, the bar is a little lighter all over while the lens is
+        // out, and as much again around the finger, flashing for three frames at
+        // touch-down. The lens sees this as well (navigationBarLayer).
+        Rectangle {
+            id: navGlow
+            // The bar item itself: the bar scales as a whole now (press and pull), so
+            // this fills exactly the glass as drawn.
+            width: topBar.width
+            height: topBar.height
+            radius: height / 2
+            visible: navGlassGroup.active
+            readonly property real base: 0.035 * Math.max(0, Math.min(1.2, compactTabs.lensAmount))
+            readonly property real finger: 0.045 * compactTabs.touch + 0.04 * compactTabs.flash
+            readonly property real fingerX: compactTabs.pointerX + compactTabs.labelsItem.x
+            function level(position) { var d = (x + position * width - fingerX) / 80; return Qt.rgba(1, 1, 1, base + finger * Math.exp(-d * d / 2)) }
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: navGlow.level(0) }
+                GradientStop { position: .083; color: navGlow.level(.083) }
+                GradientStop { position: .167; color: navGlow.level(.167) }
+                GradientStop { position: .25; color: navGlow.level(.25) }
+                GradientStop { position: .333; color: navGlow.level(.333) }
+                GradientStop { position: .417; color: navGlow.level(.417) }
+                GradientStop { position: .5; color: navGlow.level(.5) }
+                GradientStop { position: .583; color: navGlow.level(.583) }
+                GradientStop { position: .667; color: navGlow.level(.667) }
+                GradientStop { position: .75; color: navGlow.level(.75) }
+                GradientStop { position: .833; color: navGlow.level(.833) }
+                GradientStop { position: .917; color: navGlow.level(.917) }
+                GradientStop { position: 1; color: navGlow.level(1) }
+            }
+        }
+        GlassNavigation {
+            id: compactTabs
+            objectName: "compactNavigation"
+            // Between the two buttons. iPad: each tab is its label plus 16 pt a side
+            // (Home 49 -> centres 74 apart), the resting pill 1 pt narrower than its tab
+            // (Home 80 x 36 pt in the 44 pt bar), following the tab it is over. Pressed,
+            // the lens is the Glass Lab's, bigger than the bar (user). Held past the first
+            // or last tab it hangs over only a little (reach 9), short of the buttons.
+            x: topBar.leadWidth; y: 0
+            width: contentWidth; height: parent.height
+            margin: 0
+            tabPadding: 17
+            pillExtra: -1
+            pillRatio: 36 / 44
+            // Held lens 1.28x the resting bar high (iPad recording: 113 of 88 px).
+            heldRatio: 1.284
+            labelSize: 17
+            // Bold text: DemiBold to Bold is hardly visible in Segoe UI (user: the bar
+            // did not change), so the bar goes to Black.
+            labelWeight: appRoot.boldText ? Font.Black : Font.DemiBold
+            selectedLabelWeight: labelWeight
+            ownLabelWeight: true
+            // Text only (user, 2026-12-09): no icons above the labels.
+            badges: ({ Settings: appRoot.updatesPending })
+            currentIndex: Math.max(0, tabs.indexOf(appRoot.activePage))
+            reducedMotion: glassTuning.reducedMotion
+            selectionParent: navigationOverlay
+            foreground: appRoot.navigationText
+            // Brighter than accentLabel: the current tab's text must stand
+            // out on the glass lens.
+            // iPad: the plain accent on the dark pill ((9, 140, 255) on black).
+            selectedForeground: appRoot.accent
+            selectionColor: appRoot.darkMode ? "#30FFFFFF" : "#18000000"
+            barHeight: topBar.height
+            onActivated: function(index) { appRoot.activePage = tabs[index] }
+            lensMaterial: appRoot.captureCompactNavigation && navGlassGroup.active ? compactLensMaterial : null
+            // One glass for both states (Glass Lab tab lens, liquidglass.frag):
+            // at rest a pill of the bar seen darker, without an outline;
+            // pressed, the shade clears and the lens optics fade in.
+            Component {
+                id: compactLensMaterial
+                TunedLiquidGlass {
+                    readonly property real amount: Math.max(0, Math.min(1, compactTabs.lensAmount))
                     anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: appRoot.sidebarMode = true
-                }
-            }
-            GlassNavigation {
-                id: compactTabs
-                objectName: "compactNavigation"
-                width: 310; height: 46
-                badges: ({ Settings: appRoot.updatesPending })
-                currentIndex: Math.max(0, tabs.indexOf(appRoot.activePage))
-                reducedMotion: glassTuning.reducedMotion
-                selectionParent: navigationOverlay
-                foreground: appRoot.navigationText
-                // Brighter than accentLabel: the current tab's text must stand
-                // out on the glass lens.
-                selectedForeground: appRoot.darkMode ? Qt.tint(appRoot.accent, "#A6FFFFFF") : appRoot.accent
-                selectionColor: appRoot.darkMode ? "#30FFFFFF" : "#18000000"
-                onActivated: function(index) { appRoot.activePage = tabs[index] }
-                selectionMaterial: appRoot.liquidGlass && glassTuning.materialVisible ? compactRestMaterial : null
-                pressedMaterial: appRoot.liquidGlass && glassTuning.materialVisible ? compactLensMaterial : null
-                // At rest the selection is a dark blurred pill set into the
-                // glass bar; only while pressed does it become a glass lens.
-                Component {
-                    id: compactRestMaterial
-                    Item {
-                        anchors.fill: parent
-                        opacity: 1 - compactTabs.lensAmount
-                        visible: opacity > 0
-                        TunedLiquidGlass {
-                            anchors.fill: parent
-                            surface: compactTabs.selectionItem
-                            viewport: contentScene
-                            sharpTexture: sceneSharpTexture
-                            blurredTexture: sceneFrostTexture
-                            // Flat, like Apple's selected segment: no stroke, rim or
-                            // pointer lights, so the 5 pt gap to the bar reads evenly.
-                            frost: 1; density: 1
-                            refraction: 0; shadowAmount: 0
-                            strokeWidth: 0; glare: 0; specularAmount: 0; edgeAmount: 0; fresnelAmount: 0
-                            interactionStrength: 0
-                            macStyle: Qt.vector4d(0, 0, 0, 0)
-                            radius: height/2
-                        }
-                        // Dark enough to read on dark wallpapers too.
-                        Rectangle { anchors.fill: parent; radius: height/2; color: appRoot.darkMode ? "#6B000000" : "#24000000" }
-                    }
-                }
-                Component {
-                    id: compactLensMaterial
-                    TunedLiquidGlass {
-                        anchors.fill: parent
-                        opacity: compactTabs.lensAmount
-                        visible: opacity > 0
-                        surface: compactTabs.selectionItem
-                        viewport: navigationViewport
-                        sharpTexture: navigationTexture
-                        blurredTexture: navigationTexture
-                        foregroundTexture: navigationForegroundTexture
-                        foregroundBevel: glassTuning.lensLabelRange
-                        frost: 0
-                        radius: height/2
-                        // Pressed, it minifies: the bar looks smaller inside it,
-                        // its straight edges running out to the lens rim.
-                        magnification: glassTuning.magnification * (1 - 0.2 * pressAmount)
-                        // A narrower bevel keeps the edge refraction clear of the bar's edges.
-                        bevelWidth: glassTuning.bevelWidth * (1 - 0.4 * pressAmount)
-                        flatBevel: pressAmount
-                        externalInteractionEnabled: compactTabs.pressingSelection
-                        externalInteraction: compactTabs.interaction
-                    }
+                    surface: compactTabs.selectionItem
+                    viewport: navigationViewport
+                    sharpTexture: navigationTexture
+                    blurredTexture: navigationBarTexture
+                    foregroundTexture: navigationForegroundTexture
+                    density: 0; frost: 0; refraction: 0; shadowAmount: 0
+                    radius: Math.min(width, height) / 2
+                    // lens amount, pill shade, refraction zone (pt), what the rim sees (pt in)
+                    // The pill's shade is gone once the lens is a third clear: a flying
+                    // lens (taller than the bar) must read as one clear glass, not as
+                    // a dark pill under a second shell.
+                    readonly property real clearing: Math.min(1, amount / .35)
+                    capsuleOne: Qt.vector4d(amount, (appRoot.darkMode ? .435 : .10) * (1 - clearing * clearing * (3 - 2 * clearing)), 14, 4.15)
+                    // centre lift, rim light, edge shade, mode
+                    capsuleTwo: Qt.vector4d(.063, 1, .016, 1)
+                    // the bar inside the lens' viewport, and its corner radius
+                    // (The viewport is in the bar's own, unscaled frame: it scales with the bar.)
+                    capsuleThree: Qt.vector4d(32, 32, topBar.width, topBar.height)
+                    capsuleFour: Qt.vector4d(topBar.height / 2, 0, 0, 0)
                 }
             }
         }
-    }
-
-    // Launch-only search button beside the compact navigation. Liquid Glass
-    // appearance: it emerges from under the bar's right edge, growing and
-    // fading in with a spring, and retracts the same way.
-    GlassPane {
-        id: topSearchButton
-        objectName: "editorGlassControl"
-        property string materialRole: "button"
-        z: 50
-        readonly property real slot: topBar.searchSlot
-        visible: topBar.visible && slot > 0.01
-        // With the shared glass below, only the symbol fades; the capsule
-        // itself grows out of the bar.
-        opacity: topBar.opacity * Math.min(1, Math.max(0, navGlassGroup.active ? (slot - 0.4) / 0.6 : slot))
-        enabled: topBar.enabled && appRoot.activePage === "Launch"
-        width: topBar.height; height: topBar.height; radius: height / 2
-        x: topBar.x + topBar.width + 10 * slot - width * (1 - slot) * 0.6
-        y: topBar.y
-        // Glass Lab press: swell while pressed, and stay swollen (fused with
-        // the bar) while the search panel is open.
-        readonly property bool engaged: topSearchPress.active || appRoot.searchExpanded
-        property real pressScale: glassTuning.reducedMotion ? 1 : engaged ? 1.07 : topSearchHover.hovered ? 1.025 : 1
-        Behavior on pressScale { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
-        scale: (0.55 + 0.45 * Math.min(1.08, slot)) * pressScale
-        liquidGlass: !navGlassGroup.active
-        color: navGlassGroup.active ? "transparent" : appRoot.materialTint
-        border.width: navGlassGroup.active ? 0 : 1
-        edgeGlow: !navGlassGroup.active
-        emphasized: true
-        Accessible.role: Accessible.Button; Accessible.name: appRoot.tr("Search")
-        PointHandler { id: topSearchPress; target: null }
-        HoverHandler { id: topSearchHover }
-        SymbolImage { id: topSearchSymbol; anchors.centerIn: parent; width: 22; height: 22; symbol: "magnifyingglass" }
-        GlassText { anchors.centerIn: parent; visible: topSearchSymbol.status !== Image.Ready; text: "⌕"; font.pixelSize: 27; color: appRoot.ink }
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: appRoot.toggleSearch()
+        // The two buttons inside the bar's ends (iPad): glyphs on the bar's glass, dimmed
+        // and drawn in a little while pressed; the lens never reaches them.
+        Item {
+            id: barSidebarButton
+            width: topBar.leadWidth; height: parent.height
+            Accessible.role: Accessible.Button; Accessible.name: appRoot.tr("Show sidebar")
+            SymbolImage {
+                x: 32.25 - width / 2; anchors.verticalCenter: parent.verticalCenter
+                width: appRoot.barSidebarGlyph; height: appRoot.barSidebarGlyph; symbol: appRoot.sidebarSymbol("sidebar.left"); tint: appRoot.barInk
+                opacity: barSidebarArea.pressed ? 0.45 : 1
+                scale: barSidebarArea.pressed && !glassTuning.reducedMotion ? 0.9 : 1
+                Behavior on opacity { NumberAnimation { duration: 120 } }
+                Behavior on scale { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
+            }
+            MouseArea { id: barSidebarArea; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: appRoot.sidebarMode = true }
+        }
+        Item {
+            id: barSearchButton
+            x: topBar.width - width; width: topBar.trailWidth; height: parent.height
+            Accessible.role: Accessible.Button; Accessible.name: appRoot.tr("Search")
+            Item {
+                id: barSearchGlyph
+                x: barSearchButton.width - 29.25 - width / 2; anchors.verticalCenter: parent.verticalCenter
+                width: appRoot.barSearchGlyph; height: appRoot.barSearchGlyph
+                opacity: barSearchArea.pressed ? 0.45 : 1
+                scale: barSearchArea.pressed && !glassTuning.reducedMotion ? 0.9 : 1
+                Behavior on opacity { NumberAnimation { duration: 120 } }
+                Behavior on scale { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
+                // Accent while the search field is open, like the current tab.
+                SymbolImage { id: topSearchSymbol; anchors.fill: parent; symbol: "magnifyingglass"; tint: appRoot.pageSearchOpen ? compactTabs.selectedForeground : appRoot.navigationText }
+                GlassText { anchors.centerIn: parent; visible: topSearchSymbol.status !== Image.Ready; text: "⌕"; font.pixelSize: 27; color: appRoot.ink }
+            }
+            MouseArea { id: barSearchArea; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: appRoot.barSearch() }
         }
     }
-    // One Liquid Glass for the bar and the search button, as two capsules,
-    // so they can fuse like the Glass Lab's capsules: the search capsule
-    // emerges fused to the bar, separates as it slides out, and fuses back
-    // while pressed or while search is open.
+    // The bar's Liquid Glass (capsule-row mode, one capsule: the Glass Lab's tab bar edge).
     Item {
         id: navGlassGroup
-        readonly property bool active: appRoot.liquidGlass && glassTuning.materialVisible && topBar.visible
+        readonly property bool active: appRoot.liquidGlass && glassTuning.materialVisible && appRoot.navigationGlassWarm
         z: 49
-        visible: active
+        visible: active && topBar.visible
         opacity: topBar.opacity
-        x: topBar.x; y: topBar.y
-        width: topBar.width + 10 + topBar.height + 16; height: topBar.height
-        readonly property vector4d searchShape: {
-            var b = topSearchButton, s = b.scale
-            if (b.slot < 0.02) return Qt.vector4d(0, 0, 0, 0)
-            var cx = b.x + b.width / 2 - x, cy = b.y + b.height / 2 - y
-            return Qt.vector4d(cx - b.width * s / 2, cy - b.height * s / 2, b.width * s, b.height * s)
+        // Room for the pressed and pulled bar to grow (4.5 % x 7.2 %: ~25 pt a side).
+        readonly property real margin: 32
+        x: topBar.x - margin; y: topBar.y - margin
+        width: topBar.width + 2 * margin; height: topBar.height + 2 * margin
+        readonly property vector4d barShape: {
+            var w = topBar.width, h = topBar.height
+            var sx = topBar.scaleX, sy = topBar.scaleY
+            return Qt.vector4d(margin + w / 2 * (1 - sx), margin + h / 2 * (1 - sy), w * sx, h * sy)
         }
-        // Fused while emerging (slot < 1) and while engaged.
-        property real engagedFusion: topSearchButton.engaged && !glassTuning.reducedMotion ? 1 : 0
-        Behavior on engagedFusion { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         Loader {
             anchors.fill: parent
             active: navGlassGroup.active
@@ -5110,35 +7554,46 @@ ApplicationWindow {
                 sharpTexture: sceneSharpTexture
                 blurredTexture: glassTuning.needsBlur ? sceneFrostTexture : sceneSharpTexture
                 radius: topBar.radius
+                cardStyle: appRoot.textGlassStyle
+                softTexture: cardStyle.w > 0.5 ? sceneSoftTexture : null
+                // The Glass Lab's tab bar edge (liquidglass.frag, tabBar): crisp, a dark
+                // hairline just outside the ends, a light line on the top edge. The
+                // generic soft edge, inner stroke and outline read as two shells.
+                strokeWidth: 0
                 capsuleCount: 2
-                capsuleOne: Qt.vector4d(0, 0, topBar.width, topBar.height)
-                capsuleTwo: navGlassGroup.searchShape
+                capsuleOne: navGlassGroup.barShape
+                capsuleTwo: Qt.vector4d(0, 0, 0, 0)
+                // Light: the playback bar's own edge instead of the Glass Lab's.
+                capsuleFour: Qt.vector4d(-1, 0, 1, appRoot.darkMode ? 1 : 0)
                 pressedCapsule: 1
-                capsuleFusionProgress: Math.max(navGlassGroup.engagedFusion, Math.max(0, 1 - topSearchButton.slot * 1.4))
-                fusionDistance: glassTuning.fusionDistance
+                // Search sits inside the bar now (iPad): no second capsule to fuse.
+                capsuleFusionProgress: 0
             }
         }
     }
     // Account access in compact-navigation mode, aligned to the upper-right.
     GlassPane {
         id: compactAccountButton
+        primaryGlass: true
+        barTone: true // in the bar's row: the bar's own base
         backdropBlur: false // Disable misaligned local scene sampling; keep glass tint and highlight
         z: 72
         visible: appRoot.sidebarProgress < 0.999 && !macWindowMetrics.nativeGlassDock
         // Disappear in place; do not travel into the sidebar profile footer.
         opacity: Math.max(0, 1.0 - appRoot.sidebarProgress * 4)
         enabled: appRoot.sidebarProgress < 0.10
-        width: 48; height: 48
+        // As high as the top bar, as far from the window's side as from its top.
+        width: appRoot.navigationBarHeight; height: appRoot.navigationBarHeight
         // Window buttons on the right: the top-left corner is the free one.
-        x: appRoot.captionWidth > 0 ? 14 : appRoot.width - width - 14
-        y: 18 - appRoot.contentItem.y
-        radius: 24
+        x: appRoot.captionWidth > 0 ? appRoot.navigationSideInset : appRoot.width - width - appRoot.navigationSideInset
+        y: appRoot.navigationTopInset - appRoot.contentItem.y
+        radius: height / 2
         selectedGlass: appRoot.accountMenuOpen
         HoverHandler { id: accountButtonHover }
         Rectangle {
             anchors.centerIn: parent
             width: 30; height: 30; radius: 15
-            color: appRoot.darkMode ? "#476B8CA7" : "#8BC4E2F3"
+            color: appRoot.darkMode ? "#476B8CA7" : "#7D93A8"
             Image { anchors.centerIn: parent; width: 24; height: 24; source: macWindowMetrics.defaultAccountAvatar; fillMode: Image.PreserveAspectFit }
         }
         MouseArea {
@@ -5148,35 +7603,16 @@ ApplicationWindow {
         }
     }
 
-    // Windows: the same soft shadow as the sidebar's, along the top and bottom
-    // window edges over the content (below the chrome, no input).
-    Rectangle {
-        visible: appRoot.customWindowChrome
-        z: 45
-        x: appRoot.contentLeft; y: -appRoot.contentItem.y
-        width: appRoot.width - x; height: 30
-        gradient: Gradient {
-            GradientStop { position: 0; color: appRoot.darkMode ? "#59000000" : "#24000000" }
-            GradientStop { position: 1; color: "transparent" }
-        }
-    }
-    Rectangle {
-        visible: appRoot.customWindowChrome
-        z: 45
-        x: appRoot.contentLeft; y: appRoot.height - appRoot.contentItem.y - height
-        width: appRoot.width - x; height: 30
-        gradient: Gradient {
-            GradientStop { position: 0; color: "transparent" }
-            GradientStop { position: 1; color: appRoot.darkMode ? "#59000000" : "#24000000" }
-        }
-    }
     // Windows: the rail casts a shadow onto the content (only its right edge
     // is on screen). Outside the sidebar because it clips.
     RectangularShadow {
-        visible: sidebar.visible && appRoot.customWindowChrome
+        // Not with the iPad's material: its rail has a hard edge and no shadow.
+        visible: sidebar.visible && appRoot.customWindowChrome && !sidebar.padMaterial
         z: 59
-        x: sidebar.x; y: sidebar.y; width: sidebar.width; height: sidebar.height
-        opacity: sidebar.opacity
+        x: sidebar.x + sidebarFrame.x; y: sidebar.y + sidebarFrame.y
+        width: sidebarFrame.width; height: sidebarFrame.height
+        radius: sidebarFrame.radius
+        opacity: sidebar.opacity * sidebar.glassOpacity
         blur: 18; spread: 0
         color: appRoot.darkMode ? "#73000000" : "#2E000000"
     }
@@ -5185,25 +7621,106 @@ ApplicationWindow {
         objectName: "sidebar"
         z: 60
         // Sidebar mode is a full-height, edge-to-edge navigation rail.
-        visible: appRoot.sidebarProgress > 0.001
-        x: -width * (1.0 - appRoot.sidebarProgress)
-        opacity: Math.min(1, appRoot.sidebarProgress * 1.7)
-        enabled: appRoot.sidebarProgress > 0.85
+        readonly property bool morphs: !macWindowMetrics.nativeSidebar
+        visible: morphs ? appRoot.sidebarMorphX > 0.001 || appRoot.sidebarMorphY > 0.001 : appRoot.sidebarProgress > 0.001
+        x: morphs ? 0 : -width * (1.0 - appRoot.sidebarProgress)
+        opacity: morphs ? 1 : Math.min(1, appRoot.sidebarProgress * 1.7)
+        enabled: appRoot.sidebarProgress > 0.85 && (!morphs || appRoot.sidebarMorphY > 0.85)
         y: 0
         width: Math.max(240, Math.min(appRoot.sidebarMaximumWidth, appRoot.sidebarPreferredWidth))
         onWidthChanged: appRoot.syncNativeNavigation()
         height: appRoot.height
         // The full-height navigation rail never needs a rounded floating frame.
         // Full-window aligned blur is shared with the dock and navigation below.
-        clip: true
+        // Morphing, the glass starts as the bar, beyond the rail's width: sidebarClip
+        // clips the contents instead.
+        clip: !morphs
+        readonly property bool opaqueMaterial: appRoot.customWindowChrome
+                                               && (glassTuning.reducedTransparency || glassTuning.increaseContrast)
+        // Windows: the iPadOS sidebar's own glass (SidebarMaterial, fitted to a recording)
+        // instead of the cards' Liquid Glass with an edge glow, a hairline and a shadow.
+        readonly property bool padMaterial: appRoot.customWindowChrome && morphs && appRoot.liquidGlass
+                                            && glassTuning.materialVisible && !opaqueMaterial
+        // The toggle (appRoot.sidebarMorphX/Y): the rail's glass starts as the tab bar's
+        // and cross-fades with it while sliding across; the contents, laid out where they
+        // rest, show through the glass as it grows and fade in late (out early, closing).
+        readonly property real glassOpacity: morphs ? Math.min(1, appRoot.sidebarMorphX * 4 + appRoot.sidebarMorphY) : 1
+        // Recording: opening, faint at 41 % of the height, ~70 % at 58 %, full by 73 %;
+        // closing, half gone at 80 %, gone by ~55 %.
+        readonly property real contentOpacity: morphs
+            ? Math.max(0, Math.min(1, appRoot.sidebarMorphOpening ? (appRoot.sidebarMorphY - 0.3) / 0.4
+                                                                   : (appRoot.sidebarMorphY - 0.55) / 0.45)) : 1
+        Item {
+            id: sidebarFrame
+            readonly property real mx: sidebar.morphs ? appRoot.sidebarMorphX : 1
+            readonly property real my: sidebar.morphs ? appRoot.sidebarMorphY : 1
+            // topBar.x already travels to the rail's left edge (0) with sidebarMorphX.
+            x: sidebar.morphs ? topBar.x - sidebar.x : 0
+            y: topBar.y * (1 - my)
+            // The bar's width until its glass has faded (sidebarBarFade, X < 0.25), so the
+            // two never show two edges side by side; then on to the rail's width.
+            width: topBar.width + (sidebar.width - topBar.width) * Math.max(0, (mx - 0.25) / 0.75)
+            height: topBar.height + (sidebar.height - topBar.height) * my
+            property real radius: topBar.height / 2 * (1 - my)
+        Rectangle {
+            anchors.fill: parent
+            radius: sidebarFrame.radius
+            visible: sidebar.opaqueMaterial
+            opacity: sidebar.glassOpacity
+            color: appRoot.popupSurface
+        }
         GlassSurface {
             anchors.fill: parent
-            visible: !macWindowMetrics.nativeSidebar
+            radius: sidebarFrame.radius
+            visible: !macWindowMetrics.nativeSidebar && !sidebar.opaqueMaterial && !sidebar.padMaterial
+            opacity: sidebar.glassOpacity
             color: appRoot.materialTint
             liquidGlass: true
             surfaceLift: 0.03
             // The cards' blur, frost and dimming (Settings › Layout › Card glass).
             cardStyle: appRoot.panelGlassStyle
+        }
+        // The numbers measured from the iPad recording. Of the Sidebar sliders in Settings only
+        // "Sidebar glow" acts on this material: it scales the strength of the two wide layers
+        // (50% is the iPad as measured). The others belong to the older glow (SidebarGlow below).
+        SidebarMaterial {
+            id: sidebarPadMaterial
+            bufferFormat: appRoot.bufferFormat
+            anchors.fill: parent
+            active: sidebar.padMaterial && sidebar.visible
+            opacity: sidebar.glassOpacity
+            scene: sceneSharpTexture
+            sceneSize: Qt.size(contentScene.width, contentScene.height)
+            sceneRect: Qt.rect(sidebar.x + sidebarFrame.x - contentScene.x, sidebar.y + sidebarFrame.y - contentScene.y,
+                               sidebarFrame.width, sidebarFrame.height)
+            radius: sidebarFrame.radius
+            rail: sidebarFrame.my
+            dark: appRoot.darkMode
+            // Light: always the recording's strength; it is already the slider's clear end there,
+            // so only the tinted half of the slider acts.
+            readonly property real glowTrim: dark ? glassTuning.sidebarGlow / 0.5 : 1
+            // The Liquid Glass slider (Settings, macOS 27's Appearance slider); the middle
+            // notch is the iPad as measured. Clearer: more of the sharp layer, and
+            // sharper, so the content under the rail shows; less haze. Tinted: the narrow
+            // layers give way to the haze, so the rail evens out towards one colour.
+            readonly property real clearer: dark ? glassTuning.levelClear : 0
+            readonly property real tinted: glassTuning.levelTint
+            readonly property real sharpLevel: (1 + 1.5 * clearer) * (1 - 0.85 * tinted)
+            sharpSigma: 6 * (1 - 0.5 * clearer) * (1 + tinted)
+            softSigma: 18 * (1 + 0.5 * tinted)
+            // A more neutral grey than the iPad (user, 2026-12-10: 'a bit blue'): the base has
+            // no blue cast (dark: SidebarMaterial.neutral) and the colour taken from behind
+            // the rail is three quarters of the measured.
+            neutral: true
+            // Light: the recording's own numbers.
+            readonly property real hue: dark ? 0.75 : 1
+            readonly property vector4d l: measuredLuma
+            readonly property vector4d c: measuredChroma
+            bow: dark ? 0 : -0.253 * Math.min(1, sharpLevel)
+            lumaGain: Qt.vector4d(l.x * sharpLevel, l.y * (1 - 0.5 * tinted), l.z * glowTrim,
+                                  l.w * glowTrim * (1 - 0.6 * clearer) + 0.183 * tinted)
+            chromaGain: Qt.vector4d(c.x * sharpLevel * hue, c.y * (1 - 0.5 * tinted) * hue,
+                                    c.z * glowTrim * (1 - 0.4 * clearer) * (1 - 0.35 * tinted) * hue, c.w * glowTrim * hue)
         }
         // The full rail stays liquid glass; a restrained colour reflection lives only
         // along its right edge, at the same vertical position as the artwork.
@@ -5211,16 +7728,39 @@ ApplicationWindow {
             id: sidebarGlow
             anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
             width: parent.width * glassTuning.sidebarGlowCoverage
-            scene: contentScene; sceneLeft: appRoot.contentLeft
+            // The scene capture, not contentScene itself: a strip of contentScene
+            // drew the whole scene again every frame of a slide (~1.6 ms, 2026-12-10).
+            scene: sceneSharpTexture; sceneLeft: appRoot.contentLeft
+            // Its blur at a quarter size: as soft, ~1.1 ms less per frame of a slide.
+            blurScale: 0.25
             sampleWidth: glassTuning.sidebarGlowWidth
             softness: glassTuning.sidebarGlowBlur
             saturation: glassTuning.sidebarGlowSaturation
             dark: appRoot.darkMode
             // DockOver parity at the default 50 %; the slider doubles it at 100 %.
-            opacity: glassTuning.sidebarGlow * 2
+            opacity: glassTuning.sidebarGlow * 2 * sidebar.contentOpacity
             active: appRoot.liquidGlass && glassTuning.materialVisible && !glassTuning.reducedTransparency
                     && glassTuning.sidebarGlow > 0.001 && appRoot.sidebarProgress > 0.001
+                    && !sidebar.opaqueMaterial && !sidebar.padMaterial
         }
+        Rectangle {
+            anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+            width: 1 / appRoot.glassPixelRatio
+            visible: appRoot.customWindowChrome && (appRoot.liquidGlass || sidebar.opaqueMaterial) && !sidebar.padMaterial
+            opacity: sidebarFrame.my * sidebarFrame.my
+            color: glassTuning.increaseContrast ? appRoot.darkMode ? "#A6FFFFFF" : "#8A000000"
+                                                 : appRoot.darkMode ? "#44FFFFFF" : "#300D1720"
+        }
+        }
+        Item {
+            id: sidebarClip
+            x: sidebarFrame.x; y: sidebarFrame.y; width: sidebarFrame.width; height: sidebarFrame.height
+            clip: sidebar.morphs
+            opacity: sidebar.contentOpacity
+            visible: opacity > 0.001
+        Item {
+            id: sidebarBody
+            x: -sidebarClip.x; y: -sidebarClip.y; width: sidebar.width; height: sidebar.height
         // This hit-test layer consumes canvas gestures while leaving children interactive.
         MouseArea {
             anchors.fill: parent
@@ -5230,6 +7770,17 @@ ApplicationWindow {
             propagateComposedEvents: false
             onPressed: function(mouse) { mouse.accepted = true }
             onWheel: function(wheel) { wheel.accepted = true }
+        }
+        // iPad: the footer is a band 3 % lighter under a 10 % line, 92 pt from the bottom;
+        // in light a quarter of the way to white, under a faint dark line.
+        Rectangle {
+            visible: sidebar.padMaterial
+            y: sidebarAccountFooter.y - 4; width: parent.width; height: Math.max(0, parent.height - y)
+            color: appRoot.darkMode ? "#08FFFFFF" : "#40FFFFFF"
+            Rectangle {
+                width: parent.width; height: 1 / appRoot.glassPixelRatio
+                color: appRoot.darkMode ? "#1BFFFFFF" : "#0E000000"
+            }
         }
         HoverHandler { id: sidebarHover }
         // Scrollable sidebar content is clipped ABOVE the fixed account footer.
@@ -5266,17 +7817,61 @@ ApplicationWindow {
                     font.pixelSize: 23
                     font.bold: true
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 50
+                    width: parent.width - 46
                 }
+                // The user's macOS reference (2x crop, measured): a 36 pt disc lifting the
+                // background by 13 % white, a 1 pt specular rim bright at the top and bottom
+                // and gone at the sides, a dark hairline outside it that is strongest at the
+                // sides, a faint sheen 6 pt into the top and bottom, and a pure white glyph
+                // 19 pt wide.
                 Rectangle {
                     id: sidebarCloseButton
-                    width: 40; height: 40; radius: width / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 36; height: 36; radius: width / 2
                     opacity: macWindowMetrics.nativeGlassDock ? 0 : 1
                     enabled: !macWindowMetrics.nativeGlassDock
-                    color: sidebarCloseHover.hovered ? (appRoot.darkMode ? "#20FFFFFF" : "#18000000") : (appRoot.darkMode ? "#10FFFFFF" : "#0A000000")
-                    border.width: 1; border.color: appRoot.hairline
+                    color: appRoot.darkMode ? (sidebarCloseHover.hovered ? "#2EFFFFFF" : "#22FFFFFF")
+                                            : (sidebarCloseHover.hovered ? "#80FFFFFF" : "#48FFFFFF") // recording: (235, 238, 244)
+                    Behavior on color { ColorAnimation { duration: 120 } }
                     HoverHandler { id: sidebarCloseHover }
-                    SymbolImage { id: collapseSidebarSymbol; anchors.centerIn: parent; width: 24; height: 24; symbol: "menubar.rectangle"; tint: appRoot.darkMode ? "#C6C6C6" : appRoot.ink }
+                    Canvas {
+                        id: sidebarCloseRim
+                        anchors.centerIn: parent
+                        width: parent.width + 2; height: parent.height + 2
+                        readonly property bool dark: appRoot.darkMode
+                        onDarkChanged: requestPaint()
+                        onPaint: {
+                            var ctx = getContext("2d"), c = width / 2, r = parent.width / 2
+                            ctx.reset()
+                            // Hairline outside the disc: sides dark, top and bottom clear.
+                            var shade = ctx.createConicalGradient(c, c, 0)
+                            var k = dark ? 0.62 : 0.16
+                            shade.addColorStop(0.0, Qt.rgba(0, 0, 0, k)); shade.addColorStop(0.25, Qt.rgba(0, 0, 0, 0))
+                            shade.addColorStop(0.5, Qt.rgba(0, 0, 0, k)); shade.addColorStop(0.75, Qt.rgba(0, 0, 0, 0))
+                            shade.addColorStop(1.0, Qt.rgba(0, 0, 0, k))
+                            ctx.strokeStyle = shade; ctx.lineWidth = 1
+                            ctx.beginPath(); ctx.arc(c, c, r + 0.5, 0, 2 * Math.PI); ctx.stroke()
+                            // Specular rim just inside: top and bottom bright, sides clear.
+                            var rim = ctx.createConicalGradient(c, c, 0)
+                            var s = dark ? 0.27 : 0.9
+                            rim.addColorStop(0.0, Qt.rgba(1, 1, 1, 0)); rim.addColorStop(0.25, Qt.rgba(1, 1, 1, s))
+                            rim.addColorStop(0.5, Qt.rgba(1, 1, 1, 0)); rim.addColorStop(0.75, Qt.rgba(1, 1, 1, s))
+                            rim.addColorStop(1.0, Qt.rgba(1, 1, 1, 0))
+                            ctx.strokeStyle = rim; ctx.lineWidth = 1.2
+                            ctx.beginPath(); ctx.arc(c, c, r - 0.6, 0, 2 * Math.PI); ctx.stroke()
+                            // Sheen 6 pt into the top and bottom.
+                            var sheen = ctx.createLinearGradient(0, c - r, 0, c + r)
+                            var e = dark ? 0.05 : 0.12
+                            sheen.addColorStop(0, Qt.rgba(1, 1, 1, e)); sheen.addColorStop(6 / 36, Qt.rgba(1, 1, 1, 0))
+                            sheen.addColorStop(30 / 36, Qt.rgba(1, 1, 1, 0)); sheen.addColorStop(1, Qt.rgba(1, 1, 1, e))
+                            ctx.fillStyle = sheen
+                            ctx.beginPath(); ctx.arc(c, c, r - 1.2, 0, 2 * Math.PI); ctx.fill()
+                        }
+                    }
+                    // Traced glyph on the whole 1024 canvas (84 % wide): 24 px box = 20 px glyph.
+                    // Even, like the 36 px button: a 23 px box left 6.5 px a side, and the
+                    // half pixel was dropped, so the glyph sat 0.5 px left and 0.5 px high.
+                    SymbolImage { id: collapseSidebarSymbol; anchors.centerIn: parent; width: 24; height: 24; symbol: appRoot.sidebarSymbol("sidebar.collapse"); tint: appRoot.darkMode ? "white" : appRoot.ink }
                     // Apple Music-style collapse icon (sidebar currently open).
                     Canvas {
                         id: collapseSidebarIcon
@@ -5336,9 +7931,10 @@ ApplicationWindow {
                             Item {
                                 width:24; height:parent.height
                                 readonly property string symbolName: modelData === "Launch" ? "play.fill" : modelData === "Download" ? "arrow.down.circle" : "gearshape"
-                                // SF Symbols on macOS, bundled stand-ins elsewhere (Frontend.cpp).
-                                SymbolImage { id: navSymbol; anchors.centerIn:parent; width:19; height:19
-                                    symbol: parent.symbolName; tint: appRoot.accent }
+                                // SF Symbols on macOS, bundled stand-ins elsewhere (Frontend.cpp),
+                                // traced from the macOS sidebar in a 28 pt box (same size there).
+                                SymbolImage { id: navSymbol; anchors.centerIn:parent; width:28; height:28
+                                    symbol: appRoot.sidebarSymbol(parent.symbolName); tint: appRoot.accent }
                                 GlassText { anchors.centerIn:parent; visible:navSymbol.status!==Image.Ready
                                     text:modelData==="Launch"?"▶":modelData==="Download"?"↓":"⚙"; color:appRoot.accent }
                             }
@@ -5346,9 +7942,10 @@ ApplicationWindow {
                                 height: parent.height
                                 verticalAlignment: Text.AlignVCenter
                                 text: appRoot.tr(modelData)
-                                color: appRoot.activePage === modelData ? appRoot.accentLabel : appRoot.navigationText
+                                // As on the iPad: the capsule marks the selected row; its label keeps
+                                // the colour and weight of the others.
+                                color: appRoot.navigationText
                                 font.pixelSize: 14
-                                font.bold: appRoot.activePage === modelData
                             }
                         }
                         // Pending update: the iPadOS badge at the trailing edge of Settings.
@@ -5402,11 +7999,14 @@ ApplicationWindow {
                                         color: current ? (appRoot.darkMode ? "#1AFFFFFF" : "#12000000")
                                                : categoryHover.hovered ? (appRoot.darkMode ? "#0DFFFFFF" : "#0A000000") : "transparent"
                                         Accessible.role: Accessible.Button; Accessible.name: modelData
+                                        SymbolImage {
+                                            x: 29; width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter
+                                            symbol: appRoot.sidebarSymbol(appRoot.downloadCategorySymbols[modelData] || "cube"); tint: appRoot.accent
+                                        }
                                         GlassText {
-                                            x: 46; width: parent.width - 54; anchors.verticalCenter: parent.verticalCenter
+                                            x: 62; width: parent.width - 70; anchors.verticalCenter: parent.verticalCenter
                                             text: appRoot.tr(modelData); elide: Text.ElideRight; font.pixelSize: 13
-                                            font.bold: parent.current
-                                            color: parent.current ? appRoot.accentLabel : appRoot.navigationText
+                                            color: appRoot.navigationText
                                         }
                                         HoverHandler { id: categoryHover; cursorShape: Qt.PointingHandCursor }
                                         TapHandler { onTapped: appRoot.openDownloadCategory(modelData) }
@@ -5463,84 +8063,102 @@ ApplicationWindow {
 
                 Column {
                     id: instanceRows
+                    // Where the rows start in the sidebar's list; read again when the list changes height.
+                    readonly property real listTop: { sidebarScroll.contentHeight; return mapToItem(sidebarScroll.contentItem, 0, 0).y }
                     visible: appRoot.sidebarInstancesExpanded
                     width: parent.width
                     spacing: 3
 
                     Repeater {
                         model: appRoot.sidebarDisplayRows()
-                        delegate: SidebarControl {
+                        // As the Launch page's cards (CardSlot): a row is built when it is
+                        // needed, not one per instance while the window starts.
+                        delegate: Loader {
                             required property var modelData
                             required property int index
                             width: sidebar.width - 44
                             height: modelData.type === "header" ? 28 : 35
-                            radius: height / 2
-                            opacity: appRoot.draggedInstanceKey === modelData.key ? 0.5 : 1
-                            nativeSelected: appRoot.selectedCardKeys.indexOf(modelData.key)>=0
-                            fallbackColor: appRoot.selectedCardKeys.indexOf(modelData.key)>=0 ? (appRoot.darkMode ? "#20FFFFFF" : "#18000000") : "transparent"
-                            // Same selected glass as the navigation rows: no outline,
-                            // which drew a dark box over the glass.
-                            border.width: 0
-                            RoundedInstanceImage {
-                                visible: modelData.type !== "header"
-                                x: 12; anchors.verticalCenter: parent.verticalCenter
-                                width: 24; height: 24
-                                defaultArtwork:!modelData.background
-                                source: modelData.type === "header" ? "" : modelData.background || appRoot.defaultCardArt(modelData)
-                                placement: modelData.type === "header" ? ({}) : appRoot.artworkPlacement(modelData.key)
-                            }
-                            GlassText {
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left
-                                anchors.leftMargin: modelData.type === "header" ? 12 : 46
-                                width: parent.width - 58; elide: Text.ElideRight
-                                text: appRoot.tr(modelData.label)
-                                color: modelData.type === "header" ? appRoot.muted : (appRoot.selectedCardKeys.indexOf(modelData.key)>=0 ? appRoot.accentLabel : appRoot.navigationText)
-                                font.bold: modelData.type === "header" || appRoot.selectedCardKeys.indexOf(modelData.key)>=0
-                                font.pixelSize: modelData.type === "header" ? 12 : 13
-                            }
-                            NativeChevron {
-                                visible: modelData.type === "header"
-                                anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                                symbol: appRoot.collapsedInstanceGroups.indexOf(modelData.groupId)>=0 ? "chevron.right" : "chevron.down"
-                            }
-                            Rectangle {
-                                x: 6; y: -2; width: parent.width - 12; height: 2
-                                color: appRoot.accent
-                                visible: appRoot.draggedInstanceKey.length > 0 && modelData.type!=="header" && appRoot.instanceDropSlot === appRoot.sidebarOrderIndex(modelData.key)
-                            }
-                            Rectangle {
-                                x: 6; y: parent.height + 1; width: parent.width - 12; height: 2
-                                color: appRoot.accent
-                                visible: appRoot.draggedInstanceKey.length > 0 && modelData.type!=="header" && appRoot.instanceDropSlot === appRoot.sidebarOrderIndex(modelData.key)+1
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                preventStealing: modelData.type!=="header"
-                                cursorShape: modelData.type!=="header" ? (pressed?Qt.ClosedHandCursor:Qt.OpenHandCursor) : Qt.PointingHandCursor
-                                property real pressY: 0
-                                onPressed: function(mouse){pressY=mapToItem(null,mouse.x,mouse.y).y}
-                                onPositionChanged: function(mouse) {
-                                    if(!pressed || !(pressedButtons & Qt.LeftButton) || modelData.type==="header")return
-                                    var point=mapToItem(null,mouse.x,mouse.y)
-                                    if(Math.abs(point.y-pressY)>6 || appRoot.draggedInstanceKey.length){appRoot.draggedInstanceKey=modelData.key;appRoot.updateInstanceDrop(point.y)}
+                            // Planned from the index: new rows are not laid out yet.
+                            readonly property real rowTop: instanceRows.listTop + index * 38 - sidebarScroll.contentY
+                            readonly property bool shown: appRoot.macNativeGlue
+                                || (appRoot.sidebarInstancesExpanded && appRoot.sidebarProgress > 0 && rowTop > -600 && rowTop < sidebarScroll.height + 600)
+                            readonly property bool near: shown || appRoot.pagesWarm
+                            property bool built: false
+                            function want() { if (shown) built = true; else if (near && !built) appRoot.buildCardLater(this) }
+                            onShownChanged: want()
+                            onNearChanged: want()
+                            Component.onCompleted: want()
+                            Component.onDestruction: appRoot.dropCardToBuild(this)
+                            active: built
+                            sourceComponent: SidebarControl {
+                                radius: height / 2
+                                opacity: appRoot.draggedInstanceKey === modelData.key ? 0.5 : 1
+                                nativeSelected: appRoot.selectedCardKeys.indexOf(modelData.key)>=0
+                                fallbackColor: appRoot.selectedCardKeys.indexOf(modelData.key)>=0 ? (appRoot.darkMode ? "#20FFFFFF" : "#18000000") : "transparent"
+                                // Same selected glass as the navigation rows: no outline,
+                                // which drew a dark box over the glass.
+                                border.width: 0
+                                RoundedInstanceImage {
+                                    visible: modelData.type !== "header"
+                                    x: 12; anchors.verticalCenter: parent.verticalCenter
+                                    width: 24; height: 24
+                                    defaultArtwork:!modelData.background
+                                    source: modelData.type === "header" ? "" : modelData.background || appRoot.defaultCardArt(modelData)
+                                    placement: modelData.type === "header" ? ({}) : appRoot.artworkPlacement(modelData.key)
                                 }
-                                onReleased: function(mouse) {
-                                    if(mouse.button!==Qt.LeftButton)return
-                                    var key=appRoot.draggedInstanceKey,slot=appRoot.instanceDropSlot
-                                    appRoot.draggedInstanceKey="";appRoot.instanceDropSlot=-1
-                                    if(key.length)appRoot.commitInstanceDrop(key,slot)
-                                    else if(modelData.type==="header")appRoot.toggleSidebarGroup(modelData.groupId)
-                                    else appRoot.selectCanvasCard(modelData,mouse.modifiers,appRoot.sidebarDisplayRows().filter(function(r){return r.type==="instance"}))
+                                GlassText {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: modelData.type === "header" ? 12 : 46
+                                    width: parent.width - 58; elide: Text.ElideRight
+                                    text: appRoot.tr(modelData.label)
+                                    color: modelData.type === "header" ? appRoot.muted : (appRoot.selectedCardKeys.indexOf(modelData.key)>=0 ? appRoot.accentLabel : appRoot.navigationText)
+                                    font.bold: modelData.type === "header" || appRoot.selectedCardKeys.indexOf(modelData.key)>=0
+                                    font.pixelSize: modelData.type === "header" ? 12 : 13
                                 }
-                                onClicked: function(mouse) {
-                                    if(mouse.button!==Qt.RightButton || modelData.type==="header")return
-                                    var point=mapToItem(appRoot.contentItem,mouse.x,mouse.y)
-                                    appRoot.openCardMenu(modelData,point.x,point.y)
+                                NativeChevron {
+                                    visible: modelData.type === "header"
+                                    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                                    symbol: appRoot.collapsedInstanceGroups.indexOf(modelData.groupId)>=0 ? "chevron.right" : "chevron.down"
                                 }
-                                onDoubleClicked: function(mouse){if(mouse.button===Qt.LeftButton && modelData.type!=="header")appRoot.activateCard(modelData)}
-                                onCanceled: {appRoot.draggedInstanceKey="";appRoot.instanceDropSlot=-1}
+                                Rectangle {
+                                    x: 6; y: -2; width: parent.width - 12; height: 2
+                                    color: appRoot.accent
+                                    visible: appRoot.draggedInstanceKey.length > 0 && modelData.type!=="header" && appRoot.instanceDropSlot === appRoot.sidebarOrderIndex(modelData.key)
+                                }
+                                Rectangle {
+                                    x: 6; y: parent.height + 1; width: parent.width - 12; height: 2
+                                    color: appRoot.accent
+                                    visible: appRoot.draggedInstanceKey.length > 0 && modelData.type!=="header" && appRoot.instanceDropSlot === appRoot.sidebarOrderIndex(modelData.key)+1
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    preventStealing: modelData.type!=="header"
+                                    cursorShape: modelData.type!=="header" ? (pressed?Qt.ClosedHandCursor:Qt.OpenHandCursor) : Qt.PointingHandCursor
+                                    property real pressY: 0
+                                    onPressed: function(mouse){pressY=mapToItem(null,mouse.x,mouse.y).y}
+                                    onPositionChanged: function(mouse) {
+                                        if(!pressed || !(pressedButtons & Qt.LeftButton) || modelData.type==="header")return
+                                        var point=mapToItem(null,mouse.x,mouse.y)
+                                        if(Math.abs(point.y-pressY)>6 || appRoot.draggedInstanceKey.length){appRoot.draggedInstanceKey=modelData.key;appRoot.updateInstanceDrop(point.y)}
+                                    }
+                                    onReleased: function(mouse) {
+                                        if(mouse.button!==Qt.LeftButton)return
+                                        var key=appRoot.draggedInstanceKey,slot=appRoot.instanceDropSlot
+                                        appRoot.draggedInstanceKey="";appRoot.instanceDropSlot=-1
+                                        if(key.length)appRoot.commitInstanceDrop(key,slot)
+                                        else if(modelData.type==="header")appRoot.toggleSidebarGroup(modelData.groupId)
+                                        else appRoot.selectCanvasCard(modelData,mouse.modifiers,appRoot.sidebarDisplayRows().filter(function(r){return r.type==="instance"}))
+                                    }
+                                    onClicked: function(mouse) {
+                                        if(mouse.button!==Qt.RightButton || modelData.type==="header")return
+                                        var point=mapToItem(appRoot.contentItem,mouse.x,mouse.y)
+                                        appRoot.openCardMenu(modelData,point.x,point.y)
+                                    }
+                                    onDoubleClicked: function(mouse){if(mouse.button===Qt.LeftButton && modelData.type!=="header")appRoot.activateCard(modelData)}
+                                    onCanceled: {appRoot.draggedInstanceKey="";appRoot.instanceDropSlot=-1}
+                                }
                             }
                         }
                     }
@@ -5565,8 +8183,8 @@ ApplicationWindow {
                             Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 24; height: 24
-                                SymbolImage { id: quickDownloadSymbol; anchors.centerIn: parent; width: 19; height: 19
-                                    symbol: "arrow.down.to.line"; tint: appRoot.accent }
+                                SymbolImage { id: quickDownloadSymbol; anchors.centerIn: parent; width: 22; height: 22
+                                    symbol: appRoot.sidebarSymbol("arrow.down.to.line"); tint: appRoot.accent }
                                 GlassText { anchors.centerIn: parent; visible: quickDownloadSymbol.status !== Image.Ready
                                     text: "↓"; color: appRoot.accent; font.pixelSize: 18 }
                             }
@@ -5574,8 +8192,7 @@ ApplicationWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: parent.width - 64
                                 text: appRoot.tr("Quick Download")
-                                color: appRoot.sidebarQuickDownloadExpanded ? appRoot.accentLabel : appRoot.navigationText
-                                font.bold: appRoot.sidebarQuickDownloadExpanded
+                                color: appRoot.navigationText
                                 font.pixelSize: 13
                             }
                             NativeChevron {
@@ -5677,6 +8294,8 @@ ApplicationWindow {
             }
             }
         }
+        } // sidebarBody
+        } // sidebarClip
     }
 
     Timer {
@@ -5723,10 +8342,12 @@ ApplicationWindow {
         id: sidebarAccountFooter
         nativeRole: "accountContents"
         z: 67
-        visible: appRoot.sidebarProgress > 0.001
-        enabled: appRoot.sidebarProgress > 0.85
-        // Match the sidebar and its native glass during the entire transition.
-        opacity: Math.min(1, appRoot.sidebarProgress * 1.7)
+        visible: sidebar.visible
+        enabled: sidebar.enabled
+        // Match the sidebar and its native glass during the entire transition. With the
+        // bar-to-rail morph it sits below the growing glass until late: in last, out first.
+        opacity: sidebar.morphs ? Math.max(0, Math.min(1, (appRoot.sidebarMorphY - 0.75) / 0.2))
+                                : Math.min(1, appRoot.sidebarProgress * 1.7)
         x: sidebar.x + 22
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 20
@@ -5746,6 +8367,7 @@ ApplicationWindow {
                 width: 41; height: 41; radius: 20.5
                 anchors.verticalCenter: parent.verticalCenter
                 fallbackColor: appRoot.darkMode ? "#527FA0C4" : "#9ED5EBFC"
+                Rectangle { anchors.fill: parent; anchors.margins: 3; radius: width / 2; visible: appRoot.customWindowChrome && !appRoot.darkMode; color: "#7D93A8" } // the default picture is white
                 Image { anchors.centerIn: parent; width: 29; height: 29; source: macWindowMetrics.defaultAccountAvatar; fillMode: Image.PreserveAspectFit }
             }
             Column {
@@ -5769,24 +8391,31 @@ ApplicationWindow {
     // Glass Lab, and only while the tuned frost actually mixes it in.
     // textureSize must be explicit: LiquidGlass reads it for its edge clamp,
     // and an automatic size reports 0x0, which pins sampling to the centre.
-    readonly property real glassPixelRatio: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
+    // Performance mode: 1x captures, a quarter of the pixels at 200 %.
+    readonly property real glassPixelRatio: performanceMode ? 1 : (Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1)
     ShaderEffectSource {
         id: wallpaperSharpTexture
+        format: appRoot.bufferFormat
         width: backgroundLayer.width; height: backgroundLayer.height
         textureSize: Qt.size(Math.max(1, Math.ceil(width * appRoot.glassPixelRatio)), Math.max(1, Math.ceil(height * appRoot.glassPixelRatio)))
         sourceItem: appRoot.liquidGlass ? backgroundLayer : null
         live: appRoot.liquidGlass
         hideSource: false; visible: false; smooth: true
     }
+    // Performance mode: the page capture (sceneSharpTexture) is half size,
+    // and both blurs run at half size (the frost textures are half size
+    // anyway) with half the radius in their pixels, so they look the same.
+    readonly property real glassCaptureScale: performanceMode ? 0.5 : 1
     MultiEffect {
         id: wallpaperBlur
-        width: backgroundLayer.width; height: backgroundLayer.height
+        width: Math.max(1, Math.ceil(backgroundLayer.width * appRoot.glassCaptureScale)); height: Math.max(1, Math.ceil(backgroundLayer.height * appRoot.glassCaptureScale))
         source: wallpaperSharpTexture
-        blurEnabled: true; blur: glassTuning.effectiveBlur; blurMax: 40
+        blurEnabled: true; blur: glassTuning.effectiveBlur; blurMax: appRoot.performanceMode ? 32 : 40
         autoPaddingEnabled: false; visible: false
     }
     ShaderEffectSource {
         id: wallpaperFrostTexture
+        format: appRoot.bufferFormat
         // Also without frost: the plain-blur controls on glass panes use it.
         readonly property bool active: appRoot.liquidGlass && !glassTuning.reducedTransparency
         sourceItem: active ? wallpaperBlur : null
@@ -5796,21 +8425,29 @@ ApplicationWindow {
     }
     ShaderEffectSource {
         id: sceneSharpTexture
+        format: appRoot.bufferFormat
         width: contentScene.width; height: contentScene.height
-        textureSize: Qt.size(Math.max(1, Math.ceil(width * appRoot.glassPixelRatio)), Math.max(1, Math.ceil(height * appRoot.glassPixelRatio)))
+        // Performance mode: half size. Redrawing the pages into it is most of
+        // what Liquid Glass costs on a weak GPU (the pages change as they scroll).
+        textureSize: Qt.size(Math.max(1, Math.ceil(width * appRoot.glassPixelRatio * appRoot.glassCaptureScale)), Math.max(1, Math.ceil(height * appRoot.glassPixelRatio * appRoot.glassCaptureScale)))
         sourceItem: appRoot.liquidGlass ? contentScene : null
         live: appRoot.liquidGlass
-        hideSource: false; visible: false; smooth: true
+        // Shown by sceneDisplay instead of the scene itself (see there).
+        hideSource: appRoot.sceneDrawnOnce; visible: false; smooth: true
     }
     MultiEffect {
         id: sceneBlur
-        width: contentScene.width; height: contentScene.height
+        // Always at half size, as in performance mode (half the radius in its pixels:
+        // it looks the same): its result is kept at half size anyway (sceneFrostTexture),
+        // and it is redone every frame the scene moves (~0.2 ms of a sidebar slide).
+        width: Math.max(1, Math.ceil(contentScene.width / 2)); height: Math.max(1, Math.ceil(contentScene.height / 2))
         source: sceneSharpTexture
-        blurEnabled: true; blur: glassTuning.effectiveBlur; blurMax: 40
+        blurEnabled: true; blur: glassTuning.effectiveBlur; blurMax: 32
         autoPaddingEnabled: false; visible: false
     }
     ShaderEffectSource {
         id: sceneFrostTexture
+        format: appRoot.bufferFormat
         // Always with Liquid Glass: the plain-blur controls (dock button) use it.
         readonly property bool active: appRoot.liquidGlass && !glassTuning.reducedTransparency
         sourceItem: active ? sceneBlur : null
@@ -5831,6 +8468,7 @@ ApplicationWindow {
     }
     ShaderEffectSource {
         id: wallpaperSoftTexture
+        format: appRoot.bufferFormat
         readonly property bool active: wallpaperFrostTexture.active && appRoot.cardGlassBlur > 0.5
         sourceItem: active ? wallpaperSoftBlur : null
         textureSize: Qt.size(wallpaperSoftBlur.width, wallpaperSoftBlur.height)
@@ -5846,6 +8484,7 @@ ApplicationWindow {
     }
     ShaderEffectSource {
         id: sceneSoftTexture
+        format: appRoot.bufferFormat
         readonly property bool active: sceneFrostTexture.active && appRoot.cardGlassBlur > 0.5
         sourceItem: active ? sceneSoftBlur : null
         textureSize: Qt.size(sceneSoftBlur.width, sceneSoftBlur.height)
@@ -5864,6 +8503,7 @@ ApplicationWindow {
     }
     ShaderEffectSource {
         id: menuFrostTexture
+        format: appRoot.bufferFormat
         readonly property bool active: appRoot.liquidGlass && appRoot.openGlassMenus > 0
         sourceItem: active ? menuBlur : null
         textureSize: Qt.size(Math.max(1, Math.ceil(contentScene.width / 2)), Math.max(1, Math.ceil(contentScene.height / 2)))
@@ -5968,6 +8608,8 @@ ApplicationWindow {
     GlassPane {
         id: bottomDock
         objectName: "bottomDock"
+        primaryGlass: true
+        holdsText: true
         backdropBlur: false // Never enable old per-panel sourceRect blur.
         // A separate, aligned full-window compositor sits behind this pane.
         // Keep sampled background text as soft shapes, never as a second
@@ -6006,9 +8648,10 @@ ApplicationWindow {
                 x: (bottomDock.height - height) / 2 + 7
                 anchors.verticalCenter: parent.verticalCenter
                 width: 46; height: 46; radius: 14
-                // Opaque tile under the artwork (the default art's tint is translucent).
-                color: appRoot.darkMode ? "#2C2C2E" : "#E5E5EA"
+                // The opaque tile is drawn by RoundedInstanceImage, in its continuous corners.
+                color: "transparent"
                 RoundedInstanceImage {anchors.fill:parent;source:appRoot.selectedDockArtwork;defaultArtwork:appRoot.selectedDockDefaultArtwork;cornerRadius:14
+                    backing: appRoot.darkMode ? "#2C2C2E" : "#E5E5EA"
                     placement:appRoot.selectedDockCard ? appRoot.artworkPlacement(appRoot.selectedDockCard.key) : ({})}
                 // Open picker: the artwork turns into a close glyph (a chevron in
                 // an outlined square), as a macOS Dock stack while it is open.
@@ -6030,9 +8673,10 @@ ApplicationWindow {
             Column {
                 anchors.left: dockInstanceIcon.right; anchors.leftMargin: 14
                 anchors.right: dockLaunchButton.left; anchors.rightMargin: 12
-                anchors.verticalCenter: parent.verticalCenter; spacing: 4
-                GlassText { text: appRoot.selectedLabel(); color: ink; font.bold: true; font.pixelSize: 14; width: parent.width; elide: Text.ElideRight }
-                GlassText { text: appRoot.selectedVersion(); color: muted; font.pixelSize: 11; width: parent.width; elide: Text.ElideRight }
+                anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                // As the iPad's playback bar: both lines in pure white (light: black), only the weight differs.
+                GlassText { text: appRoot.selectedLabel(); color: appRoot.darkMode ? "white" : "black"; font.bold: true; font.pixelSize: 14; width: parent.width; elide: Text.ElideRight }
+                GlassText { text: appRoot.selectedVersion(); color: appRoot.darkMode ? "white" : "black"; font.pixelSize: 13; width: parent.width; elide: Text.ElideRight }
             }
             GlassPane {
                 id: dockLaunchButton
@@ -6234,9 +8878,9 @@ ApplicationWindow {
                     width: 48; height: 48
                     scale: fanArea.pressed ? 0.92 : fanArea.containsMouse ? 1.08 : 1
                     Behavior on scale { enabled: !glassTuning.reducedMotion; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.002 } }
-                    // Opaque tile: the default artwork's tint is translucent.
-                    Rectangle { anchors.fill: parent; radius: 12; color: appRoot.darkMode ? "#2C2C2E" : "#E5E5EA" }
+                    // Opaque tile (the default artwork's tint is translucent): RoundedInstanceImage's backing.
                     RoundedInstanceImage { anchors.fill: parent; source: fanItem.modelData.art; defaultArtwork: fanItem.modelData.defaultArt; cornerRadius: 12
+                        backing: appRoot.darkMode ? "#2C2C2E" : "#E5E5EA"
                         placement: appRoot.artworkPlacement(fanItem.modelData.key) }
                     Rectangle {
                         visible: fanItem.selected
@@ -6420,8 +9064,80 @@ ApplicationWindow {
         id: assetList
         property string bucket: "mods"
         readonly property var entries: appRoot.editingMetadata[bucket]||[]
+        readonly property string instanceKey: appRoot.editingInstanceKey
+        readonly property string query: assetSearch.text.trim().toLowerCase()
+        readonly property var matchingEntries: query.length ? entries.filter(function(entry) {
+            return [entry.name, entry.fileName, entry.version].some(function(value) {
+                return String(value || "").toLowerCase().includes(assetList.query)
+            })
+        }) : entries
+        onInstanceKeyChanged: assetSearch.clear()
         readonly property bool canUpdate: appRoot.coreEditing && !!appRoot.editorDownloadCategories[bucket]
         readonly property string addText: appRoot.editorDownloadCategories[bucket] ? appRoot.tr("Add from File…") : appRoot.coreEditing && (bucket==="worlds" || bucket==="screenshots")?appRoot.tr("Open folder…"):appRoot.tr("Add…")
+        Shortcut {
+            sequences: [StandardKey.Find]
+            enabled: appRoot.activePage === "Instance" && assetList.visible
+            onActivated: {
+                assetSearch.forceActiveFocus()
+                assetSearch.selectAll()
+            }
+        }
+        SearchField {
+            id: assetSearch
+            objectName: "editorAssetSearch-" + assetList.bucket
+            parent: appRoot.customWindowChrome ? windowsAssetSearchSlot : assetSearchSlot
+            anchors.fill: parent
+            placeholderText: appRoot.tr("Search")
+            Accessible.name: placeholderText
+            rightPadding: clearAssetSearch.visible ? 40 : 14
+            Keys.onEscapePressed: function(event) {
+                event.accepted = text.length > 0
+                if (event.accepted)
+                    clear()
+            }
+            background: GlassSurface {
+                radius: height / 2
+                liquidGlass: glassTuning.materialVisible && !glassTuning.reducedTransparency && !glassTuning.increaseContrast
+                forcePlainBlur: true
+                softPlainBlur: true
+                color: glassTuning.reducedTransparency || glassTuning.increaseContrast ? appRoot.popupSurface : appRoot.fieldFill
+                Rectangle {
+                    anchors.fill: parent
+                    radius: parent.radius
+                    color: "transparent"
+                    border.color: assetSearch.activeFocus ? appRoot.accent
+                                  : glassTuning.increaseContrast ? (appRoot.darkMode ? "#80FFFFFF" : "#66000000")
+                                  : appRoot.darkMode ? "#24FFFFFF" : "#1F000000"
+                }
+            }
+            ToolButton {
+                id: clearAssetSearch
+                objectName: "editorAssetSearchClear"
+                visible: assetSearch.text.length > 0
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.rightMargin: 4
+                width: 32; height: 32
+                Accessible.name: appRoot.tr("Reset")
+                onClicked: {
+                    assetSearch.clear()
+                    assetSearch.forceActiveFocus()
+                }
+                background: Rectangle {
+                    anchors.centerIn: parent
+                    width: 17; height: 17; radius: width / 2
+                    color: clearAssetSearch.down || clearAssetSearch.hovered ? appRoot.ink : appRoot.muted
+                    border.width: clearAssetSearch.visualFocus ? 2 : 0
+                    border.color: appRoot.accent
+                    SymbolImage {
+                        anchors.centerIn: parent
+                        width: 9; height: 9; symbol: "xmark"
+                        tint: appRoot.darkMode ? "#1C1C1E" : "white"
+                    }
+                }
+                contentItem: Item {}
+            }
+        }
         ColumnLayout {
             visible: !appRoot.customWindowChrome
             anchors.fill: parent; anchors.margins: 16; spacing: 12
@@ -6432,7 +9148,14 @@ ApplicationWindow {
                 GlassText { text: appRoot.tr(appRoot.editorTab); color: appRoot.ink; font.pixelSize: 20; font.bold: true; Layout.fillWidth: true }
                 GroupButton { visible: !!appRoot.editorDownloadCategories[bucket]; text: appRoot.tr("Download"); onClicked: appRoot.downloadForEditor(bucket) }
                 GroupButton { visible: assetList.canUpdate; text: appRoot.tr("Update"); onClicked: appRoot.checkEditorUpdates(bucket) }
+                GroupButton { visible: bucket === "mods" && !!appRoot.editorRollback.set; text: appRoot.tr("Undo Update"); onClicked: undoUpdateSheet.open() }
+                GroupButton { visible: bucket === "worlds"; text: appRoot.tr("Backups"); onClicked: worldBackupSheet.begin(appRoot.editingInstanceKey) }
                 GroupButton { text: assetList.addText; onClicked: appRoot.openEditorAssets(bucket) }
+            }
+            Item {
+                id: assetSearchSlot
+                Layout.fillWidth: true
+                Layout.preferredHeight: assetSearch.implicitHeight
             }
             ListView {
                 id:editorAssetViewport
@@ -6440,10 +9163,14 @@ ApplicationWindow {
                 ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
                 displayMarginBeginning:height;displayMarginEnd:height
                 Layout.fillWidth: true; Layout.fillHeight: true; clip: !macWindowMetrics.nativeGlassDock; spacing: 8
-                model: appRoot.customWindowChrome ? [] : assetList.entries
+                model: appRoot.customWindowChrome ? [] : assetList.matchingEntries
                 delegate: EditorAssetRow { bucket: assetList.bucket }
             }
-            GlassText { visible: !assetList.entries.length; text: appRoot.tr("No entries found"); color: appRoot.muted }
+            GlassText {
+                visible: !assetList.matchingEntries.length
+                text: assetList.query.length ? appRoot.tr("No matches · Try another search") : appRoot.tr("No entries found")
+                color: appRoot.muted
+            }
         }
         // Windows: the rows run to the pane's top and bottom edges. Under the
         // header they show blurred (macOS scroll edge effect), as in the log.
@@ -6451,567 +9178,552 @@ ApplicationWindow {
             id: assetPage
             visible: appRoot.customWindowChrome
             anchors.fill: parent
-            readonly property real headerHeight: 64
+            readonly property real actionRowHeight: 64
+            readonly property real headerHeight: actionRowHeight + assetSearch.implicitHeight + 10
+            // The blur reaches a little under the search field (as the Download page's).
+            readonly property real edgeHeight: Math.round(actionRowHeight + assetSearch.implicitHeight + 14)
             ListView {
                 id: windowsAssetList
+                objectName: "windowsEditorAssetViewport"
                 anchors.fill: parent
                 topMargin: assetPage.headerHeight + 8; bottomMargin: 16
                 clip: true; spacing: 8
                 boundsBehavior: Flickable.StopAtBounds
-                displayMarginBeginning: assetPage.headerHeight
-                model: appRoot.customWindowChrome ? assetList.entries : []
+                displayMarginBeginning: assetPage.edgeHeight
+                model: appRoot.customWindowChrome ? assetList.matchingEntries : []
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; topPadding: assetPage.headerHeight + 4; bottomPadding: 16; rightPadding: 4 }
                 delegate: EditorAssetRow { bucket: assetList.bucket; inset: 16 }
                 layer.enabled: assetPage.visible
-                layer.effect: MultiEffect { maskEnabled: true; maskSource: assetFadeMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
+                layer.effect: MultiEffect { maskEnabled: true; maskSource: assetListMask; maskThresholdMin: 0.5 }
             }
-            // Mask for the sharp rows: the pane's rounded shape, hidden under
-            // the header and fading in at the separator.
-            Rectangle {
-                id: assetFadeMask
-                width: windowsAssetList.width; height: windowsAssetList.height
-                radius: assetList.radius
-                visible: false; layer.enabled: true
-                gradient: Gradient {
-                    GradientStop { position: 0; color: "transparent" }
-                    GradientStop { position: Math.max(0, assetPage.headerHeight / Math.max(1, windowsAssetList.height)); color: "transparent" }
-                    GradientStop { position: Math.min(1, (assetPage.headerHeight + 8) / Math.max(1, windowsAssetList.height)); color: "white" }
-                    GradientStop { position: 1; color: "white" }
-                }
-            }
-            // Blurred copy of the rows under the header, inside the pane's top corners.
+            // The sharp rows start where the progressive blur above reaches nothing.
             Item {
-                width: parent.width; height: assetPage.headerHeight; clip: true
-                Item {
-                    width: parent.width; height: parent.height + 30
-                    layer.enabled: assetPage.visible; layer.smooth: true
-                    layer.effect: ContinuousClip { radius: 24 }
-                    ShaderEffectSource {
-                        id: assetEdgeSource
-                        width: parent.width; height: assetPage.headerHeight
-                        sourceItem: assetPage.visible ? windowsAssetList.contentItem : null
-                        sourceRect: Qt.rect(0, windowsAssetList.contentY, parent.width, assetPage.headerHeight)
-                        live: true; hideSource: false; visible: false
-                    }
-                    MultiEffect {
-                        width: parent.width; height: assetPage.headerHeight
-                        source: assetEdgeSource
-                        blurEnabled: true; blur: 1.0; blurMax: 40
-                        autoPaddingEnabled: false
-                        opacity: 0.85
-                    }
-                }
+                id: assetListMask
+                width: windowsAssetList.width; height: windowsAssetList.height
+                visible: false; layer.enabled: true
                 Rectangle {
-                    anchors.bottom: parent.bottom; width: parent.width; height: 1
-                    color: appRoot.darkMode ? "#2EFFFFFF" : "#1F000000"
+                    anchors.fill: parent
+                    anchors.topMargin: assetPage.edgeHeight
+                    color: "white"
+                    radius: assetList.radius
+                    topLeftRadius: 0
+                    topRightRadius: 0
                 }
+            }
+            // The rows under the header: a progressive blur toward the pane's top
+            // edge (no divider; user, 2026-12-10), inside the pane's top corners.
+            PaneEdgeBlur {
+                visible: assetPage.visible
+                width: parent.width; height: assetPage.edgeHeight
+                radius: assetList.radius
+                listItem: windowsAssetList.contentItem
+                listRect: Qt.rect(0, windowsAssetList.contentY, width, height)
             }
             RowLayout {
-                x: 16; width: parent.width - 32; height: assetPage.headerHeight
+                x: 16; width: parent.width - 32; height: assetPage.actionRowHeight
                 // The rows' spacing and button width: the last two actions sit
                 // above Open and Remove.
                 spacing: 14
                 GlassText { text: appRoot.tr(appRoot.editorTab); color: appRoot.ink; font.pixelSize: 20; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
                 GroupButton { glass: true; Layout.preferredWidth: appRoot.editorButtonWidth; visible: !!appRoot.editorDownloadCategories[assetList.bucket]; text: appRoot.tr("Download"); onClicked: appRoot.downloadForEditor(assetList.bucket) }
                 GroupButton { glass: true; Layout.preferredWidth: appRoot.editorButtonWidth; visible: assetList.canUpdate; text: appRoot.tr("Update"); onClicked: appRoot.checkEditorUpdates(assetList.bucket) }
+                GroupButton { glass: true; Layout.preferredWidth: appRoot.editorButtonWidth; visible: assetList.bucket === "mods" && !!appRoot.editorRollback.set; text: appRoot.tr("Undo Update"); onClicked: undoUpdateSheet.open() }
+                GroupButton { glass: true; Layout.preferredWidth: appRoot.editorButtonWidth; visible: assetList.bucket === "worlds"; text: appRoot.tr("Backups"); onClicked: worldBackupSheet.begin(appRoot.editingInstanceKey) }
                 GroupButton { glass: true; Layout.preferredWidth: appRoot.editorButtonWidth; text: assetList.addText; onClicked: appRoot.openEditorAssets(assetList.bucket) }
             }
+            Item {
+                id: windowsAssetSearchSlot
+                x: 16; y: assetPage.actionRowHeight
+                width: parent.width - 32; height: assetSearch.implicitHeight
+            }
             GlassText {
-                visible: !assetList.entries.length
+                visible: !assetList.matchingEntries.length
                 x: 16; y: assetPage.headerHeight + 16; width: parent.width - 32; wrapMode: Text.Wrap
-                text: appRoot.tr("No entries found") + (appRoot.editorDropBuckets[assetList.bucket] ? " · " + appRoot.tr("Drop files here to add them") : "")
+                text: assetList.query.length ? appRoot.tr("No matches · Try another search")
+                    : appRoot.tr("No entries found") + (appRoot.editorDropBuckets[assetList.bucket] ? " · " + appRoot.tr("Drop files here to add them") : "")
                 color: appRoot.muted
             }
         }
     }
-    Item {
-        id: instanceEditorPage
-        parent: contentScene
-        visible: appRoot.activePage==="Instance"
-        z: 12
-        x: appRoot.contentLeft+28; y: appRoot.pageTop()
-        width: appRoot.width-x-28; height: appRoot.panelHeight(y)
-        ColumnLayout {
-            anchors.fill: parent; spacing: 14
-            RowLayout {
-                Layout.preferredHeight:36+6*appRoot.sidebarProgress
-                GroupButton { text: appRoot.tr("‹ Back"); onClicked: appRoot.activePage="Launch" }
-                GlassText { text: appRoot.editingRecord?appRoot.editingRecord.label:appRoot.tr("Instance"); color: appRoot.ink; font.pixelSize: 24; font.bold: true; Layout.fillWidth: true }
-                GroupButton {visible:appRoot.coreEditing;text:appRoot.tr("Refresh");onClicked:prismBridge.refreshEditor()}
-            }
-            GlassText {visible:!!appRoot.editingMetadata.error;Layout.fillWidth:true;text:appRoot.editingMetadata.error || "";color:appRoot.accent;wrapMode:Text.Wrap}
-            GlassText {visible:!appRoot.coreEditing;Layout.fillWidth:true;text:appRoot.tr("This card is not linked to installed game files. Open an installed instance to manage its files.");color:appRoot.muted;wrapMode:Text.Wrap}
-            GlassText {visible:appRoot.coreEditing;Layout.fillWidth:true;text:prismBridge.status;color:appRoot.muted;font.pixelSize:11;wrapMode:Text.Wrap}
-            RowLayout {
-                Layout.fillWidth: true; Layout.fillHeight: true; spacing: 14
-                EditorGlassPane {
-                    Layout.preferredWidth: 184; Layout.fillHeight: true
-                    Flickable {
-                        anchors.fill: parent; anchors.margins: 8; clip: !macWindowMetrics.nativeGlassDock
-                        contentHeight: editorNavigation.implicitHeight; contentWidth: width
-                        Column {
-                            id: editorNavigation; width: parent.width; spacing: 4
-                            Repeater {
-                                model: appRoot.editorTabs
-                                delegate: Rectangle {
-                                    required property string modelData
-                                    width: editorNavigation.width; height: 36; radius: 12
-                                    color: appRoot.editorTab===modelData?"#28FFFFFF":"transparent"
-                                    GlassText { anchors.fill: parent; anchors.leftMargin: 10; verticalAlignment: Text.AlignVCenter; text: appRoot.tr(modelData); color: appRoot.editorTab===modelData?appRoot.navigationSelectedText:appRoot.navigationText; font.bold: appRoot.editorTab===modelData; font.pixelSize: 12; elide: Text.ElideRight }
-                                    MouseArea { anchors.fill: parent; onClicked: appRoot.editorTab=modelData }
-                                }
-                            }
-                        }
-                    }
+    // Created on first use, or while idle once the window is up (startup cost).
+    Loader {
+        id: instanceEditorLoader
+        readonly property bool wanted: appRoot.activePage === "Instance"
+        active: appRoot.eagerPages || appRoot.pagesWarm || wanted
+        asynchronous: !appRoot.eagerPages && !wanted
+        sourceComponent: Item {
+            id: instanceEditorPage
+            property alias nameField: editInstanceName
+            property alias versionField: editInstanceVersion
+            property alias notesField: instanceNotes
+            property alias javaField: instanceJava
+            property alias javaArgsField: instanceJavaArgs
+            property alias logControlsArea: logControlsNativeArea
+            property alias memoryArea: instanceMemoryNativeArea
+            Component.onCompleted: appRoot.syncEditorFields()
+            parent: contentScene
+            visible: appRoot.activePage==="Instance"
+            z: 12
+            x: appRoot.contentLeft+28; y: appRoot.pageTop()
+            // Hidden, a page keeps its width: its layouts were re-arranged every frame of a sidebar slide.
+            Binding on width { value: appRoot.width - appRoot.contentLeft - 56; when: appRoot.activePage === "Instance"; restoreMode: Binding.RestoreNone }
+            height: appRoot.panelHeight(y)
+            ColumnLayout {
+                anchors.fill: parent; spacing: 14
+                RowLayout {
+                    Layout.preferredHeight:36+6*appRoot.sidebarProgress
+                    GroupButton { text: appRoot.tr("‹ Back"); onClicked: appRoot.activePage="Launch" }
+                    GlassText { text: appRoot.editingRecord?appRoot.editingRecord.label:appRoot.tr("Instance"); color: appRoot.ink; font.pixelSize: 24; font.bold: true; Layout.fillWidth: true }
+                    GroupButton {visible:appRoot.coreEditing;text:appRoot.tr("Refresh");onClicked:prismBridge.refreshEditor()}
                 }
-                StackLayout {
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    currentIndex: appRoot.editorTabs.indexOf(appRoot.editorTab)
+                GlassText {visible:!!appRoot.editingMetadata.error;Layout.fillWidth:true;text:appRoot.editingMetadata.error || "";color:appRoot.accent;wrapMode:Text.Wrap}
+                GlassText {visible:!appRoot.coreEditing;Layout.fillWidth:true;text:appRoot.tr("This card is not linked to installed game files. Open an installed instance to manage its files.");color:appRoot.muted;wrapMode:Text.Wrap}
+                GlassText {visible:appRoot.coreEditing;Layout.fillWidth:true;text:prismBridge.status;color:appRoot.muted;font.pixelSize:11;wrapMode:Text.Wrap}
+                RowLayout {
+                    Layout.fillWidth: true; Layout.fillHeight: true; spacing: 14
                     EditorGlassPane {
-                        ColumnLayout { anchors.fill:parent; anchors.margins:16; spacing:12
-                            EditorSectionHeader { title: appRoot.tr("Overview"); GlassText { text: appRoot.tr("Overview"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
-                            GlassText { text:appRoot.editingRecord?appRoot.editingRecord.label:""; color:appRoot.ink; font.pixelSize:18; Layout.fillWidth:true; elide:Text.ElideRight }
-                            GlassText { text:appRoot.editingRecord?appRoot.editingRecord.version:""; color:appRoot.muted; Layout.fillWidth:true; wrapMode:Text.Wrap }
-                            Rectangle { Layout.fillWidth:true; height:1; color:appRoot.outline; opacity:0.3 }
-                            GlassText { text:appRoot.editingRecord?(appRoot.editingRecord.hours+appRoot.tr(" hours played · ")+appRoot.editingRecord.launches+appRoot.tr(" launches")):"";color:appRoot.muted }
-                            GlassText { text:appRoot.tr("Memory · ") + appRoot.effectiveMemoryMiB(appRoot.editingInstanceKey) + appRoot.tr(" MiB · ") + (appRoot.editingMetadata.useDefaultMemory!==false?appRoot.tr("Global default"):appRoot.tr("Instance override"));color:appRoot.muted;Layout.fillWidth:true;wrapMode:Text.Wrap }
-                            GlassText { text:((appRoot.editingMetadata.mods||[]).length)+appRoot.tr(" mods · ")+((appRoot.editingMetadata.resourcePacks||[]).length)+appRoot.tr(" resource packs · ")+((appRoot.editingMetadata.shaderPacks||[]).length)+appRoot.tr(" shader packs");color:appRoot.muted;Layout.fillWidth:true;wrapMode:Text.Wrap }
-                            Flow { Layout.fillWidth:true; spacing:12
-                                GroupButton { text:appRoot.tr("Edit details");onClicked:appRoot.editorTab="Version" }
-                                GroupButton { text:appRoot.tr("Runtime settings");onClicked:appRoot.editorTab="Settings" }
-                            }
-                            Item { Layout.fillHeight:true }
-                        }
-                    }
-                    EditorGlassPane {
-                        ColumnLayout {
-                            visible: !appRoot.customWindowChrome
-                            anchors.fill: parent; anchors.margins: 16
-                            EditorSectionHeader {
-                                title: appRoot.tr("Minecraft Log")
-                                GlassText { text: appRoot.tr("Minecraft Log"); color: appRoot.ink; font.pixelSize: 20; font.bold: true }
-                            }
-                            Item { id: logControlsNativeArea; visible:false; Layout.preferredHeight:0 }
-                            EditorLogBody { visible: !appRoot.customWindowChrome; logText: appRoot.editorLogText||appRoot.tr("No Minecraft log available"); wrapLines: appRoot.logWrapLines }
-                        }
-                        // Windows: the log runs the full pane height and scrolls up
-                        // under the header, which shows it blurred (macOS scroll
-                        // edge effect); the sharp text fades out beneath it.
-                        Item {
-                            id: logPage
-                            visible: appRoot.customWindowChrome
-                            anchors.fill: parent
-                            readonly property real headerHeight: 64
-                            property bool copied: false
-                            Timer { id: logCopiedTimer; interval: 1500; onTriggered: logPage.copied = false }
-                            EditorLogBody {
-                                id: windowsLogBody
-                                visible: logPage.visible
-                                anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 16; anchors.bottomMargin: 12
-                                topMargin: logPage.headerHeight
-                                logText: appRoot.editorLogText||appRoot.tr("No Minecraft log available"); wrapLines: appRoot.logWrapLines
-                                layer.enabled: logPage.visible
-                                layer.effect: MultiEffect { maskEnabled: true; maskSource: logFadeMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
-                            }
-                            // Mask for the sharp log: hidden under the header, fading in at the separator.
-                            Rectangle {
-                                id: logFadeMask
-                                width: windowsLogBody.width; height: windowsLogBody.height
-                                visible: false; layer.enabled: true
-                                gradient: Gradient {
-                                    GradientStop { position: 0; color: "transparent" }
-                                    GradientStop { position: Math.max(0, logPage.headerHeight / Math.max(1, windowsLogBody.height)); color: "transparent" }
-                                    GradientStop { position: Math.min(1, (logPage.headerHeight + 8) / Math.max(1, windowsLogBody.height)); color: "white" }
-                                    GradientStop { position: 1; color: "white" }
+                        Layout.preferredWidth: 184; Layout.fillHeight: true
+                        Flickable {
+                            anchors.fill: parent; anchors.margins: 8; clip: !macWindowMetrics.nativeGlassDock
+                            contentHeight: editorNavigation.implicitHeight; contentWidth: width
+                            Column {
+                                id: editorNavigation; width: parent.width; spacing: 4
+                                Repeater {
+                                    model: appRoot.editorTabs
+                                    delegate: Rectangle {
+                                        required property string modelData
+                                        width: editorNavigation.width; height: 36; radius: 12
+                                        color: appRoot.editorTab===modelData?"#28FFFFFF":"transparent"
+                                        GlassText { anchors.fill: parent; anchors.leftMargin: 10; verticalAlignment: Text.AlignVCenter; text: appRoot.tr(modelData); color: appRoot.editorTab===modelData?appRoot.navigationSelectedText:appRoot.navigationText; font.bold: appRoot.editorTab===modelData; font.pixelSize: 12; elide: Text.ElideRight }
+                                        MouseArea { anchors.fill: parent; onClicked: appRoot.editorTab=modelData }
+                                    }
                                 }
                             }
-                            // Blurred copy of the log lines under the header, inside the
-                            // pane's top corners.
+                        }
+                    }
+                    StackLayout {
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        currentIndex: appRoot.editorTabs.indexOf(appRoot.editorTab)
+                        EditorGlassPane {
+                            ColumnLayout { anchors.fill:parent; anchors.margins:16; spacing:12
+                                EditorSectionHeader { title: appRoot.tr("Overview"); GlassText { text: appRoot.tr("Overview"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
+                                GlassText { text:appRoot.editingRecord?appRoot.editingRecord.label:""; color:appRoot.ink; font.pixelSize:18; Layout.fillWidth:true; elide:Text.ElideRight }
+                                GlassText { text:appRoot.editingRecord?appRoot.editingRecord.version:""; color:appRoot.muted; Layout.fillWidth:true; wrapMode:Text.Wrap }
+                                Rectangle { Layout.fillWidth:true; height:1; color:appRoot.outline; opacity:0.3 }
+                                GlassText { text:appRoot.editingRecord?(appRoot.editingRecord.hours+appRoot.tr(" hours played · ")+appRoot.editingRecord.launches+appRoot.tr(" launches")):"";color:appRoot.muted }
+                                GlassText { text:appRoot.tr("Memory · ") + appRoot.effectiveMemoryMiB(appRoot.editingInstanceKey) + appRoot.tr(" MiB · ") + (appRoot.editingMetadata.useDefaultMemory!==false?appRoot.tr("Global default"):appRoot.tr("Instance override"));color:appRoot.muted;Layout.fillWidth:true;wrapMode:Text.Wrap }
+                                GlassText { text:((appRoot.editingMetadata.mods||[]).length)+appRoot.tr(" mods · ")+((appRoot.editingMetadata.resourcePacks||[]).length)+appRoot.tr(" resource packs · ")+((appRoot.editingMetadata.shaderPacks||[]).length)+appRoot.tr(" shader packs");color:appRoot.muted;Layout.fillWidth:true;wrapMode:Text.Wrap }
+                                Flow { Layout.fillWidth:true; spacing:12
+                                    GroupButton { text:appRoot.tr("Edit details");onClicked:appRoot.editorTab="Version" }
+                                    GroupButton { text:appRoot.tr("Runtime settings");onClicked:appRoot.editorTab="Settings" }
+                                }
+                                Item { Layout.fillHeight:true }
+                            }
+                        }
+                        EditorGlassPane {
+                            ColumnLayout {
+                                visible: !appRoot.customWindowChrome
+                                anchors.fill: parent; anchors.margins: 16
+                                EditorSectionHeader {
+                                    title: appRoot.tr("Minecraft Log")
+                                    GlassText { text: appRoot.tr("Minecraft Log"); color: appRoot.ink; font.pixelSize: 20; font.bold: true }
+                                }
+                                Item { id: logControlsNativeArea; visible:false; Layout.preferredHeight:0 }
+                                EditorLogBody { visible: !appRoot.customWindowChrome; logText: appRoot.editorLogText||appRoot.tr("No Minecraft log available"); wrapLines: appRoot.logWrapLines }
+                            }
+                            // Windows: the log runs the full pane height and scrolls up
+                            // under the header, which shows it blurred (macOS scroll
+                            // edge effect); the sharp text fades out beneath it.
                             Item {
-                                width: parent.width; height: logPage.headerHeight; clip: true
+                                id: logPage
+                                visible: appRoot.customWindowChrome
+                                anchors.fill: parent
+                                readonly property real headerHeight: 64
+                                // The blur reaches a little under the header's button.
+                                readonly property real edgeHeight: 72
+                                property bool copied: false
+                                Timer { id: logCopiedTimer; interval: 1500; onTriggered: logPage.copied = false }
+                                EditorLogBody {
+                                    id: windowsLogBody
+                                    visible: logPage.visible
+                                    anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 16; anchors.bottomMargin: 12
+                                    topMargin: logPage.headerHeight
+                                    logText: appRoot.editorLogText||appRoot.tr("No Minecraft log available"); wrapLines: appRoot.logWrapLines
+                                    layer.enabled: logPage.visible
+                                    layer.effect: MultiEffect { maskEnabled: true; maskSource: logFadeMask; maskThresholdMin: 0.5 }
+                                }
+                                // Mask for the sharp log: it starts where the progressive blur above reaches nothing.
                                 Item {
-                                    width: parent.width; height: parent.height + 30
-                                    layer.enabled: logPage.visible; layer.smooth: true
-                                    layer.effect: ContinuousClip { radius: 24 }
-                                    // The capture spans the whole header width, edge to edge
-                                    // of the pane (the 16 pt side margins sample as empty), so
-                                    // the blur fills the band above the separator instead of
-                                    // stopping in a straight column over the text.
-                                    ShaderEffectSource {
-                                        id: logEdgeSource
-                                        width: parent.width; height: logPage.headerHeight
-                                        sourceItem: logPage.visible ? windowsLogBody.contentItem : null
-                                        sourceRect: Qt.rect(-16, windowsLogBody.contentY, parent.width, logPage.headerHeight)
-                                        live: true; hideSource: false; visible: false
-                                    }
-                                    // Only the pane's own frosted glass shows here; a second
-                                    // glass layer refracted the wallpaper twice and smeared
-                                    // the header. The log lines under it are blurred.
-                                    MultiEffect {
-                                        width: parent.width; height: logPage.headerHeight
-                                        source: logEdgeSource
-                                        blurEnabled: true; blur: 1.0; blurMax: 40
-                                        autoPaddingEnabled: false
-                                        opacity: 0.85
-                                    }
-                                    // No extra tint: the sidebar shows materialTint only as
-                                    // its no-glass fallback, and an overlay here turned the
-                                    // header into a solid teal band.
+                                    id: logFadeMask
+                                    width: windowsLogBody.width; height: windowsLogBody.height
+                                    visible: false; layer.enabled: true
+                                    Rectangle { anchors.fill: parent; anchors.topMargin: logPage.edgeHeight; color: "white" }
                                 }
-                                Rectangle {
-                                    anchors.bottom: parent.bottom; width: parent.width; height: 1
-                                    color: appRoot.darkMode ? "#2EFFFFFF" : "#1F000000"
+                                // The log lines under the header: a progressive blur toward the
+                                // pane's top edge, inside the pane's top corners. The capture spans
+                                // the pane's whole width (the 16 pt side margins sample as empty).
+                                PaneEdgeBlur {
+                                    visible: logPage.visible
+                                    width: parent.width; height: logPage.edgeHeight
+                                    listItem: windowsLogBody.contentItem
+                                    listRect: Qt.rect(-16, windowsLogBody.contentY, width, height)
                                 }
-                            }
-                            RowLayout {
-                                x: 20; width: parent.width - 36; height: logPage.headerHeight
-                                spacing: 10
-                                GlassText { text: appRoot.tr("Minecraft Log"); color: appRoot.ink; font.pixelSize: 20; font.bold: true; Layout.fillWidth: true }
-                                GroupButton {
-                                    glass: true
-                                    text: logPage.copied ? appRoot.tr("Copied") : appRoot.tr("Copy")
-                                    enabled: !!appRoot.editorLogText
-                                    onClicked: { macWindowMetrics.copyText(appRoot.editorLogText); logPage.copied = true; logCopiedTimer.restart() }
+                                RowLayout {
+                                    x: 20; width: parent.width - 36; height: logPage.headerHeight
+                                    spacing: 10
+                                    GlassText { text: appRoot.tr("Minecraft Log"); color: appRoot.ink; font.pixelSize: 20; font.bold: true; Layout.fillWidth: true }
+                                    GroupButton {
+                                        glass: true
+                                        text: logPage.copied ? appRoot.tr("Copied") : appRoot.tr("Copy")
+                                        enabled: !!appRoot.editorLogText
+                                        onClicked: { macWindowMetrics.copyText(appRoot.editorLogText); logPage.copied = true; logCopiedTimer.restart() }
+                                    }
                                 }
                             }
                         }
-                    }
-                    EditorGlassPane {
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 16; spacing: 12
-                            EditorSectionHeader { title: appRoot.tr("Version"); GlassText { text: appRoot.tr("Version"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
-                            GlassText { text: appRoot.tr("Instance name"); color: appRoot.ink }
-                            GroupField { id: editInstanceName;onTextEdited:appRoot.editorDirtyFields.name=true; Layout.fillWidth: true; text: appRoot.editingRecord?appRoot.editingRecord.label:"" }
-                            GlassText { text: appRoot.tr("Minecraft / loader"); color: appRoot.ink }
-                            GroupField { id: editInstanceVersion;readOnly:appRoot.coreEditing; Layout.fillWidth: true; text: appRoot.editingRecord?appRoot.editingRecord.version:"" }
-                            ListView {
-                                id:versionListViewport
-                                visible:appRoot.coreEditing;Layout.fillWidth:true;Layout.fillHeight:true;clip:true
-                                model:appRoot.editingMetadata.components || []
-                                delegate:GlassText {required property var modelData;width:ListView.view.width;height:28;text:modelData.name+" · "+modelData.version;color:appRoot.ink;elide:Text.ElideRight}
+                        EditorGlassPane {
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 16; spacing: 12
+                                EditorSectionHeader { title: appRoot.tr("Version"); GlassText { text: appRoot.tr("Version"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
+                                GlassText { text: appRoot.tr("Instance name"); color: appRoot.ink }
+                                GroupField { id: editInstanceName;onTextEdited:appRoot.editorDirtyFields.name=true; Layout.fillWidth: true; text: appRoot.editingRecord?appRoot.editingRecord.label:"" }
+                                GlassText { text: appRoot.tr("Minecraft / loader"); color: appRoot.ink }
+                                GroupField { id: editInstanceVersion;readOnly:appRoot.coreEditing; Layout.fillWidth: true; text: appRoot.editingRecord?appRoot.editingRecord.version:"" }
+                                ListView {
+                                    id:versionListViewport
+                                    visible:appRoot.coreEditing;Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+                                    model:appRoot.editingMetadata.components || []
+                                    delegate:GlassText {required property var modelData;width:ListView.view.width;height:28;text:modelData.name+" · "+modelData.version;color:appRoot.ink;elide:Text.ElideRight}
+                                }
+                                Flow { Layout.fillWidth:true; spacing:12
+                                    GroupButton { text: appRoot.tr("Save"); onClicked: appRoot.saveInstanceDetails(editInstanceName.text,editInstanceVersion.text) }
+                                    GroupButton { text: appRoot.tr("Background…"); onClicked: {appRoot.chooseBackgroundFor([appRoot.editingInstanceKey])} }
+                                }
+                                GlassText { text: appRoot.editingRecord?appRoot.editingRecord.hours+appRoot.tr(" h · ")+appRoot.editingRecord.launches+appRoot.tr(" launches"):""; color: appRoot.muted }
+                                Item { Layout.fillHeight: true }
                             }
-                            Flow { Layout.fillWidth:true; spacing:12
-                                GroupButton { text: appRoot.tr("Save"); onClicked: appRoot.saveInstanceDetails(editInstanceName.text,editInstanceVersion.text) }
-                                GroupButton { text: appRoot.tr("Background…"); onClicked: {appRoot.chooseBackgroundFor([appRoot.editingInstanceKey])} }
-                            }
-                            GlassText { text: appRoot.editingRecord?appRoot.editingRecord.hours+appRoot.tr(" h · ")+appRoot.editingRecord.launches+appRoot.tr(" launches"):""; color: appRoot.muted }
-                            Item { Layout.fillHeight: true }
                         }
-                    }
-                    // Background: the card picture and how it sits on the card.
-                    // The preview is a card at 1.25×: drag to move, scroll to resize.
-                    EditorGlassPane {
-                        id: backgroundPane
-                        readonly property string instanceKey: appRoot.editingInstanceKey
-                        readonly property string picture: (appRoot.cardMetadata[instanceKey] || {}).background || ""
-                        readonly property var placement: appRoot.artworkPlacement(instanceKey)
-                        // While dragging, the preview moves without saving each step.
-                        property var draft: null
-                        readonly property var shown: draft || placement
-                        readonly property var fitValues: ["fill", "fit", "stretch", "original"]
-                        readonly property var fitTitles: ["Fill", "Fit", "Stretch", "Original size"]
-                        function commit(patch) { draft = null; appRoot.setArtworkPlacement(instanceKey, patch) }
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 16; spacing: 14
-                            EditorSectionHeader { title: appRoot.tr("Background"); GlassText { text: appRoot.tr("Background"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
-                            GlassText {
-                                visible: !backgroundPane.picture.length
-                                Layout.fillWidth: true; wrapMode: Text.Wrap; color: appRoot.muted
-                                text: appRoot.tr("Choose a picture for this instance's card. Then set how it fills the card, its size and position.")
-                            }
-                            // Without a picture the card shows its loader icon: what sits behind it.
-                            RowLayout {
-                                visible: !backgroundPane.picture.length
-                                Layout.fillWidth: true; spacing: 8
-                                readonly property string fill: backgroundPane.placement.iconFill || ""
-                                readonly property string mode: fill === "" ? "Automatic" : fill === "transparent" ? "Transparent" : fill.indexOf("glass") === 0 ? "Liquid Glass" : "Custom"
-                                function chooseColour() {
-                                    appRoot.pickColor(fill.charAt(0) === "#" ? fill : "#1F1F1F", function(value) { backgroundPane.commit({ iconFill: value.toString() }) }, appRoot.tr("Icon background"))
+                        // Background: the card picture and how it sits on the card.
+                        // The preview is a card at 1.25×: drag to move, scroll to resize.
+                        EditorGlassPane {
+                            id: backgroundPane
+                            readonly property string instanceKey: appRoot.editingInstanceKey
+                            readonly property string picture: (appRoot.cardMetadata[instanceKey] || {}).background || ""
+                            readonly property var placement: appRoot.artworkPlacement(instanceKey)
+                            // While dragging, the preview moves without saving each step.
+                            property var draft: null
+                            readonly property var shown: draft || placement
+                            readonly property var fitValues: ["fill", "fit", "stretch", "original"]
+                            readonly property var fitTitles: ["Fill", "Fit", "Stretch", "Original size"]
+                            function commit(patch) { draft = null; appRoot.setArtworkPlacement(instanceKey, patch) }
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 16; spacing: 14
+                                EditorSectionHeader { title: appRoot.tr("Background"); GlassText { text: appRoot.tr("Background"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
+                                GlassText {
+                                    visible: !backgroundPane.picture.length
+                                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: appRoot.muted
+                                    text: appRoot.tr("Choose a picture for this instance's card. Then set how it fills the card, its size and position.")
                                 }
-                                GlassText { Layout.fillWidth: true; text: appRoot.tr("Icon background"); color: appRoot.ink }
-                                Rectangle {
-                                    width: 22; height: 22; radius: 11
-                                    visible: parent.mode === "Custom"
-                                    color: visible ? parent.fill : "transparent"
-                                    border.width: 1; border.color: appRoot.hairline
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.parent.chooseColour() }
-                                }
-                                GlassSelect {
-                                    width: 170; options: ["Automatic", "Transparent", "Liquid Glass", "Custom"]
-                                    selected: parent.mode
-                                    onChosen: function(value) {
-                                        if (value === "Automatic") backgroundPane.commit({ iconFill: "" })
-                                        else if (value === "Transparent") backgroundPane.commit({ iconFill: "transparent" })
-                                        else if (value === "Liquid Glass") backgroundPane.commit({ iconFill: "glass" })
-                                        else parent.chooseColour()
-                                        Qt.callLater(syncSelectedIndex)
+                                // Without a picture the card shows its loader icon: what sits behind it.
+                                RowLayout {
+                                    visible: !backgroundPane.picture.length
+                                    Layout.fillWidth: true; spacing: 8
+                                    readonly property string fill: backgroundPane.placement.iconFill || ""
+                                    readonly property string mode: fill === "" ? "Automatic" : fill === "transparent" ? "Transparent" : fill.indexOf("glass") === 0 ? "Liquid Glass" : "Custom"
+                                    function chooseColour() {
+                                        appRoot.pickColor(fill.charAt(0) === "#" ? fill : "#1F1F1F", function(value) { backgroundPane.commit({ iconFill: value.toString() }) }, appRoot.tr("Icon background"))
+                                    }
+                                    GlassText { Layout.fillWidth: true; text: appRoot.tr("Icon background"); color: appRoot.ink }
+                                    Rectangle {
+                                        width: 22; height: 22; radius: 11
+                                        visible: parent.mode === "Custom"
+                                        color: visible ? parent.fill : "transparent"
+                                        border.width: 1; border.color: appRoot.hairline
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.parent.chooseColour() }
+                                    }
+                                    GlassSelect {
+                                        width: 170; options: ["Automatic", "Transparent", "Liquid Glass", "Custom"]
+                                        selected: parent.mode
+                                        onChosen: function(value) {
+                                            if (value === "Automatic") backgroundPane.commit({ iconFill: "" })
+                                            else if (value === "Transparent") backgroundPane.commit({ iconFill: "transparent" })
+                                            else if (value === "Liquid Glass") backgroundPane.commit({ iconFill: "glass" })
+                                            else parent.chooseColour()
+                                            Qt.callLater(syncSelectedIndex)
+                                        }
                                     }
                                 }
-                            }
-                            Flow {
-                                Layout.fillWidth: true; spacing: 24
-                                // Card preview, same proportions and corner as a canvas card.
-                                Item {
-                                    width: 300; height: 210
-                                    visible: backgroundPane.picture.length > 0
-                                    // Without a base colour the card is glass, as on the canvas.
-                                    GlassSurface {
-                                        anchors.fill: parent
-                                        visible: backgroundPane.shown.color === "glass"
-                                        radius: appRoot.cardRadius * 1.25
-                                        liquidGlass: true
-                                        color: appRoot.glassSoft
-                                    }
+                                Flow {
+                                    Layout.fillWidth: true; spacing: 24
+                                    // Card preview, same proportions and corner as a canvas card.
                                     Item {
-                                        id: backgroundPreview
-                                        anchors.fill: parent
-                                        layer.enabled: true; layer.smooth: true
-                                        layer.effect: ContinuousClip { radius: appRoot.cardRadius * 1.25 }
-                                        Rectangle { anchors.fill: parent; color: "#1F1F1F"; visible: backgroundPane.shown.color !== "glass" }
-                                        CardArtwork { anchors.fill: parent; source: backgroundPane.picture; placement: backgroundPane.shown }
-                                        Rectangle {
-                                            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: parent.height * 0.45
-                                            gradient: Gradient { GradientStop { position: 0; color: "transparent" } GradientStop { position: 1; color: "#73000000" } }
+                                        width: 300; height: 210
+                                        visible: backgroundPane.picture.length > 0
+                                        // Without a base colour the card is glass, as on the canvas.
+                                        GlassSurface {
+                                            anchors.fill: parent
+                                            visible: backgroundPane.shown.color === "glass"
+                                            radius: appRoot.cardRadius * 1.25
+                                            liquidGlass: true
+                                            color: appRoot.glassSoft
                                         }
-                                        GlassText {
-                                            x: 18; anchors.bottom: parent.bottom; anchors.bottomMargin: 16
-                                            text: appRoot.editingRecord ? appRoot.editingRecord.label : ""; color: "white"; font.pixelSize: 19; font.bold: true
+                                        Item {
+                                            id: backgroundPreview
+                                            anchors.fill: parent
+                                            layer.enabled: true; layer.smooth: true
+                                            layer.effect: ContinuousClip { radius: appRoot.cardRadius * 1.25 }
+                                            Rectangle { anchors.fill: parent; color: "#1F1F1F"; visible: backgroundPane.shown.color !== "glass" }
+                                            CardArtwork { anchors.fill: parent; source: backgroundPane.picture; placement: backgroundPane.shown }
+                                            Rectangle {
+                                                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: parent.height * 0.45
+                                                gradient: Gradient { GradientStop { position: 0; color: "transparent" } GradientStop { position: 1; color: "#73000000" } }
+                                            }
+                                            GlassText {
+                                                x: 18; anchors.bottom: parent.bottom; anchors.bottomMargin: 16
+                                                text: appRoot.editingRecord ? appRoot.editingRecord.label : ""; color: "white"; font.pixelSize: 19; font.bold: true
+                                            }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                            property point start
+                                            property var origin
+                                            onPressed: function(mouse) { start = Qt.point(mouse.x, mouse.y); origin = backgroundPane.placement }
+                                            onPositionChanged: function(mouse) {
+                                                if (!pressed) return
+                                                var next = Object.assign({}, origin)
+                                                next.x = Math.max(-1, Math.min(1, origin.x + (mouse.x - start.x) / (width / 2)))
+                                                next.y = Math.max(-1, Math.min(1, origin.y + (mouse.y - start.y) / (height / 2)))
+                                                backgroundPane.draft = next
+                                            }
+                                            onReleased: if (backgroundPane.draft) backgroundPane.commit({ x: backgroundPane.draft.x, y: backgroundPane.draft.y })
+                                            onWheel: function(wheel) { backgroundPane.commit({ scale: backgroundPane.placement.scale * Math.pow(1.1, wheel.angleDelta.y / 120) }) }
                                         }
                                     }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                        property point start
-                                        property var origin
-                                        onPressed: function(mouse) { start = Qt.point(mouse.x, mouse.y); origin = backgroundPane.placement }
-                                        onPositionChanged: function(mouse) {
-                                            if (!pressed) return
-                                            var next = Object.assign({}, origin)
-                                            next.x = Math.max(-1, Math.min(1, origin.x + (mouse.x - start.x) / (width / 2)))
-                                            next.y = Math.max(-1, Math.min(1, origin.y + (mouse.y - start.y) / (height / 2)))
-                                            backgroundPane.draft = next
+                                    ColumnLayout {
+                                        width: Math.max(260, Math.min(420, backgroundPane.width - 32 - 324)); spacing: 10
+                                        visible: backgroundPane.picture.length > 0
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            GlassText { Layout.fillWidth: true; text: appRoot.tr("Fill mode"); color: appRoot.ink }
+                                            GlassSelect {
+                                                width: 170; options: backgroundPane.fitTitles
+                                                selected: backgroundPane.fitTitles[Math.max(0, backgroundPane.fitValues.indexOf(backgroundPane.shown.fit))]
+                                                onChosen: function(value) { backgroundPane.commit({ fit: backgroundPane.fitValues[backgroundPane.fitTitles.indexOf(value)] }) }
+                                            }
                                         }
-                                        onReleased: if (backgroundPane.draft) backgroundPane.commit({ x: backgroundPane.draft.x, y: backgroundPane.draft.y })
-                                        onWheel: function(wheel) { backgroundPane.commit({ scale: backgroundPane.placement.scale * Math.pow(1.1, wheel.angleDelta.y / 120) }) }
-                                    }
-                                }
-                                ColumnLayout {
-                                    width: Math.max(260, Math.min(420, backgroundPane.width - 32 - 324)); spacing: 10
-                                    visible: backgroundPane.picture.length > 0
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        GlassText { Layout.fillWidth: true; text: appRoot.tr("Fill mode"); color: appRoot.ink }
-                                        GlassSelect {
-                                            width: 170; options: backgroundPane.fitTitles
-                                            selected: backgroundPane.fitTitles[Math.max(0, backgroundPane.fitValues.indexOf(backgroundPane.shown.fit))]
-                                            onChosen: function(value) { backgroundPane.commit({ fit: backgroundPane.fitValues[backgroundPane.fitTitles.indexOf(value)] }) }
+                                        GlassText { text: appRoot.tr("Size") + " · " + Math.round(backgroundPane.shown.scale * 100) + "%"; color: appRoot.ink }
+                                        GlassSlider {
+                                            Layout.fillWidth: true; from: 0.1; to: 4; stepSize: 0.01; tickValues: [1]
+                                            value: backgroundPane.shown.scale
+                                            onMoved: backgroundPane.commit({ scale: snapToTick(value) })
                                         }
-                                    }
-                                    GlassText { text: appRoot.tr("Size") + " · " + Math.round(backgroundPane.shown.scale * 100) + "%"; color: appRoot.ink }
-                                    GlassSlider {
-                                        Layout.fillWidth: true; from: 0.1; to: 4; stepSize: 0.01; tickValues: [1]
-                                        value: backgroundPane.shown.scale
-                                        onMoved: backgroundPane.commit({ scale: snapToTick(value) })
-                                    }
-                                    GlassText { text: appRoot.tr("Horizontal position"); color: appRoot.ink }
-                                    GlassSlider {
-                                        Layout.fillWidth: true; from: -1; to: 1; stepSize: 0.01; tickValues: [0]
-                                        value: backgroundPane.shown.x
-                                        onMoved: backgroundPane.commit({ x: snapToTick(value) })
-                                    }
-                                    GlassText { text: appRoot.tr("Vertical position"); color: appRoot.ink }
-                                    GlassSlider {
-                                        Layout.fillWidth: true; from: -1; to: 1; stepSize: 0.01; tickValues: [0]
-                                        value: backgroundPane.shown.y
-                                        onMoved: backgroundPane.commit({ y: snapToTick(value) })
-                                    }
-                                    // Automatic (the picture's tint), no base (the card's
-                                    // liquid glass) or a chosen colour.
-                                    RowLayout {
-                                        Layout.fillWidth: true; spacing: 8
-                                        readonly property string mode: !backgroundPane.shown.color ? "Automatic"
-                                                                       : backgroundPane.shown.color === "glass" ? "Liquid Glass" : "Custom"
-                                        function chooseColour() {
-                                            var current = backgroundPane.shown.color && backgroundPane.shown.color !== "glass" ? backgroundPane.shown.color : "#1F1F1F"
-                                            appRoot.pickColor(current, function(value) { backgroundPane.commit({ color: value.toString() }) }, appRoot.tr("Colour behind the picture"))
+                                        GlassText { text: appRoot.tr("Horizontal position"); color: appRoot.ink }
+                                        GlassSlider {
+                                            Layout.fillWidth: true; from: -1; to: 1; stepSize: 0.01; tickValues: [0]
+                                            value: backgroundPane.shown.x
+                                            onMoved: backgroundPane.commit({ x: snapToTick(value) })
                                         }
-                                        GlassText { Layout.fillWidth: true; text: appRoot.tr("Colour behind the picture"); color: appRoot.ink }
-                                        // The chosen colour; click to change it.
-                                        Rectangle {
-                                            width: 22; height: 22; radius: 11
-                                            visible: parent.mode === "Custom"
-                                            color: visible ? backgroundPane.shown.color : "transparent"
-                                            border.width: 1; border.color: appRoot.hairline
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.parent.chooseColour() }
+                                        GlassText { text: appRoot.tr("Vertical position"); color: appRoot.ink }
+                                        GlassSlider {
+                                            Layout.fillWidth: true; from: -1; to: 1; stepSize: 0.01; tickValues: [0]
+                                            value: backgroundPane.shown.y
+                                            onMoved: backgroundPane.commit({ y: snapToTick(value) })
                                         }
-                                        GlassSelect {
-                                            width: 170; options: ["Automatic", "Liquid Glass", "Custom"]
-                                            selected: parent.mode
-                                            onChosen: function(value) {
-                                                if (value === "Automatic") backgroundPane.commit({ color: "" })
-                                                else if (value === "Liquid Glass") backgroundPane.commit({ color: "glass" })
-                                                else parent.chooseColour()
-                                                // Cancelling the colour picker keeps the previous mode shown.
-                                                Qt.callLater(syncSelectedIndex)
+                                        // Automatic (the picture's tint), no base (the card's
+                                        // liquid glass) or a chosen colour.
+                                        RowLayout {
+                                            Layout.fillWidth: true; spacing: 8
+                                            readonly property string mode: !backgroundPane.shown.color ? "Automatic"
+                                                                           : backgroundPane.shown.color === "glass" ? "Liquid Glass" : "Custom"
+                                            function chooseColour() {
+                                                var current = backgroundPane.shown.color && backgroundPane.shown.color !== "glass" ? backgroundPane.shown.color : "#1F1F1F"
+                                                appRoot.pickColor(current, function(value) { backgroundPane.commit({ color: value.toString() }) }, appRoot.tr("Colour behind the picture"))
+                                            }
+                                            GlassText { Layout.fillWidth: true; text: appRoot.tr("Colour behind the picture"); color: appRoot.ink }
+                                            // The chosen colour; click to change it.
+                                            Rectangle {
+                                                width: 22; height: 22; radius: 11
+                                                visible: parent.mode === "Custom"
+                                                color: visible ? backgroundPane.shown.color : "transparent"
+                                                border.width: 1; border.color: appRoot.hairline
+                                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.parent.chooseColour() }
+                                            }
+                                            GlassSelect {
+                                                width: 170; options: ["Automatic", "Liquid Glass", "Custom"]
+                                                selected: parent.mode
+                                                onChosen: function(value) {
+                                                    if (value === "Automatic") backgroundPane.commit({ color: "" })
+                                                    else if (value === "Liquid Glass") backgroundPane.commit({ color: "glass" })
+                                                    else parent.chooseColour()
+                                                    // Cancelling the colour picker keeps the previous mode shown.
+                                                    Qt.callLater(syncSelectedIndex)
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
-                            // A Liquid Glass base (behind the icon, or behind the picture):
-                            // its tint and the tint's strength (default from Settings).
-                            ColumnLayout {
-                                id: glassTintBlock
-                                readonly property bool active: backgroundPane.picture.length ? backgroundPane.shown.color === "glass"
-                                                                                            : backgroundPane.placement.iconFill === "glass"
-                                readonly property string tint: backgroundPane.placement.glassTint || ""
-                                readonly property bool useDefault: backgroundPane.placement.tintOpacity < 0
-                                readonly property real strength: useDefault ? appRoot.cardGlassTintOpacity : backgroundPane.placement.tintOpacity
-                                readonly property var values: ["", "accent", "artwork"]
-                                readonly property var titles: ["None", "Theme colour", backgroundPane.picture.length ? "From picture" : "From icon"]
-                                visible: active
-                                Layout.fillWidth: true; Layout.maximumWidth: 420; spacing: 10
-                                RowLayout {
-                                    Layout.fillWidth: true; spacing: 8
-                                    GlassText { Layout.fillWidth: true; text: appRoot.tr("Glass tint"); color: appRoot.ink }
-                                    GlassSelect {
-                                        width: 170; options: glassTintBlock.titles
-                                        selected: glassTintBlock.titles[Math.max(0, glassTintBlock.values.indexOf(glassTintBlock.tint))]
-                                        onChosen: function(value) { backgroundPane.commit({ glassTint: glassTintBlock.values[glassTintBlock.titles.indexOf(value)] }) }
+                                // A Liquid Glass base (behind the icon, or behind the picture):
+                                // its tint and the tint's strength (default from Settings).
+                                ColumnLayout {
+                                    id: glassTintBlock
+                                    readonly property bool active: backgroundPane.picture.length ? backgroundPane.shown.color === "glass"
+                                                                                                : backgroundPane.placement.iconFill === "glass"
+                                    readonly property string tint: backgroundPane.placement.glassTint || ""
+                                    readonly property bool useDefault: backgroundPane.placement.tintOpacity < 0
+                                    readonly property real strength: useDefault ? appRoot.cardGlassTintOpacity : backgroundPane.placement.tintOpacity
+                                    readonly property var values: ["", "accent", "artwork"]
+                                    readonly property var titles: ["None", "Theme colour", backgroundPane.picture.length ? "From picture" : "From icon"]
+                                    visible: active
+                                    Layout.fillWidth: true; Layout.maximumWidth: 420; spacing: 10
+                                    RowLayout {
+                                        Layout.fillWidth: true; spacing: 8
+                                        GlassText { Layout.fillWidth: true; text: appRoot.tr("Glass tint"); color: appRoot.ink }
+                                        GlassSelect {
+                                            width: 170; options: glassTintBlock.titles
+                                            selected: glassTintBlock.titles[Math.max(0, glassTintBlock.values.indexOf(glassTintBlock.tint))]
+                                            onChosen: function(value) { backgroundPane.commit({ glassTint: glassTintBlock.values[glassTintBlock.titles.indexOf(value)] }) }
+                                        }
                                     }
-                                }
-                                RowLayout {
-                                    visible: glassTintBlock.tint !== ""
-                                    Layout.fillWidth: true; spacing: 8
-                                    GlassText { Layout.fillWidth: true; text: appRoot.tr("Use default tint strength"); color: appRoot.ink }
-                                    GlassSwitch {
-                                        checked: glassTintBlock.useDefault
-                                        onToggled: backgroundPane.commit({ tintOpacity: checked ? -1 : appRoot.cardGlassTintOpacity })
+                                    RowLayout {
+                                        visible: glassTintBlock.tint !== ""
+                                        Layout.fillWidth: true; spacing: 8
+                                        GlassText { Layout.fillWidth: true; text: appRoot.tr("Use default tint strength"); color: appRoot.ink }
+                                        GlassSwitch {
+                                            checked: glassTintBlock.useDefault
+                                            onToggled: backgroundPane.commit({ tintOpacity: checked ? -1 : appRoot.cardGlassTintOpacity })
+                                        }
+                                    }
+                                    GlassText {
+                                        visible: glassTintBlock.tint !== ""
+                                        text: appRoot.tr("Tint strength") + " · " + Math.round(glassTintBlock.strength * 100) + "%"
+                                        color: glassTintBlock.useDefault ? appRoot.muted : appRoot.ink
+                                    }
+                                    GlassSlider {
+                                        visible: glassTintBlock.tint !== ""
+                                        enabled: !glassTintBlock.useDefault
+                                        Layout.fillWidth: true; from: 0.05; to: 1; stepSize: 0.01
+                                        value: glassTintBlock.strength
+                                        onMoved: backgroundPane.commit({ tintOpacity: value })
                                     }
                                 }
                                 GlassText {
-                                    visible: glassTintBlock.tint !== ""
-                                    text: appRoot.tr("Tint strength") + " · " + Math.round(glassTintBlock.strength * 100) + "%"
-                                    color: glassTintBlock.useDefault ? appRoot.muted : appRoot.ink
-                                }
-                                GlassSlider {
-                                    visible: glassTintBlock.tint !== ""
-                                    enabled: !glassTintBlock.useDefault
-                                    Layout.fillWidth: true; from: 0.05; to: 1; stepSize: 0.01
-                                    value: glassTintBlock.strength
-                                    onMoved: backgroundPane.commit({ tintOpacity: value })
-                                }
-                            }
-                            GlassText {
-                                visible: backgroundPane.picture.length > 0
-                                Layout.fillWidth: true; wrapMode: Text.Wrap; color: appRoot.muted; font.pixelSize: 12
-                                text: appRoot.tr("Drag the preview to move the picture and scroll over it to resize. For an irregular icon, choose Fit or Original size and a colour behind it.")
-                            }
-                            Flow {
-                                Layout.fillWidth: true; spacing: 12
-                                GroupButton { text: appRoot.tr("Background…"); onClicked: {appRoot.chooseBackgroundFor([backgroundPane.instanceKey])} }
-                                GroupButton {
                                     visible: backgroundPane.picture.length > 0
-                                    text: appRoot.tr("Reset position and size")
-                                    onClicked: backgroundPane.commit({ fit: "fill", scale: 1, x: 0, y: 0, color: "" })
+                                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: appRoot.muted; font.pixelSize: 12
+                                    text: appRoot.tr("Drag the preview to move the picture and scroll over it to resize. For an irregular icon, choose Fit or Original size and a colour behind it.")
                                 }
-                                GroupButton {
-                                    visible: backgroundPane.picture.length > 0
-                                    text: appRoot.tr("Remove background")
-                                    onClicked: {
-                                        prismBridge.removeInstanceBackground(backgroundPane.instanceKey)
-                                        appRoot.setInstanceMetadata(backgroundPane.instanceKey, { background: "" })
-                                        appRoot.setArtworkPlacement(backgroundPane.instanceKey, { fit: "fill", scale: 1, x: 0, y: 0, color: "" })
+                                Flow {
+                                    Layout.fillWidth: true; spacing: 12
+                                    GroupButton { text: appRoot.tr("Background…"); onClicked: {appRoot.chooseBackgroundFor([backgroundPane.instanceKey])} }
+                                    GroupButton {
+                                        visible: backgroundPane.picture.length > 0
+                                        text: appRoot.tr("Reset position and size")
+                                        onClicked: backgroundPane.commit({ fit: "fill", scale: 1, x: 0, y: 0, color: "" })
+                                    }
+                                    GroupButton {
+                                        visible: backgroundPane.picture.length > 0
+                                        text: appRoot.tr("Remove background")
+                                        onClicked: {
+                                            prismBridge.removeInstanceBackground(backgroundPane.instanceKey)
+                                            appRoot.setInstanceMetadata(backgroundPane.instanceKey, { background: "" })
+                                            appRoot.setArtworkPlacement(backgroundPane.instanceKey, { fit: "fill", scale: 1, x: 0, y: 0, color: "" })
+                                        }
+                                    }
+                                    // Back to the loader's own icon on its automatic colour.
+                                    GroupButton {
+                                        visible: !appRoot.isDefaultCardArt(backgroundPane.instanceKey) || backgroundPane.draft !== null
+                                        text: appRoot.tr("Restore default icon")
+                                        onClicked: { backgroundPane.draft = null; appRoot.restoreDefaultCardArt([backgroundPane.instanceKey]) }
+                                    }
+                                }
+                                Item { Layout.fillHeight: true }
+                            }
+                        }
+                        EditorAssetList { bucket: "mods" }
+                        EditorAssetList { bucket: "resourcePacks" }
+                        EditorAssetList { bucket: "shaderPacks" }
+                        EditorGlassPane {
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 16
+                                EditorSectionHeader { title: appRoot.tr("Notes"); GlassText { text: appRoot.tr("Notes"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
+                                ScrollView { Layout.fillWidth: true; Layout.fillHeight: true; TextArea { id: instanceNotes;onTextChanged:if(activeFocus)appRoot.editorDirtyFields.notes=true; text: appRoot.editingMetadata.notes||""; color: appRoot.ink; wrapMode: TextEdit.Wrap } }
+                                GroupButton { text: appRoot.tr("Save notes"); onClicked: appRoot.setInstanceMetadata(appRoot.editingInstanceKey,{notes:instanceNotes.text}) }
+                            }
+                        }
+                        EditorAssetList { bucket: "worlds" }
+                        EditorGlassPane {
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 16
+                                EditorSectionHeader { title: appRoot.tr("Servers"); GlassText { text: appRoot.tr("Servers"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
+                                RowLayout {
+                                    GroupField { id: serverAddress; placeholderText: appRoot.tr("Server address"); Layout.fillWidth: true }
+                                    GroupButton { text: appRoot.tr("Add"); onClicked:{appRoot.addEditorServer(serverAddress.text);serverAddress.text=""} }
+                                }
+                                ListView {
+                                    id:serverListViewport
+                                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                                    model: appRoot.editingMetadata.servers||[]
+                                    delegate: RowLayout {
+                                        required property var modelData; required property int index
+                                        width: ListView.view.width
+                                        GlassText { text: modelData.name; color: appRoot.ink; Layout.fillWidth: true }
+                                        GroupButton { text: appRoot.tr("Remove"); onClicked:appRoot.removeEditorServer(modelData,index) }
                                     }
                                 }
                             }
-                            Item { Layout.fillHeight: true }
                         }
-                    }
-                    EditorAssetList { bucket: "mods" }
-                    EditorAssetList { bucket: "resourcePacks" }
-                    EditorAssetList { bucket: "shaderPacks" }
-                    EditorGlassPane {
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 16
-                            EditorSectionHeader { title: appRoot.tr("Notes"); GlassText { text: appRoot.tr("Notes"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
-                            ScrollView { Layout.fillWidth: true; Layout.fillHeight: true; TextArea { id: instanceNotes;onTextChanged:if(activeFocus)appRoot.editorDirtyFields.notes=true; text: appRoot.editingMetadata.notes||""; color: appRoot.ink; wrapMode: TextEdit.Wrap } }
-                            GroupButton { text: appRoot.tr("Save notes"); onClicked: appRoot.setInstanceMetadata(appRoot.editingInstanceKey,{notes:instanceNotes.text}) }
-                        }
-                    }
-                    EditorAssetList { bucket: "worlds" }
-                    EditorGlassPane {
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 16
-                            EditorSectionHeader { title: appRoot.tr("Servers"); GlassText { text: appRoot.tr("Servers"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
-                            RowLayout {
-                                GroupField { id: serverAddress; placeholderText: appRoot.tr("Server address"); Layout.fillWidth: true }
-                                GroupButton { text: appRoot.tr("Add"); onClicked:{appRoot.addEditorServer(serverAddress.text);serverAddress.text=""} }
-                            }
-                            ListView {
-                                id:serverListViewport
-                                Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                                model: appRoot.editingMetadata.servers||[]
-                                delegate: RowLayout {
-                                    required property var modelData; required property int index
-                                    width: ListView.view.width
-                                    GlassText { text: modelData.name; color: appRoot.ink; Layout.fillWidth: true }
-                                    GroupButton { text: appRoot.tr("Remove"); onClicked:appRoot.removeEditorServer(modelData,index) }
-                                }
-                            }
-                        }
-                    }
-                    EditorAssetList { bucket: "screenshots" }
-                    EditorGlassPane {
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 16; spacing: 12
-                            EditorSectionHeader { title: appRoot.tr("Settings"); GlassText { text: appRoot.tr("Settings"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
-                            GlassText { text: appRoot.tr("Java path"); color: appRoot.ink }
-                            GroupField { id: instanceJava;onTextEdited:appRoot.editorDirtyFields.javaPath=true; Layout.fillWidth: true; text: appRoot.editingMetadata.javaPath||"" }
-                            GlassText { text: appRoot.tr("Java arguments"); color: appRoot.ink }
-                            GroupField { id: instanceJavaArgs;onTextEdited:appRoot.editorDirtyFields.javaArgs=true; Layout.fillWidth: true; text: appRoot.editingMetadata.javaArgs||"" }
-                            Item {
-                                id: instanceMemoryNativeArea
-                                Layout.fillWidth: true; Layout.preferredHeight: 176
-                                ColumnLayout {
-                                    anchors.fill: parent; visible: !macWindowMetrics.nativeGlassDock; spacing: 10
-                                    RowLayout {
-                                        GlassText { text: appRoot.tr("Maximum memory (MiB)"); color: appRoot.ink; Layout.fillWidth: true }
-                                        GlassSwitch { text: appRoot.tr("Default"); checked: appRoot.editingMetadata.useDefaultMemory !== false
-                                            onToggled: appRoot.setInstanceMetadata(appRoot.editingInstanceKey, {useDefaultMemory: checked}) }
+                        EditorAssetList { bucket: "screenshots" }
+                        EditorGlassPane {
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 16; spacing: 12
+                                EditorSectionHeader { title: appRoot.tr("Settings"); GlassText { text: appRoot.tr("Settings"); color: appRoot.ink; font.pixelSize:20; font.bold:true } }
+                                GlassText { text: appRoot.tr("Java path"); color: appRoot.ink }
+                                GroupField { id: instanceJava;onTextEdited:appRoot.editorDirtyFields.javaPath=true; Layout.fillWidth: true; text: appRoot.editingMetadata.javaPath||"" }
+                                GlassText { text: appRoot.tr("Java arguments"); color: appRoot.ink }
+                                GroupField { id: instanceJavaArgs;onTextEdited:appRoot.editorDirtyFields.javaArgs=true; Layout.fillWidth: true; text: appRoot.editingMetadata.javaArgs||"" }
+                                Item {
+                                    id: instanceMemoryNativeArea
+                                    Layout.fillWidth: true; Layout.preferredHeight: 176
+                                    ColumnLayout {
+                                        anchors.fill: parent; visible: !macWindowMetrics.nativeGlassDock; spacing: 10
+                                        RowLayout {
+                                            GlassText { text: appRoot.tr("Maximum memory (MiB)"); color: appRoot.ink; Layout.fillWidth: true }
+                                            GlassSwitch { text: appRoot.tr("Default"); checked: appRoot.editingMetadata.useDefaultMemory !== false
+                                                onToggled: appRoot.setInstanceMetadata(appRoot.editingInstanceKey, {useDefaultMemory: checked}) }
+                                        }
+                                        MemoryAllocation { Layout.fillWidth: true
+                                            enabled: appRoot.editingMetadata.useDefaultMemory === false
+                                            allocation: appRoot.effectiveMemoryMiB(appRoot.editingInstanceKey)
+                                            onCommitted: function(value) { appRoot.setInstanceMetadata(appRoot.editingInstanceKey, {memoryMiB: value}) } }
+                                        GlassText { text: appRoot.memoryStatus; color: appRoot.muted; Layout.fillWidth: true; wrapMode: Text.Wrap }
                                     }
-                                    MemoryAllocation { Layout.fillWidth: true
-                                        enabled: appRoot.editingMetadata.useDefaultMemory === false
-                                        allocation: appRoot.effectiveMemoryMiB(appRoot.editingInstanceKey)
-                                        onCommitted: function(value) { appRoot.setInstanceMetadata(appRoot.editingInstanceKey, {memoryMiB: value}) } }
-                                    GlassText { text: appRoot.memoryStatus; color: appRoot.muted; Layout.fillWidth: true; wrapMode: Text.Wrap }
                                 }
-                            }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                visible: appRoot.coreEditing
-                                ColumnLayout {
-                                    Layout.fillWidth: true; spacing: 2
-                                    GlassText { text: appRoot.tr("Use default options.txt"); color: appRoot.ink }
-                                    GlassText { text: !appRoot.core("DefaultOptionsEnabled") ? appRoot.tr("Default options.txt is turned off in Settings.")
-                                                    : appRoot.tr("Replaces this instance’s options.txt with the default file once, on its next launch.")
-                                        color: appRoot.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    visible: appRoot.coreEditing
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; spacing: 2
+                                        GlassText { text: appRoot.tr("Use default options.txt"); color: appRoot.ink }
+                                        GlassText { text: !appRoot.core("DefaultOptionsEnabled") ? appRoot.tr("Default options.txt is turned off in Settings.")
+                                                        : appRoot.tr("Replaces this instance’s options.txt with the default file once, on its next launch.")
+                                            color: appRoot.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                                    }
+                                    GlassSwitch { checked: appRoot.editingMetadata.useDefaultOptions !== false
+                                        onToggled: appRoot.setInstanceMetadata(appRoot.editingInstanceKey, {useDefaultOptions: checked}) }
                                 }
-                                GlassSwitch { checked: appRoot.editingMetadata.useDefaultOptions !== false
-                                    onToggled: appRoot.setInstanceMetadata(appRoot.editingInstanceKey, {useDefaultOptions: checked}) }
+                                GroupButton { text: appRoot.tr("Save"); onClicked: appRoot.setInstanceMetadata(appRoot.editingInstanceKey,{javaPath:instanceJava.text,javaArgs:instanceJavaArgs.text}) }
+                                Item { Layout.fillHeight: true }
                             }
-                            GroupButton { text: appRoot.tr("Save"); onClicked: appRoot.setInstanceMetadata(appRoot.editingInstanceKey,{javaPath:instanceJava.text,javaArgs:instanceJavaArgs.text}) }
-                            Item { Layout.fillHeight: true }
                         }
-                    }
-                    EditorGlassPane {
-                        ColumnLayout {
-                            anchors.fill: parent; anchors.margins: 16
-                            EditorSectionHeader {
-                                title: appRoot.tr("Other Logs")
-                                GlassText { text: appRoot.tr("Other Logs"); color: appRoot.ink; font.pixelSize: 20; font.bold: true }
+                        EditorGlassPane {
+                            ColumnLayout {
+                                anchors.fill: parent; anchors.margins: 16
+                                EditorSectionHeader {
+                                    title: appRoot.tr("Other Logs")
+                                    GlassText { text: appRoot.tr("Other Logs"); color: appRoot.ink; font.pixelSize: 20; font.bold: true }
+                                }
+                                EditorLogBody { logText: appRoot.editingMetadata.otherLogs||appRoot.tr("No other logs available"); wrapLines: true }
                             }
-                            EditorLogBody { logText: appRoot.editingMetadata.otherLogs||appRoot.tr("No other logs available"); wrapLines: true }
                         }
                     }
                 }
@@ -7019,1427 +9731,2121 @@ ApplicationWindow {
         }
     }
     // Dedicated content pages replace the canvas, never float above it.
-    Item {
-        id: pageContent
-        parent: contentScene
-        z: 12
-        opacity: macWindowMetrics.nativeGlassDock ? 0 : 1
-        enabled: !macWindowMetrics.nativeGlassDock
-        visible: appRoot.activePage === "Settings"
-        x: appRoot.contentLeft + 28
-        y: appRoot.pageTop()
-        width: appRoot.width - appRoot.contentLeft - 56
-        height: appRoot.height-appRoot.contentItem.y-y
-        // The column stays centred at every width: equal gutters on both sides,
-        // the section rail in the right one. Its labels need 122 pt from the
-        // column to the window edge (the page's own 28 pt inset included);
-        // below that the rail is bars only and the labels float out on hover.
-        readonly property real railGutter: 24
-        readonly property bool railLabels: (width - settingsColumn.width) / 2 + 28 >= 122
-        readonly property var railSections: {
-            var sections = [{title: "General", item: settingsHeaderPane}, {title: "Appearance", item: settingsCaptionAppearance},
-                            {title: "Layout", item: settingsCaptionLayout}, {title: "Memory", item: settingsCaptionMemory},
-                            {title: "Storage", item: settingsCaptionStorage},
-                            {title: "Launch", item: settingsCaptionLaunch}, {title: "Java", item: settingsCaptionJava},
-                            {title: "Downloads", item: settingsCaptionDownloads},
-                            {title: "Translation", item: settingsCaptionTranslation},
-                            {title: "Updates", item: settingsCaptionUpdates}]
-            if (Qt.platform.os === "windows") sections.push({title: "Liquid Glass", item: settingsCaptionGlass})
-            return sections
-        }
-        // 2.4 = 40% of the way from section 2 to section 3, for the thumb.
-        property real railPosition: 0
-        property int railTarget: -1
-        property real railTargetY: 0
-        function railStops() {
-            var maxY = Math.max(0, settingsFlick.contentHeight - settingsFlick.height)
-            return railSections.map(function(section) { return Math.min(maxY, section.item.mapToItem(settingsContent, 0, 0).y) })
-        }
-        function syncRail() {
-            if (!visible) return
-            // A click holds its section until the page is scrolled away from it:
-            // the sections at the end can share one scroll position.
-            if (railTarget >= 0 && !railScroll.running && Math.abs(settingsFlick.contentY - railTargetY) > 1) railTarget = -1
-            if (railTarget >= 0) { railPosition = railTarget; return }
-            var stops = railStops(), y = settingsFlick.contentY, i = 0
-            while (i < stops.length - 1 && y >= stops[i + 1]) i++
-            var span = i < stops.length - 1 ? stops[i + 1] - stops[i] : 0
-            railPosition = i + (span > 0 ? (y - stops[i]) / span : 0)
-        }
-        function jumpToSection(index) {
-            railScroll.stop()
-            settingsFlick.cancelFlick()
-            railTarget = index
-            railTargetY = railStops()[index]
-            railPosition = index
-            railScroll.to = railTargetY
-            railScroll.start()
-        }
-        // Dragging: position runs over the bars as in railPosition.
-        function scrollToRail(position) {
-            railScroll.stop()
-            settingsFlick.cancelFlick()
-            railTarget = -1
-            var stops = railStops(), p = Math.max(0, Math.min(stops.length - 1, position)), i = Math.floor(p)
-            var next = Math.min(i + 1, stops.length - 1)
-            settingsFlick.contentY = stops[i] + (stops[next] - stops[i]) * (p - i)
-        }
-        onVisibleChanged: syncRail()
-        NumberAnimation {
-            id: railScroll
-            target: settingsFlick; property: "contentY"
-            duration: glassTuning.reducedMotion ? 0 : 320; easing.type: Easing.OutCubic
-        }
-        Flickable {
-            id: settingsFlick
-            objectName: "settingsFlickable"
-            x: 0; y: -pageContent.y-appRoot.contentItem.y
-            width: parent.width; height: appRoot.height
-            contentWidth: width; contentHeight: settingsContent.y+settingsContent.implicitHeight+bottomDock.height+44
-            clip: false; boundsBehavior: Flickable.StopAtBounds
-            onContentYChanged: pageContent.syncRail()
-            onContentHeightChanged: pageContent.syncRail()
-            onHeightChanged: pageContent.syncRail()
-        Column {
-            id: settingsContent
-            y: pageContent.y+appRoot.contentItem.y
-            width: parent.width
-            spacing: 24
+    // Created on first use, or while idle once the window is up (startup cost).
+    Loader {
+        id: settingsPageLoader
+        readonly property bool wanted: appRoot.activePage === "Settings"
+        active: appRoot.eagerPages || appRoot.pagesWarm || wanted
+        asynchronous: !appRoot.eagerPages && !wanted
+        sourceComponent: Item {
+            id: pageContent
+            parent: contentScene
+            z: 12
+            opacity: macWindowMetrics.nativeGlassDock ? 0 : 1
+            enabled: !macWindowMetrics.nativeGlassDock
+            visible: appRoot.activePage === "Settings"
+            x: appRoot.contentLeft + 28
+            y: appRoot.pageTop()
+            // Hidden, a page keeps its width: its layouts were re-arranged every frame of a sidebar slide.
+            Binding on width { value: appRoot.width - appRoot.contentLeft - 56; when: appRoot.activePage === "Settings"; restoreMode: Binding.RestoreNone }
+            height: appRoot.height-appRoot.contentItem.y-y
+            // The column stays centred at every width: equal gutters on both sides,
+            // the section rail in the right one. Its labels need 122 pt from the
+            // column to the window edge (the page's own 28 pt inset included);
+            // below that the rail is bars only and the labels float out on hover.
+            readonly property real railGutter: 24
+            readonly property bool railLabels: (width - settingsColumn.width) / 2 + 28 >= 122
+            readonly property var railSections: {
+                // Grouped and ordered by use (user, 2026-12-11).
+                var sections = [{title: "General", item: settingsHeaderPane}, {title: "Appearance", item: settingsCaptionAppearance}]
+                if (appRoot.customWindowChrome) sections.push({title: "Window", item: settingsCaptionWindow})
+                sections = sections.concat([{title: "Home cards", item: settingsCaptionLayout},
+                                {title: "Downloads", item: settingsCaptionDownloads},
+                                {title: "Launch", item: settingsCaptionLaunch},
+                                {title: "Memory and Java", item: settingsCaptionMemory},
+                                {title: "Storage", item: settingsCaptionStorage},
+                                {title: "Updates", item: settingsCaptionUpdates}])
+                return sections
+            }
+            // 2.4 = 40% of the way from section 2 to section 3, for the thumb.
+            property real railPosition: 0
+            property int railTarget: -1
+            property real railTargetY: 0
+            function railStops() {
+                var maxY = Math.max(0, settingsFlick.contentHeight - settingsFlick.height)
+                return railSections.map(function(section) { return Math.min(maxY, section.item.mapToItem(settingsContent, 0, 0).y) })
+            }
+            function syncRail() {
+                if (!visible) return
+                // A click holds its section until the page is scrolled away from it:
+                // the sections at the end can share one scroll position.
+                if (railTarget >= 0 && !railScroll.running && Math.abs(settingsFlick.contentY - railTargetY) > 1) railTarget = -1
+                if (railTarget >= 0) { railPosition = railTarget; return }
+                var stops = railStops(), y = settingsFlick.contentY, i = 0
+                while (i < stops.length - 1 && y >= stops[i + 1]) i++
+                var span = i < stops.length - 1 ? stops[i + 1] - stops[i] : 0
+                railPosition = i + (span > 0 ? (y - stops[i]) / span : 0)
+            }
+            function jumpToSection(index) {
+                railScroll.stop()
+                settingsFlick.cancelFlick()
+                railTarget = index
+                railTargetY = railStops()[index]
+                railPosition = index
+                railScroll.to = railTargetY
+                railScroll.start()
+            }
+            // Dragging: position runs over the bars as in railPosition.
+            function scrollToRail(position) {
+                railScroll.stop()
+                settingsFlick.cancelFlick()
+                railTarget = -1
+                var stops = railStops(), p = Math.max(0, Math.min(stops.length - 1, position)), i = Math.floor(p)
+                var next = Math.min(i + 1, stops.length - 1)
+                settingsFlick.contentY = stops[i] + (stops[next] - stops[i]) * (p - i)
+            }
+            onVisibleChanged: syncRail()
+            NumberAnimation {
+                id: railScroll
+                target: settingsFlick; property: "contentY"
+                duration: glassTuning.reducedMotion ? 0 : 320; easing.type: Easing.OutCubic
+            }
+            Flickable {
+                id: settingsFlick
+                objectName: "settingsFlickable"
+                x: 0; y: -pageContent.y-appRoot.contentItem.y
+                width: parent.width; height: appRoot.height
+                contentWidth: width; contentHeight: settingsContent.y+settingsContent.implicitHeight+bottomDock.height+44
+                clip: false; boundsBehavior: Flickable.StopAtBounds
+                onContentYChanged: pageContent.syncRail()
+                onContentHeightChanged: pageContent.syncRail()
+                onHeightChanged: pageContent.syncRail()
             Column {
-                id: settingsColumn
-                visible: appRoot.activePage === "Settings"
-                width: Math.min(760, pageContent.width - pageContent.railGutter * 2)
-                x: (pageContent.width - width) / 2
-                spacing: 10
-                // Header card, as in iPadOS Settings > General.
-                GlassPane {
-                    id: settingsHeaderPane
-                    width: parent.width; height: settingsHeader.implicitHeight + 48; radius: 28
-                    subtle: true; edgeGlow: false
-                    Column {
-                        id: settingsHeader
-                        x: 24; y: 24; width: parent.width - 48; spacing: 10
-                        Rectangle {
-                            width: 64; height: 64; radius: 15
-                            gradient: Gradient { GradientStop { position: 0; color: "#9C9CA3" } GradientStop { position: 1; color: "#636369" } }
-                            SymbolImage { anchors.centerIn: parent; width: 46; height: 46; symbol: "gearshape"; tint: "white" }
-                        }
-                        GlassText { text: appRoot.tr("Settings"); color: appRoot.ink; font.pixelSize: 26; font.bold: true }
-                        GlassText {
-                            width: parent.width; wrapMode: Text.Wrap
-                            text: appRoot.tr("Manage the launcher core, appearance, canvas layout, memory and the Liquid Glass material.")
-                            color: appRoot.muted; font.pixelSize: 15
-                        }
-                    }
-                }
-                Item { width: 1; height: 4 }
-                // Apple Settings search: a capsule field with a magnifier, a clear
-                // button while typing, and the matching settings listed below.
-                // Choosing one scrolls to it and lights it briefly.
-                Item {
-                    id: settingsSearch
-                    width: parent.width; height: appRoot.downloadControlHeight
-                    property string query: ""
-                    property int highlighted: 0
-                    readonly property var results: query.trim().length ? find(query) : []
-                    onQueryChanged: highlighted = 0
-                    function find(text) {
-                        var q = text.trim().toLowerCase(), found = []
-                        var stops = pageContent.railSections.map(function(section) {
-                            return {title: appRoot.tr(section.title), y: section.item.mapToItem(settingsContent, 0, 0).y}
-                        })
-                        function sectionAt(y) { var t = ""; for (var i = 0; i < stops.length; ++i) if (stops[i].y <= y + 1) t = stops[i].title; return t }
-                        function visit(item) {
-                            // The search itself would re-run this binding as its results change.
-                            if (!item || !item.visible || item === settingsSearch || item === settingsSearchResults) return
-                            if (item.isSettingsRow === true && item.title.length) {
-                                var section = sectionAt(item.mapToItem(settingsContent, 0, 0).y)
-                                if (item.title.toLowerCase().indexOf(q) >= 0 || section.toLowerCase().indexOf(q) >= 0)
-                                    found.push({row: item, title: item.title, section: section, symbol: item.symbol, tile: String(item.tileColor)})
-                            }
-                            for (var i = 0; i < item.children.length; ++i) visit(item.children[i])
-                        }
-                        visit(settingsColumn)
-                        return found.slice(0, 40)
-                    }
-                    function reveal(result) {
-                        if (!result || !result.row) return
-                        var row = result.row
-                        settingsSearchInput.focus = false
-                        query = ""
-                        // After the results list closes, the row has its final place.
-                        Qt.callLater(function() {
-                            var maxY = Math.max(0, settingsFlick.contentHeight - settingsFlick.height)
-                            var y = row.mapToItem(settingsContent, 0, 0).y + settingsContent.y - settingsFlick.height / 3
-                            railScroll.stop(); settingsFlick.cancelFlick(); pageContent.railTarget = -1
-                            railScroll.to = Math.max(0, Math.min(maxY, y))
-                            railScroll.start()
-                            row.flash()
-                        })
-                    }
-                    SearchField {
-                        id: settingsSearchInput
-                        anchors.fill: parent
-                        placeholderText: appRoot.tr("Search")
-                        rightPadding: clearSearch.visible ? 36 : 14
-                        text: settingsSearch.query
-                        onTextEdited: settingsSearch.query = text
-                        Keys.onEscapePressed: { settingsSearch.query = ""; focus = false }
-                        Keys.onDownPressed: settingsSearch.highlighted = Math.min(settingsSearch.results.length - 1, settingsSearch.highlighted + 1)
-                        Keys.onUpPressed: settingsSearch.highlighted = Math.max(0, settingsSearch.highlighted - 1)
-                        onAccepted: settingsSearch.reveal(settingsSearch.results[settingsSearch.highlighted])
-                    }
-                    // Clear: a filled grey circle with a white x, as on iOS.
-                    Rectangle {
-                        id: clearSearch
-                        visible: settingsSearch.query.length > 0
-                        anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                        width: 17; height: 17; radius: 8.5
-                        color: appRoot.darkMode ? "#99EBEBF5" : "#8C3C3C43"
-                        SymbolImage { anchors.centerIn: parent; width: 9; height: 9; symbol: "xmark"; tint: appRoot.darkMode ? "#1C1C1E" : "white" }
-                        MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: { settingsSearch.query = ""; settingsSearchInput.forceActiveFocus() } }
-                    }
-                }
-                SettingsSection {
-                    id: settingsSearchResults
-                    visible: settingsSearch.query.trim().length > 0
-                    Repeater {
-                        model: settingsSearch.results
-                        delegate: Item {
-                            id: resultRow
-                            required property var modelData
-                            required property int index
-                            readonly property bool lit: index === settingsSearch.highlighted
-                            width: parent ? parent.width : 0; height: 48
-                            Rectangle {
-                                anchors.fill: parent; anchors.margins: 4; radius: 20
-                                color: resultRow.lit || resultHover.hovered ? (appRoot.darkMode ? "#16FFFFFF" : "#10000000") : "transparent"
-                            }
-                            Rectangle {
-                                visible: resultRow.modelData.symbol.length > 0
-                                x: 18; anchors.verticalCenter: parent.verticalCenter
-                                width: 26; height: 26; radius: 7; color: resultRow.modelData.tile
-                                SymbolImage { anchors.centerIn: parent; width: 16; height: 16; symbol: resultRow.modelData.symbol; tint: "white" }
-                            }
-                            GlassText {
-                                x: 56; anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - x - resultSection.implicitWidth - 32
-                                text: resultRow.modelData.title; color: appRoot.ink; font.pixelSize: 15
-                                elide: Text.ElideRight; textFormat: Text.PlainText
-                            }
-                            GlassText {
-                                id: resultSection
-                                anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
-                                text: resultRow.modelData.section; color: appRoot.muted; font.pixelSize: 13; textFormat: Text.PlainText
-                            }
-                            Rectangle {
-                                visible: resultRow.index < settingsSearch.results.length - 1
-                                anchors.left: parent.left; anchors.leftMargin: 56
-                                anchors.right: parent.right; anchors.rightMargin: 16; anchors.bottom: parent.bottom
-                                height: 1; color: appRoot.darkMode ? "#2EFFFFFF" : "#26000000"
-                            }
-                            HoverHandler { id: resultHover; cursorShape: Qt.PointingHandCursor }
-                            TapHandler { onTapped: settingsSearch.reveal(resultRow.modelData) }
-                        }
-                    }
-                    GlassText {
-                        visible: settingsSearch.results.length === 0
-                        width: parent ? parent.width : 0; height: 64
-                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                        text: appRoot.tr("No Results for “%1”").replace("%1", settingsSearch.query.trim())
-                        color: appRoot.muted; font.pixelSize: 15; textFormat: Text.PlainText
-                    }
-                }
-                Item { width: 1; height: 14 }
-                // iPadOS "Software Update Available": first, with the badge.
-                SettingsSection {
-                    visible: appRoot.updatesPending > 0
-                    SettingsRow {
-                        symbol: "arrow.down.circle"; tileColor: "#30D158"
-                        title: appRoot.tr("Update available · Vitra Launcher %1").replace("%1", prismBridge.availableUpdate || "")
-                        chevron: true; last: true
-                        onClicked: prismBridge.installAvailableUpdate()
-                        NotificationBadge { count: appRoot.updatesPending }
-                    }
-                }
-                Item { width: 1; height: 14; visible: appRoot.updatesPending > 0 }
-                SettingsSection {
-                    SettingsRow {
-                        symbol: "cpu"; tileColor: "#0A84FF"; title: appRoot.tr("Launcher core"); value: appRoot.tr("Accounts, Java, logs")
-                        chevron: true
-                        onClicked: prismConnection.open()
-                    }
-                    // Replaces the core's first-run language page; affects the core's
-                    // own dialogs. The list arrives with the translations index, so
-                    // it is re-read whenever Settings opens.
-                    SettingsRow {
-                        id: languageRow
-                        symbol: "list.bullet"; tileColor: "#5E5CE6"; title: appRoot.tr("Core language"); last: true
-                        property var languages: []
-                        property int revision: 0
-                        function reload() { languages = prismBridge.languages() }
-                        Component.onCompleted: reload()
-                        Connections { target: appRoot; function onActivePageChanged() { if (appRoot.activePage === "Settings") languageRow.reload() } }
-                        GlassSelect {
-                            width: 210
-                            options: languageRow.languages.map(function(l) { return l.name })
-                            selected: {
-                                languageRow.revision
-                                var key = prismBridge.currentLanguage()
-                                for (var i = 0; i < languageRow.languages.length; i++) if (languageRow.languages[i].key === key) return languageRow.languages[i].name
-                                return key
-                            }
-                            onChosen: function(value) {
-                                for (var i = 0; i < languageRow.languages.length; i++) if (languageRow.languages[i].name === value) prismBridge.setLanguage(languageRow.languages[i].key)
-                                languageRow.revision++
-                            }
-                        }
-                    }
-                }
-
-                // Interface size: Qt's scale factor, applied at the next start.
-                SettingsSection {
-                    id: interfaceScaleSection
-                    property real saved: prismBridge.interfaceScale()
-                    readonly property real session: prismBridge.sessionInterfaceScale()
-                    readonly property var values: [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
-                    readonly property bool pending: Math.abs(saved - session) > 0.001
-                    function label(v) { return Math.round(v * 100) + "%" }
-                    SettingsRow {
-                        symbol: "magnifyingglass"; tileColor: "#0A84FF"; title: appRoot.tr("Interface size")
-                        last: !interfaceScaleSection.pending
-                        GlassSelect {
-                            width: 120
-                            options: interfaceScaleSection.values.map(interfaceScaleSection.label)
-                            selected: interfaceScaleSection.label(interfaceScaleSection.saved)
-                            onChosen: function(value) {
-                                var v = interfaceScaleSection.values[options.indexOf(value)]
-                                prismBridge.setInterfaceScale(v); interfaceScaleSection.saved = v
-                            }
-                        }
-                    }
-                    SettingsRow {
-                        visible: interfaceScaleSection.pending
-                        symbol: "arrow.uturn.backward"; tileColor: "#30D158"; title: appRoot.tr("Restart to apply the new size")
-                        chevron: true; last: true
-                        onClicked: if (!prismBridge.restartLauncher()) appRoot.statusMessage = appRoot.tr("Could not restart. Close and open the launcher to apply.")
-                    }
-                }
-                Item { width: 1; height: 14 }
-                SettingsCaption { id: settingsCaptionAppearance; text: appRoot.tr("Appearance") }
-                SettingsSection {
-                    // Windows only: off moves the window buttons to the top
-                    // right as Windows 11 caption buttons.
-                    SettingsRow {
-                        symbol: "paintpalette"; tileColor: "#8B5CF6"; title: appRoot.tr("Themes")
-                        value: appRoot.appliedThemeId ? themeStore.theme(appRoot.appliedThemeId).name || appRoot.tr("Custom") : appRoot.tr("Custom")
-                        chevron: true; onClicked: themeLibraryPopup.open()
-                    }
-                    SettingsRow {
-                        symbol: "circle.lefthalf.filled"; tileColor: "#636366"; title: appRoot.tr("Appearance mode")
-                        GlassSelect { width: 210; options: ["Auto","System","Dark","Light"]; selected: appRoot.appearanceMode; onChosen: function(value) { appRoot.appearanceMode = value } }
-                    }
-                    SettingsRow {
-                        visible: appRoot.customWindowChrome
-                        symbol: "square.grid.2x2"; tileColor: "#FF453A"; title: appRoot.tr("macOS window buttons on the left")
-                        GlassSwitch { checked: appRoot.macWindowControls; onToggled: appRoot.macWindowControls = checked }
-                    }
-                    // As on macOS: the window buttons turn grey while another window is active.
-                    SettingsRow {
-                        visible: appRoot.trafficLights
-                        symbol: "circle.lefthalf.filled"; tileColor: "#8E8E93"; title: appRoot.tr("Grey window buttons when inactive")
-                        GlassSwitch { checked: appRoot.greyInactiveWindowButtons; onToggled: appRoot.greyInactiveWindowButtons = checked }
-                    }
-                    SettingsRow {
-                        visible: appRoot.customWindowChrome
-                        symbol: "circle.lefthalf.filled"; tileColor: "#636366"; title: appRoot.tr("Grey window when inactive")
-                        GlassSwitch { checked: appRoot.greyInactiveWindow; onToggled: appRoot.greyInactiveWindow = checked }
-                    }
-                    SettingsRow {
-                        symbol: "paintpalette"; tileColor: "#FF9F0A"; title: appRoot.tr("Accent color")
-                        GlassSelect {
-                            width: 160
-                            options: ["Auto","System","Blue","Purple","Pink","Red","Orange","Yellow","Green","Custom"]
-                            selected: appRoot.themeChoice
-                            onChosen: function(value) { appRoot.themeChoice = value }
-                        }
-                        GroupButton { text: appRoot.tr("Choose…"); implicitHeight: 26; cornerRadius: 8; plate: true; onClicked: appRoot.pickColor(appRoot.customAccent, function(value) { appRoot.customAccent = value; appRoot.themeChoice = "Custom" }, appRoot.tr("Accent Color")) }
-                    }
-                    SettingsRow {
-                        symbol: "paintpalette"; tileColor: "#BF5AF2"; title: appRoot.tr("Switches use accent color")
-                        GlassSwitch { checked: appRoot.accentSwitches; onToggled: appRoot.accentSwitches = checked }
-                    }
-                    SettingsRow {
-                        id: systemFontRow
-                        symbol: "doc.on.doc"; tileColor: "#0A84FF"; title: appRoot.tr("macOS system font (SF Pro)")
-                        // The font actually in use (set at startup) vs. the switch.
-                        readonly property bool inUse: appRoot.systemFontFamily.length > 0 && Qt.application.font.family === appRoot.systemFontFamily
-                        value: appRoot.systemFontFamily.length === 0 ? appRoot.tr("Not installed")
-                               : appRoot.useSystemFont !== inUse ? appRoot.tr("Restart to apply") : ""
-                        GlassSwitch {
-                            enabled: appRoot.systemFontFamily.length > 0
-                            checked: appRoot.useSystemFont
-                            onToggled: appRoot.useSystemFont = checked
-                        }
-                    }
-                    SettingsRow {
-                        symbol: "photo"; tileColor: "#32ADE6"; title: appRoot.tr("Background")
-                        last: appRoot.backgroundMode !== "Custom" && appRoot.backgroundMode !== "Custom color"
-                        GlassSelect {
-                            width: 160; options: ["White", "Gray", "Black", "Custom", "Custom color"]
-                            selected: appRoot.backgroundMode
-                            onChosen: function(value) { appRoot.backgroundMode = value }
-                        }
-                    }
-                    SettingsBlock {
-                        visible: appRoot.backgroundMode === "Custom"
-                        last: true
-                        Row {
-                            width: parent.width; spacing: 10
-                            GroupButton { text: appRoot.tr("Choose image…"); onClicked: backgroundFileDialog.open() }
-                            GlassText {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 140; elide: Text.ElideMiddle
-                                text: /\/themes\/wallpapers\/[0-9a-f]{64}\.(png|jpg)$/.test(appRoot.backgroundImage) ? appRoot.tr("Theme wallpaper") : appRoot.backgroundImage.length ? decodeURIComponent(appRoot.backgroundImage.split("/").pop()) : appRoot.tr("No image selected")
-                                color: appRoot.muted; font.pixelSize: 12
-                            }
-                        }
-                        Row {
-                            width: parent.width; spacing: 10
-                            GlassText { anchors.verticalCenter: parent.verticalCenter; text: appRoot.tr("Placement"); color: appRoot.ink; font.pixelSize: 14; width: parent.width - 170 }
-                            GlassSelect {
-                                width: 160; options: ["Fill", "Fit", "Stretch", "Center", "Tile"]
-                                selected: appRoot.backgroundPlacement
-                                onChosen: function(value) { appRoot.backgroundPlacement = value }
-                            }
-                        }
-                    }
-                    SettingsBlock {
-                        visible: appRoot.backgroundMode === "Custom color"
-                        last: true
-                        // Apple form rows: label leading, control trailing.
-                        RowLayout {
-                            width: parent.width
-                            GlassText { text: appRoot.tr("Style"); color: appRoot.ink; font.pixelSize: 13; Layout.fillWidth: true }
-                            GlassSelect {
-                                Layout.preferredWidth: 160; options: ["Solid","Gradient"]
-                                selected: appRoot.customGradient ? "Gradient" : "Solid"
-                                onChosen: function(value) { appRoot.customGradient = value === "Gradient" }
-                            }
-                        }
-                        RowLayout {
-                            visible: !appRoot.customGradient; width: parent.width
-                            GlassText { text: appRoot.tr("Color"); color: appRoot.ink; font.pixelSize: 13; Layout.fillWidth: true }
-                            ColorHexField {
-                                Layout.preferredWidth: 160
-                                swatch: appRoot.customColorStart
-                                text: appRoot.customColorStart.toString()
-                                onTextEdited: if (/^#[0-9a-fA-F]{6}$/.test(text)) appRoot.customColorStart = text
-                                onPicked: function(value) { appRoot.customColorStart = value }
-                            }
-                        }
-                        Repeater {
-                            // Counted model: moving a stop rewrites gradientStopsJson, and
-                            // an array model would rebuild the row (and drop the slider's
-                            // press) on every step.
-                            model: appRoot.customGradient ? appRoot.gradientStops.length : 0
-                            delegate: RowLayout {
-                                required property int index
-                                readonly property var stop: appRoot.gradientStops[index] || ({color: "#000000", position: 0})
-                                width: parent.width; spacing: 12
-                                ColorHexField {
-                                    Layout.preferredWidth: 130; swatch: stop.color; text: stop.color
-                                    onEditingFinished: if (/^#[0-9a-fA-F]{6}$/.test(text)) appRoot.updateGradientStop(index, text)
-                                    onPicked: function(value) { appRoot.updateGradientStop(index, value) }
+                id: settingsContent
+                y: pageContent.y+appRoot.contentItem.y
+                width: parent.width
+                spacing: 24
+                Column {
+                    id: settingsColumn
+                    visible: appRoot.activePage === "Settings"
+                    // The closed search slot takes no room, its spacing included.
+                    // (A Column skips a zero-height item and its spacing: then nothing to cancel.)
+                    topPadding: settingsSearchSlot.height > 0 ? -spacing * (1 - settingsSearchSlot.reveal) : 0
+                    width: Math.min(760, pageContent.width - pageContent.railGutter * 2)
+                    x: (pageContent.width - width) / 2
+                    spacing: 10
+                    // Apple Settings search: a capsule field with a magnifier, a clear
+                    // button while typing, and the matching settings listed below.
+                    // Choosing one scrolls to it and lights it briefly. Closed until the
+                    // bar's search button opens it: at the top of the page, above the
+                    // header card, sliding down into place (user, 2026-12-10).
+                    Item {
+                        id: settingsSearchSlot
+                        property real reveal: appRoot.settingsSearchOpen ? 1 : 0
+                        Behavior on reveal { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                        width: parent.width; height: Math.round(reveal * settingsSearch.height)
+                        clip: true
+                    Item {
+                        id: settingsSearch
+                        y: settingsSearchSlot.height - height
+                        opacity: settingsSearchSlot.reveal
+                        width: parent.width; height: appRoot.downloadControlHeight
+                        property string query: ""
+                        Connections {
+                            target: appRoot
+                            function onSettingsSearchOpenChanged() {
+                                if (appRoot.settingsSearchOpen) {
+                                    railScroll.stop(); settingsFlick.cancelFlick(); pageContent.railTarget = -1
+                                    railScroll.to = 0; railScroll.start()
+                                    settingsSearchInput.forceActiveFocus()
+                                } else {
+                                    settingsSearch.query = ""
+                                    settingsSearchInput.focus = false
                                 }
-                                GlassSlider { Layout.fillWidth: true; from: 0; to: 1; value: stop.position; onMoved: appRoot.updateGradientStop(index, "", value) }
-                                // macOS list remove button: small round minus.
-                                CircleGlyphButton { glyph: "−"; enabled: appRoot.gradientStops.length > 2; onClicked: appRoot.removeGradientStop(index) }
                             }
                         }
-                        ConnectionButton { visible: appRoot.customGradient; text: appRoot.tr("Add Color Stop"); onClicked: appRoot.addGradientStop() }
-                        RowLayout {
-                            visible: appRoot.customGradient; width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Angle"); color: appRoot.ink; font.pixelSize: 13 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 360
-                                // Common angles every 45°, with macOS tick snapping.
-                                tickValues: [0, 45, 90, 135, 180, 225, 270, 315, 360]
-                                value: appRoot.customGradientAngle
-                                onMoved: appRoot.customGradientAngle = snapToTick(value)
+                        property int highlighted: 0
+                        readonly property var results: query.trim().length ? find(query) : []
+                        onQueryChanged: highlighted = 0
+                        function find(text) {
+                            var q = text.trim().toLowerCase(), found = []
+                            var stops = pageContent.railSections.map(function(section) {
+                                return {title: appRoot.tr(section.title), y: section.item.mapToItem(settingsContent, 0, 0).y}
+                            })
+                            function sectionAt(y) { var t = ""; for (var i = 0; i < stops.length; ++i) if (stops[i].y <= y + 1) t = stops[i].title; return t }
+                            function visit(item) {
+                                // The search itself would re-run this binding as its results change.
+                                if (!item || !item.visible || item === settingsSearch || item === settingsSearchResults) return
+                                if (item.isSettingsRow === true && item.title.length) {
+                                    var section = sectionAt(item.mapToItem(settingsContent, 0, 0).y)
+                                    if (item.title.toLowerCase().indexOf(q) >= 0 || section.toLowerCase().indexOf(q) >= 0)
+                                        found.push({row: item, title: item.title, section: section, symbol: item.symbol, tile: String(item.tileColor)})
+                                }
+                                for (var i = 0; i < item.children.length; ++i) visit(item.children[i])
                             }
-                            // Typed angle, like the memory field; applied on Return or focus loss.
-                            GroupField {
-                                id: angleField
-                                Layout.preferredWidth: 64
-                                horizontalAlignment: Text.AlignRight; rightPadding: 22
-                                validator: IntValidator { bottom: 0; top: 360 }
-                                onEditingFinished: if (acceptableInput) appRoot.customGradientAngle = Number(text)
-                                onAccepted: focus = false
-                                Keys.onEscapePressed: focus = false
-                                GlassText { anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter; text: "°"; color: appRoot.muted }
-                                // Follows the slider except while being typed in.
-                                Binding on text { when: !angleField.activeFocus; value: String(Math.round(appRoot.customGradientAngle)); restoreMode: Binding.RestoreNone }
+                            visit(settingsColumn)
+                            return found.slice(0, 40)
+                        }
+                        function reveal(result) {
+                            if (!result || !result.row) return
+                            var row = result.row
+                            settingsSearchInput.focus = false
+                            query = ""
+                            // After the results list closes, the row has its final place.
+                            Qt.callLater(function() {
+                                var maxY = Math.max(0, settingsFlick.contentHeight - settingsFlick.height)
+                                var y = row.mapToItem(settingsContent, 0, 0).y + settingsContent.y - settingsFlick.height / 3
+                                railScroll.stop(); settingsFlick.cancelFlick(); pageContent.railTarget = -1
+                                railScroll.to = Math.max(0, Math.min(maxY, y))
+                                railScroll.start()
+                                row.flash()
+                            })
+                        }
+                        SearchField {
+                            id: settingsSearchInput
+                            anchors.fill: parent
+                            placeholderText: appRoot.tr("Search")
+                            rightPadding: clearSearch.visible ? 36 : 14
+                            text: settingsSearch.query
+                            onTextEdited: settingsSearch.query = text
+                            Keys.onEscapePressed: appRoot.closeSettingsSearch()
+                            Keys.onDownPressed: settingsSearch.highlighted = Math.min(settingsSearch.results.length - 1, settingsSearch.highlighted + 1)
+                            Keys.onUpPressed: settingsSearch.highlighted = Math.max(0, settingsSearch.highlighted - 1)
+                            onAccepted: settingsSearch.reveal(settingsSearch.results[settingsSearch.highlighted])
+                        }
+                        // Clear: a filled grey circle with a white x, as on iOS.
+                        Rectangle {
+                            id: clearSearch
+                            visible: settingsSearch.query.length > 0
+                            anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                            width: 17; height: 17; radius: 8.5
+                            color: appRoot.darkMode ? "#99EBEBF5" : "#8C3C3C43"
+                            SymbolImage { anchors.centerIn: parent; width: 9; height: 9; symbol: "xmark"; tint: appRoot.darkMode ? "#1C1C1E" : "white" }
+                            MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: { settingsSearch.query = ""; settingsSearchInput.forceActiveFocus() } }
+                        }
+                    }
+                    } // settingsSearchSlot
+                    SettingsSection {
+                        id: settingsSearchResults
+                        visible: appRoot.settingsSearchOpen && settingsSearch.query.trim().length > 0
+                        Repeater {
+                            model: settingsSearch.results
+                            delegate: Item {
+                                id: resultRow
+                                required property var modelData
+                                required property int index
+                                readonly property bool lit: index === settingsSearch.highlighted
+                                width: parent ? parent.width : 0; height: 48
+                                Rectangle {
+                                    anchors.fill: parent; anchors.margins: 4; radius: 20
+                                    color: resultRow.lit || resultHover.hovered ? (appRoot.darkMode ? "#16FFFFFF" : "#10000000") : "transparent"
+                                }
+                                Rectangle {
+                                    visible: resultRow.modelData.symbol.length > 0
+                                    x: 18; anchors.verticalCenter: parent.verticalCenter
+                                    width: 26; height: 26; radius: 7; color: resultRow.modelData.tile
+                                    SymbolImage { anchors.centerIn: parent; width: 16; height: 16; symbol: resultRow.modelData.symbol; tint: "white" }
+                                }
+                                GlassText {
+                                    x: 56; anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - x - resultSection.implicitWidth - 32
+                                    text: resultRow.modelData.title; color: appRoot.ink; font.pixelSize: 15
+                                    elide: Text.ElideRight; textFormat: Text.PlainText
+                                }
+                                GlassText {
+                                    id: resultSection
+                                    anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter
+                                    text: resultRow.modelData.section; color: appRoot.muted; font.pixelSize: 13; textFormat: Text.PlainText
+                                }
+                                Rectangle {
+                                    visible: resultRow.index < settingsSearch.results.length - 1
+                                    anchors.left: parent.left; anchors.leftMargin: 56
+                                    anchors.right: parent.right; anchors.rightMargin: 16; anchors.bottom: parent.bottom
+                                    height: 1; color: appRoot.darkMode ? "#2EFFFFFF" : "#26000000"
+                                }
+                                HoverHandler { id: resultHover; cursorShape: Qt.PointingHandCursor }
+                                TapHandler { onTapped: settingsSearch.reveal(resultRow.modelData) }
+                            }
+                        }
+                        GlassText {
+                            visible: settingsSearch.results.length === 0
+                            width: parent ? parent.width : 0; height: 64
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                            text: appRoot.tr("No Results for “%1”").replace("%1", settingsSearch.query.trim())
+                            color: appRoot.muted; font.pixelSize: 15; textFormat: Text.PlainText
+                        }
+                    }
+                    // Header card, as in iPadOS Settings > General.
+                    GlassPane {
+                        id: settingsHeaderPane
+                        width: parent.width; height: settingsHeader.implicitHeight + 48; radius: 28
+                        subtle: true; edgeGlow: false
+                        Column {
+                            id: settingsHeader
+                            x: 24; y: 24; width: parent.width - 48; spacing: 10
+                            Rectangle {
+                                width: 64; height: 64; radius: 15
+                                gradient: Gradient { GradientStop { position: 0; color: "#9C9CA3" } GradientStop { position: 1; color: "#636369" } }
+                                SymbolImage { anchors.centerIn: parent; width: 46; height: 46; symbol: "gearshape"; tint: "white" }
+                            }
+                            GlassText { text: appRoot.tr("Settings"); color: appRoot.ink; font.pixelSize: 26; font.bold: true }
+                            GlassText {
+                                width: parent.width; wrapMode: Text.Wrap
+                                text: appRoot.tr("Manage the launcher core, appearance, canvas layout, memory and the Liquid Glass material.")
+                                color: appRoot.muted; font.pixelSize: 15
                             }
                         }
                     }
-                }
-                SettingsSection {
-                    SettingsRow {
-                        symbol: "questionmark.circle"; tileColor: "#8E8E93"; title: appRoot.tr("Show sidebar guide")
-                        chevron: true; last: true
-                        onClicked: appRoot.showSidebarGuide()
+                    Item { width: 1; height: 14 }
+                    // iPadOS "Software Update Available": first, with the badge.
+                    SettingsSection {
+                        visible: appRoot.updatesPending > 0
+                        SettingsRow {
+                            symbol: "arrow.down.circle"; tileColor: "#30D158"
+                            title: appRoot.tr("Update available · Vitra Launcher %1").replace("%1", prismBridge.availableUpdate || "")
+                            chevron: true; last: true
+                            onClicked: prismBridge.installAvailableUpdate()
+                            NotificationBadge { count: appRoot.updatesPending }
+                        }
                     }
-                }
+                    Item { width: 1; height: 14; visible: appRoot.updatesPending > 0 }
+                    SettingsSection {
+                        SettingsRow {
+                            symbol: "cpu"; tileColor: "#0A84FF"; title: appRoot.tr("Launcher core"); value: appRoot.tr("Accounts, Java, logs")
+                            chevron: true
+                            onClicked: prismConnection.open()
+                        }
+                        // Replaces the core's first-run language page; affects the core's
+                        // own dialogs. The list arrives with the translations index, so
+                        // it is re-read whenever Settings opens.
+                        SettingsRow {
+                            id: languageRow
+                            symbol: "list.bullet"; tileColor: "#5E5CE6"; title: appRoot.tr("Core language"); last: true
+                            property var languages: []
+                            property int revision: 0
+                            function reload() { languages = prismBridge.languages() }
+                            Component.onCompleted: reload()
+                            Connections { target: appRoot; function onActivePageChanged() { if (appRoot.activePage === "Settings") languageRow.reload() } }
+                            GlassSelect {
+                                width: 210
+                                options: languageRow.languages.map(function(l) { return l.name })
+                                selected: {
+                                    languageRow.revision
+                                    var key = prismBridge.currentLanguage()
+                                    for (var i = 0; i < languageRow.languages.length; i++) if (languageRow.languages[i].key === key) return languageRow.languages[i].name
+                                    return key
+                                }
+                                onChosen: function(value) {
+                                    for (var i = 0; i < languageRow.languages.length; i++) if (languageRow.languages[i].name === value) prismBridge.setLanguage(languageRow.languages[i].key)
+                                    languageRow.revision++
+                                }
+                            }
+                        }
+                    }
 
-                Item { width: 1; height: 14 }
-                SettingsCaption { id: settingsCaptionLayout; text: appRoot.tr("Layout") }
-                SettingsSection {
-                    SettingsRow {
-                        symbol: "square.grid.2x2"; tileColor: "#0A84FF"; title: appRoot.tr("Grouped layout")
-                        GlassSwitch { checked: appRoot.groupedLayoutEnabled; onToggled: appRoot.groupedLayoutEnabled = checked }
-                    }
-                    SettingsRow {
-                        symbol: "list.bullet"; tileColor: "#5E5CE6"; title: appRoot.tr("Group by")
-                        GlassSelect {
-                            width: 190
-                            options: ["Off", "Smart", "Minecraft version", "Mod loader", "Installed status", "Custom"]
-                            selected: appRoot.groupingMethod
-                            onChosen: function(value) { appRoot.groupingMethod = value }
-                        }
-                    }
-                    SettingsRow {
-                        symbol: "bolt.fill"; tileColor: "#FF9F0A"; title: appRoot.tr("Quick cards")
-                        GlassSwitch { checked: appRoot.quickCards; onToggled: appRoot.quickCards = checked }
-                    }
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#FFD60A"; title: appRoot.tr("Card glow")
-                        value: appRoot.cardGlow < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.cardGlow * 100) + "%"
-                    }
-                    SettingsBlock {
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
-                                // Snap tick at the default strength.
-                                tickValues: [0.85]
-                                value: appRoot.cardGlow
-                                onMoved: appRoot.cardGlow = snapToTick(value)
-                            }
-                            GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
-                        }
-                    }
-                    // Default for cards whose Liquid Glass is tinted (an instance
-                    // can set its own in Edit › Background).
-                    SettingsRow {
-                        symbol: "paintpalette"; tileColor: "#BF5AF2"; title: appRoot.tr("Card glass tint")
-                        value: Math.round(appRoot.cardGlassTintOpacity * 100) + "%"
-                    }
-                    SettingsBlock {
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Faint"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0.05; to: 1; stepSize: 0.01
-                                tickValues: [0.6]
-                                value: appRoot.cardGlassTintOpacity
-                                onMoved: appRoot.cardGlassTintOpacity = snapToTick(value)
-                            }
-                            GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
-                        }
-                    }
-                    // Section titles, captions and other text on the wallpaper.
-                    SettingsRow {
-                        symbol: "circle.lefthalf.filled"; tileColor: "#3A3A3C"; title: appRoot.tr("Text shadow")
-                        value: appRoot.textShadow < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.textShadow * 100) + "%"
-                    }
-                    SettingsBlock {
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
-                                tickValues: [0.85]
-                                value: appRoot.textShadow
-                                onMoved: appRoot.textShadow = snapToTick(value)
-                            }
-                            GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
-                        }
-                    }
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#0A84FF"; title: appRoot.tr("Selection glow")
-                        GlassSwitch { checked: appRoot.selectionGlow; onToggled: appRoot.selectionGlow = checked }
-                    }
-                    // How far a selected card lifts on its spring.
-                    SettingsRow {
-                        symbol: "arrow.down.to.line"; tileColor: "#30D158"; title: appRoot.tr("Selection lift")
-                        value: appRoot.selectionLift < 0.001 ? appRoot.tr("Off") : "+" + Math.round(appRoot.selectionLift * 100) + "%"
-                    }
-                    SettingsBlock {
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 0.08; stepSize: 0.005
-                                tickValues: [0.03]
-                                value: appRoot.selectionLift
-                                onMoved: appRoot.selectionLift = snapToTick(value)
-                            }
-                            GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
-                        }
-                    }
-                    // Liquid Glass cards (quick download, glass backgrounds); frost,
-                    // blur and dimming also apply to Settings panes and the sidebar.
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#64D2FF"; title: appRoot.tr("Card glass frost")
-                        value: Math.round(appRoot.cardGlassFrost * 100) + "%"
-                    }
-                    SettingsBlock {
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Clear"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
-                                tickValues: [0.75]
-                                value: appRoot.cardGlassFrost
-                                onMoved: appRoot.cardGlassFrost = snapToTick(value)
-                            }
-                            GlassText { text: appRoot.tr("Frosted"); color: appRoot.muted; font.pixelSize: 12 }
-                        }
-                    }
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#64D2FF"; title: appRoot.tr("Card glass blur")
-                        value: appRoot.cardGlassBlur < 0.5 ? appRoot.tr("Off") : Math.round(appRoot.cardGlassBlur) + " px"
-                    }
-                    SettingsBlock {
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 48; stepSize: 1
-                                tickValues: [22]
-                                value: appRoot.cardGlassBlur
-                                onMoved: appRoot.cardGlassBlur = snapToTick(value)
-                            }
-                            GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
-                        }
-                    }
-                    SettingsRow {
-                        symbol: "circle.lefthalf.filled"; tileColor: "#5E5CE6"; title: appRoot.tr("Card glass dimming")
-                        value: appRoot.cardGlassDimming < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.cardGlassDimming * 100) + "%"
-                    }
-                    SettingsBlock {
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 0.7; stepSize: 0.01
-                                tickValues: [0.4]
-                                value: appRoot.cardGlassDimming
-                                onMoved: appRoot.cardGlassDimming = snapToTick(value)
-                            }
-                            GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
-                        }
-                    }
-                    SettingsRow {
-                        symbol: "list.bullet"; tileColor: "#8E8E93"; title: appRoot.tr("Card glass caption contrast")
-                        value: appRoot.cardGlassCaption < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.cardGlassCaption * 100) + "%"
-                    }
-                    SettingsBlock {
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 0.6; stepSize: 0.01
-                                tickValues: [0.3]
-                                value: appRoot.cardGlassCaption
-                                onMoved: appRoot.cardGlassCaption = snapToTick(value)
-                            }
-                            GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
-                        }
-                    }
-                    // The dark shade under a card's name and version.
-                    SettingsRow {
-                        symbol: "circle.lefthalf.filled"; tileColor: "#636366"; title: appRoot.tr("Caption shade")
-                        value: appRoot.cardCaptionShade < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.cardCaptionShade * 100) + "%"
-                    }
-                    SettingsBlock {
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 1.4; stepSize: 0.01
-                                tickValues: [1]
-                                value: appRoot.cardCaptionShade
-                                onMoved: appRoot.cardCaptionShade = snapToTick(value)
-                            }
-                            GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
-                        }
-                    }
-                    SettingsRow {
-                        symbol: "list.bullet"; tileColor: "#5E5CE6"; title: appRoot.tr("Vertical instance picker")
-                        GlassSwitch { checked: appRoot.pickerVertical; onToggled: appRoot.pickerVertical = checked }
-                    }
-                    // Behind the dock's instance fan.
-                    SettingsRow {
-                        symbol: "circle.lefthalf.filled"; tileColor: "#64D2FF"; title: appRoot.tr("Instance picker blur")
-                        value: appRoot.pickerBlurAmount < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.pickerBlurAmount * 100) + "%"
-                    }
-                    SettingsBlock {
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
-                                tickValues: [0.8]
-                                value: appRoot.pickerBlurAmount
-                                onMoved: appRoot.pickerBlurAmount = snapToTick(value)
-                            }
-                            GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
-                        }
-                    }
-                    SettingsRow {
-                        symbol: "circle.lefthalf.filled"; tileColor: "#8E8E93"; title: appRoot.tr("Instance picker shadow")
-                        value: appRoot.pickerShadowAmount < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.pickerShadowAmount * 100) + "%"
-                    }
-                    SettingsBlock {
-                        last: true
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
-                                tickValues: [0.5]
-                                value: appRoot.pickerShadowAmount
-                                onMoved: appRoot.pickerShadowAmount = snapToTick(value)
-                            }
-                            GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
-                        }
-                    }
-                }
-
-                Item { width: 1; height: 14 }
-                SettingsCaption { id: settingsCaptionMemory; text: appRoot.tr("Memory") }
-                SettingsSection {
-                    SettingsRow {
-                        symbol: "memorychip"; tileColor: "#30D158"; title: appRoot.tr("Maximum memory")
-                        value: appRoot.clampMemory(appRoot.globalMemoryMiB) + appRoot.tr(" MiB")
-                    }
-                    SettingsBlock {
-                        last: !prismBridge.memoryOptimizerAvailable
-                        MemoryAllocation {
-                            width: parent.width; allocation: appRoot.globalMemoryMiB
-                            onCommitted: function(value) { appRoot.globalMemoryMiB = value }
-                        }
-                        GlassText { width: parent.width; wrapMode: Text.Wrap; text: appRoot.memoryStatus; color: appRoot.muted; font.pixelSize: 12 }
-                    }
-                    // Windows: free memory before the game starts (MemoryOptimizer.h).
-                    SettingsRow {
-                        visible: !!prismBridge.memoryOptimizerAvailable
-                        symbol: "sparkles"; tileColor: "#64D2FF"; title: appRoot.tr("Optimize memory before launching")
-                        GlassSwitch { checked: appRoot.optimizeMemoryBeforeLaunch; onToggled: appRoot.optimizeMemoryBeforeLaunch = checked }
-                    }
-                    SettingsRow {
-                        visible: !!prismBridge.memoryOptimizerAvailable
-                        symbol: "memorychip"; tileColor: "#8E8E93"; title: appRoot.tr("Optimize memory now"); last: true
-                        GroupButton {
-                            text: prismBridge.optimizingMemory ? appRoot.tr("Optimizing…") : appRoot.tr("Optimize Now")
-                            enabled: !prismBridge.optimizingMemory
-                            onClicked: prismBridge.optimizeMemory()
-                        }
-                    }
-                }
-                SettingsCaption {
-                    visible: !!prismBridge.memoryOptimizerAvailable
-                    text: (prismBridge.optimizingMemory || prismBridge.status.indexOf(appRoot.tr("Memory optimized · freed %1 MB").split("%1")[0]) === 0
-                           || prismBridge.status === appRoot.tr("Full memory optimization needs administrator permission.") ? prismBridge.status + "\n" : "")
-                          + appRoot.tr("Before launching, memory held by your other apps is freed without an administrator prompt. Optimize Now also clears the system file cache and asks for administrator permission.")
-                }
-
-                // ---- Storage: where instances and Java downloads are kept ----
-                Item { width: 1; height: 14 }
-                SettingsCaption { id: settingsCaptionStorage; text: appRoot.tr("Storage") }
-                SettingsSection {
-                    SettingsRow {
-                        symbol: "folder"; tileColor: "#0A84FF"; title: appRoot.tr("Instance folder")
-                        GroupButton { text: appRoot.tr("Open"); onClicked: prismBridge.openStorageFolder("InstanceDir") }
-                        GroupButton { text: appRoot.tr("Change…"); onClicked: instanceFolderDialog.open() }
-                    }
-                    SettingsBlock {
-                        GlassText { width: parent.width; wrapMode: Text.WrapAnywhere; text: appRoot.storagePath("InstanceDir"); color: appRoot.muted; font.pixelSize: 12 }
-                    }
-                    SettingsRow {
-                        symbol: "folder"; tileColor: "#FF9F0A"; title: appRoot.tr("Java download folder")
-                        GroupButton { text: appRoot.tr("Open"); onClicked: prismBridge.openStorageFolder("JavaDir") }
-                        GroupButton { text: appRoot.tr("Change…"); onClicked: javaFolderDialog.open() }
-                    }
-                    SettingsBlock {
-                        last: true
-                        GlassText { width: parent.width; wrapMode: Text.WrapAnywhere; text: appRoot.storagePath("JavaDir"); color: appRoot.muted; font.pixelSize: 12 }
-                    }
-                }
-                SettingsCaption {
-                    text: (appRoot.storageError ? appRoot.storageError + "\n" : "")
-                          + appRoot.tr("New instances go to the instance folder. Existing instances stay where they are and remain in your list.")
-                }
-
-                // ---- Launch: what happens around starting the game ----
-                Item { width: 1; height: 14 }
-                SettingsCaption { id: settingsCaptionLaunch; text: appRoot.tr("Launch") }
-                SettingsSection {
-                    SettingsRow {
-                        symbol: "play.fill"; tileColor: "#30D158"; title: appRoot.tr("After the game starts")
-                        GlassSelect {
-                            width: 210; options: ["Stay open", "Minimize", "Minimize until it exits"]
-                            selected: appRoot.afterLaunch
-                            onChosen: function(value) { appRoot.afterLaunch = value }
-                        }
-                    }
-                    SettingsRow {
-                        visible: appRoot.customWindowChrome
-                        symbol: "cpu"; tileColor: "#FF9F0A"; title: appRoot.tr("Game process priority")
-                        GlassSelect {
-                            width: 210; options: ["Below normal", "Normal", "Above normal", "High"]
-                            selected: options[appRoot.processPriority]
-                            onChosen: function(value) { appRoot.processPriority = options.indexOf(value) }
-                        }
-                    }
-                    SettingsRow {
-                        symbol: "square.grid.2x2"; tileColor: "#5E5CE6"; title: appRoot.tr("Game window size")
-                        GlassSelect {
-                            width: 210; options: ["Default", "Maximized", "Custom"]
-                            selected: appRoot.customWindowSize ? "Custom" : appRoot.windowSizeMode
-                            onChosen: function(value) { appRoot.setWindowSizeMode(value) }
-                        }
-                    }
-                    SettingsBlock {
-                        visible: appRoot.customWindowSize || appRoot.windowSizeMode === "Custom"
-                        RowLayout {
-                            width: parent.width; spacing: 10
-                            GlassText { text: appRoot.tr("Width"); color: appRoot.ink; font.pixelSize: 13; Layout.fillWidth: true }
-                            CoreSettingField { key: "MinecraftWinWidth"; fallback: "854"; Layout.preferredWidth: 80; horizontalAlignment: Text.AlignRight; validator: IntValidator { bottom: 1; top: 16384 } }
-                            GlassText { text: "×"; color: appRoot.muted; font.pixelSize: 13 }
-                            CoreSettingField { key: "MinecraftWinHeight"; fallback: "480"; Layout.preferredWidth: 80; horizontalAlignment: Text.AlignRight; validator: IntValidator { bottom: 1; top: 16384 } }
-                            GlassText { text: appRoot.tr("Height"); color: appRoot.ink; font.pixelSize: 13 }
-                        }
-                    }
-                    SettingsRow {
-                        symbol: "doc.on.doc"; tileColor: "#64D2FF"; title: appRoot.tr("Version text")
-                        CoreSettingField { key: "CustomVersionType"; width: 210; placeholderText: appRoot.tr("Release") }
-                    }
-                    SettingsRow {
-                        symbol: "bolt.fill"; tileColor: "#FF453A"; title: appRoot.tr("Use discrete graphics")
-                        GlassSwitch { checked: !!appRoot.core("UseDiscreteGpu"); onToggled: appRoot.setCore("UseDiscreteGpu", checked) }
-                    }
-                    SettingsRow {
-                        symbol: "doc.on.doc"; tileColor: "#30B0C7"; title: appRoot.tr("Default options.txt")
-                        last: !defaultOptionsRow.visible
-                        GlassSwitch { checked: !!appRoot.core("DefaultOptionsEnabled"); onToggled: appRoot.setCore("DefaultOptionsEnabled", checked) }
-                    }
-                    SettingsRow {
-                        id: defaultOptionsRow
-                        readonly property string path: String(appRoot.core("DefaultOptionsFile") || "")
-                        // Re-read while Settings is open: the file can change outside the launcher.
-                        readonly property var file: (appRoot.activePage, prismBridge.inspectOptionsFile(path))
-                        visible: !!appRoot.core("DefaultOptionsEnabled")
-                        symbol: "doc.on.clipboard"; tileColor: "#8E8E93"; title: appRoot.tr("Options file"); last: true
-                        value: path.length ? file.name : appRoot.tr("Not selected")
-                        GroupButton { text: appRoot.tr("Choose…"); implicitHeight: 26; cornerRadius: 8; plate: true; onClicked: defaultOptionsDialog.open() }
-                    }
-                }
-                SettingsCaption { text: appRoot.tr("Version text replaces “Release” at the bottom of the title screen. Process priority applies once the game window is starting.") }
-                SettingsCaption {
-                    text: appRoot.tr("After you turn this on or choose another file, each instance’s options.txt is replaced with a copy of it once, on its next launch. Changes made in game after that are kept. Turn off “Use default options.txt” in an instance’s settings to skip it.")
-                }
-                SettingsCaption {
-                    visible: defaultOptionsRow.visible && defaultOptionsRow.path.length > 0
-                    text: !defaultOptionsRow.file.exists ? appRoot.tr("This file can’t be found, so nothing will be copied.")
-                          : !defaultOptionsRow.file.version ? appRoot.tr("This file has no version line. The game will discard it and use its own defaults.")
-                          : appRoot.tr("%1 · data version %2").replace("%1", defaultOptionsRow.path).replace("%2", defaultOptionsRow.file.version)
-                }
-
-                // ---- Java: runtime and JVM options ----
-                Item { width: 1; height: 14 }
-                SettingsCaption { id: settingsCaptionJava; text: appRoot.tr("Java") }
-                SettingsSection {
-                    SettingsRow {
-                        id: javaRow
-                        symbol: "cpu"; tileColor: "#FF9F0A"; title: appRoot.tr("Java runtime")
-                        readonly property var javaOptions: ["Automatic"].concat(appRoot.javaList.map(function(j) { return "Java " + j.version + " · " + j.path }))
-                        readonly property string currentPath: String(appRoot.core("JavaPath") || "")
-                        Component.onCompleted: if (!appRoot.javaList.length) prismBridge.refreshJavaInstalls()
-                        GlassSelect {
-                            width: 260; options: javaRow.javaOptions
-                            selected: {
-                                if (appRoot.core("AutomaticJavaSwitch")) return "Automatic"
-                                for (var i = 0; i < appRoot.javaList.length; i++)
-                                    if (appRoot.javaList[i].path === javaRow.currentPath) return javaRow.javaOptions[i + 1]
-                                return javaRow.currentPath.length ? appRoot.tr("Java · ") + javaRow.currentPath : "Automatic"
-                            }
-                            onChosen: function(value) {
-                                var index = javaRow.javaOptions.indexOf(value)
-                                if (index <= 0) { appRoot.setCore("AutomaticJavaSwitch", true); return }
-                                appRoot.setCore("JavaPath", appRoot.javaList[index - 1].path)
-                                appRoot.setCore("AutomaticJavaSwitch", false)
+                    // Interface size: Qt's scale factor, applied at the next start.
+                    SettingsSection {
+                        id: interfaceScaleSection
+                        property real saved: prismBridge.interfaceScale()
+                        readonly property real session: prismBridge.sessionInterfaceScale()
+                        readonly property var values: [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
+                        readonly property bool pending: Math.abs(saved - session) > 0.001
+                        function label(v) { return Math.round(v * 100) + "%" }
+                        SettingsRow {
+                            symbol: "magnifyingglass"; tileColor: "#0A84FF"; title: appRoot.tr("Interface size")
+                            last: !interfaceScaleSection.pending
+                            GlassSelect {
+                                width: 120
+                                options: interfaceScaleSection.values.map(interfaceScaleSection.label)
+                                selected: interfaceScaleSection.label(interfaceScaleSection.saved)
+                                onChosen: function(value) {
+                                    var v = interfaceScaleSection.values[options.indexOf(value)]
+                                    prismBridge.setInterfaceScale(v); interfaceScaleSection.saved = v
+                                }
                             }
                         }
-                        // Rescan for installed runtimes.
-                        CircleGlyphButton {
-                            // Same height as the pop-up button beside it, centred in
-                            // the row (a Row only top-aligns its children).
-                            implicitWidth: 34; implicitHeight: 34
-                            anchors.verticalCenter: parent.verticalCenter
-                            glyph: "↻"; enabled: !appRoot.javaScanning
-                            onClicked: prismBridge.refreshJavaInstalls()
+                        SettingsRow {
+                            visible: interfaceScaleSection.pending
+                            symbol: "arrow.uturn.backward"; tileColor: "#30D158"; title: appRoot.tr("Restart to apply the new size")
+                            chevron: true; last: true
+                            onClicked: if (!prismBridge.restartLauncher()) appRoot.statusMessage = appRoot.tr("Could not restart. Close and open the launcher to apply.")
                         }
                     }
-                    SettingsRow {
-                        symbol: "arrow.down.circle"; tileColor: "#0A84FF"; title: appRoot.tr("Download Java automatically")
-                        GlassSwitch { checked: !!appRoot.core("AutomaticJavaDownload"); onToggled: appRoot.setCore("AutomaticJavaDownload", checked) }
-                    }
-                    SettingsRow {
-                        symbol: "memorychip"; tileColor: "#30D158"; title: appRoot.tr("Garbage collector")
-                        GlassSelect {
-                            width: 210; options: ["Default", "G1GC (tuned)", "ZGC", "Shenandoah"]
-                            selected: appRoot.gcPresetOf(appRoot.core("JvmArgs"))
-                            onChosen: function(value) { appRoot.applyGcPreset(value) }
+                    SettingsSection {
+                        // Off: the window opens straight to the interface, without the startup animation
+                        // (stored as startupAnimation, read by Frontend::openSplash at the next start).
+                        SettingsRow {
+                            visible: appRoot.customWindowChrome
+                            symbol: "sparkles"; tileColor: "#5E5CE6"; title: appRoot.tr("Use startup animation")
+                            GlassSwitch { checked: appRoot.startupAnimation; onToggled: appRoot.startupAnimation = checked }
+                        }
+                        SettingsRow {
+                            symbol: "questionmark.circle"; tileColor: "#8E8E93"; title: appRoot.tr("Show sidebar guide")
+                            chevron: true; last: true
+                            onClicked: appRoot.showSidebarGuide()
                         }
                     }
-                    SettingsRow { symbol: "list.bullet"; tileColor: "#8E8E93"; title: appRoot.tr("JVM arguments") }
-                    SettingsBlock {
-                        SettingsTextArea {
-                            width: parent.width; height: Math.max(64, implicitHeight)
-                            source: String(appRoot.core("JvmArgs") || "")
-                            placeholderText: "-XX:+UseG1GC …"
-                            onCommitted: function(value) { appRoot.setCore("JvmArgs", value.trim()) }
+                    Item { width: 1; height: 14 }
+                    SettingsCaption { id: settingsCaptionAppearance; text: appRoot.tr("Appearance") }
+                    SettingsSection {
+                        SettingsRow {
+                            symbol: "paintpalette"; tileColor: "#8B5CF6"; title: appRoot.tr("Themes")
+                            value: appRoot.appliedThemeId ? themeStore.theme(appRoot.appliedThemeId).name || appRoot.tr("Custom") : appRoot.tr("Custom")
+                            chevron: true; onClicked: themeLibraryPopup.open()
                         }
-                    }
-                    SettingsRow { symbol: "play.fill"; tileColor: "#8E8E93"; title: appRoot.tr("Pre-launch command") }
-                    SettingsBlock {
-                        CoreSettingField { key: "PreLaunchCommand"; width: parent.width; placeholderText: appRoot.tr("Runs before the game starts") }
-                    }
-                    SettingsRow { symbol: "link"; tileColor: "#8E8E93"; title: appRoot.tr("Wrapper command") }
-                    SettingsBlock {
-                        CoreSettingField { key: "WrapperCommand"; width: parent.width; placeholderText: appRoot.tr("Launches the game through this command") }
-                    }
-                    SettingsRow { symbol: "xmark"; tileColor: "#8E8E93"; title: appRoot.tr("Post-exit command") }
-                    SettingsBlock {
-                        last: true
-                        CoreSettingField { key: "PostExitCommand"; width: parent.width; placeholderText: appRoot.tr("Runs after the game exits") }
-                    }
-                }
-
-                // ---- Downloads: source, speed test, parallelism and speed limit (PCL2-style) ----
-                Item { width: 1; height: 14 }
-                SettingsCaption { id: settingsCaptionDownloads; text: appRoot.tr("Downloads") }
-                SettingsSection {
-                    id: downloadSection
-                    // Last speed test (bytes/s per source, 0 = unreachable).
-                    property var speeds: prismBridge.downloadSourceSpeeds()
-                    property bool testing: prismBridge.testingDownloadSources()
-                    readonly property bool tested: speeds !== undefined && speeds.gameOfficial !== undefined
-                    Connections {
-                        target: prismBridge
-                        function onDownloadSourcesTesting() { downloadSection.testing = true }
-                        function onDownloadSourcesTested(speeds) { downloadSection.speeds = speeds; downloadSection.testing = false }
-                    }
-                    function speedText(bytesPerSecond) {
-                        if (!(bytesPerSecond > 0)) return appRoot.tr("Unreachable")
-                        var mb = bytesPerSecond / 1048576
-                        return mb >= 1 ? mb.toFixed(1) + " MB/s" : Math.max(1, Math.round(bytesPerSecond / 1024)) + " KB/s"
-                    }
-                    function pair(official, mirror) {
-                        return appRoot.tr("Official %1 · mirror %2").replace("%1", speedText(official)).replace("%2", speedText(mirror))
-                    }
-                    SettingsRow {
-                        id: downloadSourceRow; symbol: "arrow.down.circle"; tileColor: "#30D158"; title: appRoot.tr("Download source")
-                        // Shown order → DownloadMirror value (net/DownloadMirror.h).
-                        readonly property var values: [3, 0, 1, 2]
-                        GlassSelect {
-                            width: 260
-                            options: ["Automatic (fastest)", "Official servers", "Mirror first", "Official first, mirror as backup"]
-                            selected: options[Math.max(0, downloadSourceRow.values.indexOf(Number(appRoot.core("DownloadMirror")) || 0))]
-                            onChosen: function(value) {
-                                var mode = downloadSourceRow.values[options.indexOf(value)]
-                                appRoot.setCore("DownloadMirror", mode)
-                                if (mode === 3 && !downloadSection.tested) prismBridge.testDownloadSources()
+                        SettingsRow {
+                            symbol: "circle.lefthalf.filled"; tileColor: "#636366"; title: appRoot.tr("Appearance mode")
+                            GlassSelect { width: 210; options: ["Auto","System","Dark","Light"]; selected: appRoot.appearanceMode; onChosen: function(value) { appRoot.appearanceMode = value } }
+                        }
+                        SettingsRow {
+                            symbol: "paintpalette"; tileColor: "#FF9F0A"; title: appRoot.tr("Accent color")
+                            GlassSelect {
+                                width: 160
+                                options: ["Auto","System","Blue","Purple","Pink","Red","Orange","Yellow","Green","Custom"]
+                                selected: appRoot.themeChoice
+                                onChosen: function(value) { appRoot.themeChoice = value }
+                            }
+                            GroupButton { text: appRoot.tr("Choose…"); implicitHeight: 26; cornerRadius: 8; plate: true; onClicked: appRoot.pickColor(appRoot.customAccent, function(value) { appRoot.customAccent = value; appRoot.themeChoice = "Custom" }, appRoot.tr("Accent Color")) }
+                        }
+                        SettingsRow {
+                            symbol: "paintpalette"; tileColor: "#BF5AF2"; title: appRoot.tr("Switches use accent color")
+                            GlassSwitch { checked: appRoot.accentSwitches; onToggled: appRoot.accentSwitches = checked }
+                        }
+                        SettingsRow {
+                            symbol: "doc.on.doc"; tileColor: "#5E5CE6"; title: appRoot.tr("Bold text")
+                            GlassSwitch { checked: appRoot.boldText; onToggled: appRoot.boldText = checked }
+                        }
+                        SettingsRow {
+                            id: systemFontRow
+                            symbol: "doc.on.doc"; tileColor: "#0A84FF"; title: Qt.platform.os === "windows" ? appRoot.tr("Apple-style font (Inter + MiSans)") : appRoot.tr("macOS system font (SF Pro)")
+                            // The font actually in use (set at startup) vs. the switch.
+                            readonly property bool inUse: appRoot.systemFontFamily.length > 0 && Qt.application.font.family === appRoot.systemFontFamily
+                            // Windows: turning it on downloads the files first when they are missing;
+                            // the setting itself changes once they are there (onInterfaceFontInstalled).
+                            readonly property bool missing: appRoot.systemFontFamily.length === 0
+                            readonly property bool downloads: missing && Qt.platform.os === "windows"
+                            value: prismBridge.interfaceFontInstalling ? ""
+                                   : downloads ? appRoot.tr("%1 MB download").arg(prismBridge.interfaceFontDownloadSize())
+                                   : missing ? appRoot.tr("Not installed")
+                                   : appRoot.useSystemFont !== inUse ? appRoot.tr("Restart to apply") : ""
+                            GlassProgress {
+                                visible: prismBridge.interfaceFontInstalling; anchors.verticalCenter: parent.verticalCenter
+                                width: 200; indeterminate: prismBridge.interfaceFontProgress <= 0; value: prismBridge.interfaceFontProgress
+                            }
+                            GlassSwitch {
+                                enabled: !systemFontRow.missing || systemFontRow.downloads
+                                checked: systemFontRow.missing ? prismBridge.interfaceFontInstalling : appRoot.useSystemFont
+                                onToggled: {
+                                    if (!systemFontRow.missing) appRoot.useSystemFont = checked
+                                    else if (checked) prismBridge.installInterfaceFont()
+                                    else prismBridge.cancelInterfaceFont()
+                                }
                             }
                         }
-                    }
-                    SettingsRow {
-                        symbol: "bolt.fill"; tileColor: "#FF9F0A"; title: appRoot.tr("Speed test")
-                        value: downloadSection.testing ? appRoot.tr("Testing…") : ""
-                        GroupButton {
-                            text: appRoot.tr("Start test"); implicitHeight: 26; cornerRadius: 8; plate: true
-                            enabled: !downloadSection.testing
-                            onClicked: prismBridge.testDownloadSources()
-                        }
-                    }
-                    SettingsRow {
-                        visible: downloadSection.tested
-                        symbol: "square.grid.2x2"; tileColor: "#8E8E93"; title: appRoot.tr("Game files")
-                        value: downloadSection.tested ? downloadSection.pair(downloadSection.speeds.gameOfficial, downloadSection.speeds.gameMirror) : ""
-                    }
-                    SettingsRow {
-                        visible: downloadSection.tested
-                        symbol: "square.grid.2x2"; tileColor: "#8E8E93"; title: appRoot.tr("Mod files")
-                        value: downloadSection.tested ? downloadSection.pair(downloadSection.speeds.modOfficial, downloadSection.speeds.modMirror) : ""
-                    }
-                    SettingsRow {
-                        symbol: "list.bullet"; tileColor: "#5E5CE6"; title: appRoot.tr("Simultaneous downloads")
-                        GlassSelect {
-                            width: 120
-                            options: ["2", "4", "6", "8", "12", "16", "24", "32"]
-                            selected: String(Number(appRoot.core("NumberOfConcurrentDownloads")) || 6)
-                            onChosen: function(value) { appRoot.setCore("NumberOfConcurrentDownloads", Number(value)) }
-                        }
-                    }
-                    SettingsRow {
-                        id: speedLimitRow; symbol: "arrow.down.to.line"; tileColor: "#0A84FF"; title: appRoot.tr("Download speed limit")
-                        last: true
-                        // KiB/s; 0 = unlimited (net/DownloadThrottle.h).
-                        readonly property var limits: [0, 1024, 2048, 5120, 10240, 20480, 51200]
-                        GlassSelect {
-                            width: 160
-                            options: ["Unlimited", "1 MB/s", "2 MB/s", "5 MB/s", "10 MB/s", "20 MB/s", "50 MB/s"]
-                            selected: {
-                                var index = speedLimitRow.limits.indexOf(Number(appRoot.core("DownloadSpeedLimit")) || 0)
-                                return index >= 0 ? options[index] : Math.round(Number(appRoot.core("DownloadSpeedLimit")) / 1024) + " MB/s"
+                        SettingsBlock {
+                            visible: systemFontRow.downloads && prismBridge.interfaceFontError.length > 0
+                            GlassText {
+                                width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                                text: prismBridge.interfaceFontError; color: appRoot.muted; font.pixelSize: 13
                             }
-                            onChosen: function(value) { appRoot.setCore("DownloadSpeedLimit", speedLimitRow.limits[options.indexOf(value)]) }
                         }
-                    }
-                }
-                SettingsCaption {
-                    text: appRoot.tr("Game and mod loader files are mirrored by BMCLAPI, mod files from Modrinth and CurseForge by MCIM. Automatic tests both and uses the faster one; whenever a source fails, the other is tried. Changes to simultaneous downloads and the speed limit apply to downloads that start afterwards.")
-                }
-
-                // ---- Translation of project text ----
-                Item { width: 1; height: 14 }
-                SettingsCaption { id: settingsCaptionTranslation; text: appRoot.tr("Translation") }
-                SettingsSection {
-                    SettingsRow {
-                        symbol: "list.bullet"; tileColor: "#0A84FF"; title: appRoot.tr("Translate descriptions automatically"); last: true
-                        GlassSwitch { checked: appRoot.autoTranslateDescriptions; onToggled: appRoot.autoTranslateDescriptions = checked }
-                    }
-                }
-                SettingsCaption {
-                    text: appRoot.tr("Project summaries and descriptions on the Download page are translated into the launcher language (Core language) with Google Translate. Translations are cached on this computer.")
-                }
-
-                // ---- Updates ----
-                Item { width: 1; height: 14 }
-                SettingsCaption { id: settingsCaptionUpdates; text: appRoot.tr("Updates") }
-                SettingsSection {
-                    id: updateSection
-                    // Re-read the updater after each change.
-                    property int revision: 0
-                    // The updater starts shortly after the interface; re-read then.
-                    readonly property bool available: { revision; return prismBridge.updaterAvailable() }
-                    Connections { target: prismBridge; function onUpdateStateChanged() { updateSection.revision++ } }
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Vitra Launcher")
-                        value: prismBridge.launcherVersion()
-                    }
-                    // The project's repository: source, releases and issues.
-                    SettingsRow {
-                        symbol: "link"; tileColor: "#1D1D1F"; title: "GitHub"
-                        value: "Davizcbia/Vitra-Launcher"
-                        chevron: true
-                        last: !updateSection.available
-                        onClicked: Qt.openUrlExternally("https://github.com/Davizcbia/Vitra-Launcher")
-                    }
-                    SettingsRow {
-                        visible: updateSection.available
-                        symbol: "arrow.down.to.line"; tileColor: "#0A84FF"; title: appRoot.tr("Check for updates automatically")
-                        GlassSwitch {
-                            checked: { updateSection.revision; return prismBridge.autoUpdateChecks() }
-                            onToggled: { prismBridge.setAutoUpdateChecks(checked); updateSection.revision++ }
+                        SettingsRow {
+                            id: hdrOutputRow
+                            visible: appRoot.hdrState !== null && appRoot.hdrState.supported
+                            symbol: "sparkles"; tileColor: "#FF375F"; title: appRoot.tr("HDR output")
+                            value: !appRoot.hdrState ? ""
+                                   : appRoot.hdrOutputEnabled !== appRoot.hdrState.requested ? appRoot.tr("Restart to apply")
+                                   : appRoot.hdrState.active ? appRoot.tr("HDR · 16-bit · SDR white %1 nits").arg(Math.round(appRoot.hdrState.whiteNits))
+                                   : appRoot.hdrOutputEnabled && appRoot.hdrState.displayHdr ? appRoot.tr("Restart to apply")
+                                   : appRoot.hdrOutputEnabled ? appRoot.tr("HDR is off in Windows") : ""
+                            GlassSwitch { checked: appRoot.hdrOutputEnabled; onToggled: appRoot.hdrOutputEnabled = checked }
                         }
-                    }
-                    SettingsRow {
-                        visible: updateSection.available
-                        symbol: "list.bullet"; tileColor: "#5E5CE6"; title: appRoot.tr("Check")
-                        GlassSelect {
-                            readonly property var hours: [0, 1, 6, 24, 168]
-                            width: 210; options: ["On launch", "Every hour", "Every 6 hours", "Every day", "Every week"]
-                            enabled: { updateSection.revision; return prismBridge.autoUpdateChecks() }
-                            selected: { updateSection.revision; var i = hours.indexOf(prismBridge.updateCheckHours()); return options[i < 0 ? 3 : i] }
-                            onChosen: function(value) { prismBridge.setUpdateCheckHours(hours[options.indexOf(value)]); updateSection.revision++ }
-                        }
-                    }
-                    // Off: an automatic check that finds an update opens no
-                    // dialog; the Settings badge shows it.
-                    SettingsRow {
-                        visible: updateSection.available
-                        symbol: "questionmark.circle"; tileColor: "#FF9F0A"; title: appRoot.tr("Show update alerts")
-                        GlassSwitch {
-                            checked: { updateSection.revision; return prismBridge.updateAlerts() }
-                            onToggled: { prismBridge.setUpdateAlerts(checked); updateSection.revision++ }
-                        }
-                    }
-                    SettingsRow {
-                        visible: updateSection.available
-                        symbol: "arrow.down.circle"; tileColor: "#30D158"; title: appRoot.tr("Check for Updates Now")
-                        chevron: true; last: true
-                        onClicked: prismBridge.checkForUpdates()
-                    }
-                }
-                SettingsCaption {
-                    visible: !updateSection.available
-                    text: appRoot.tr("This build has no updater. Install a release build to receive updates.")
-                }
-
-                // Glass Lab interface: parameters copied with the lab's "复制参数"
-                // paste here, and "Copy parameters" goes back into "导入参数".
-                Item { width: 1; height: 14; visible: Qt.platform.os === "windows" }
-                SettingsCaption { id: settingsCaptionGlass; visible: Qt.platform.os === "windows"; text: appRoot.tr("Liquid Glass") }
-                SettingsSection {
-                    visible: Qt.platform.os === "windows"
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#8E8E93"; title: appRoot.tr("Show Liquid Glass settings"); last: true
-                        GlassSwitch { checked: appRoot.glassSettingsVisible; onToggled: appRoot.glassSettingsVisible = checked }
-                    }
-                }
-                // Liquid Glass presets: kept apart from themes.
-                SettingsSection {
-                    visible: Qt.platform.os === "windows"
-                    SettingsRow {
-                        id: glassPresetRow
-                        symbol: "sparkles"; tileColor: "#FF9F0A"; title: appRoot.tr("Liquid Glass preset")
-                        readonly property var choices: [""].concat(["custom"], appRoot.glassPresets.map(function(p) { return p.name }))
-                        function label(choice) { return choice === "" ? appRoot.tr("Follow theme") : choice === "custom" ? appRoot.tr("Keep current") : choice }
-                        GlassSelect {
-                            width: 210
-                            options: glassPresetRow.choices.map(glassPresetRow.label)
-                            selected: glassPresetRow.label(appRoot.glassPresetChoice)
-                            onChosen: function(value) { appRoot.chooseGlassPreset(glassPresetRow.choices[options.indexOf(value)]) }
-                        }
-                    }
-                    SettingsRow {
-                        symbol: "doc.on.doc"; tileColor: "#30D158"; title: appRoot.tr("Save current as preset…")
-                        chevron: true; last: appRoot.glassPresetIndex(appRoot.glassPresetChoice) < 0
-                        onClicked: saveGlassPresetPopup.open()
-                    }
-                    SettingsRow {
-                        visible: appRoot.glassPresetIndex(appRoot.glassPresetChoice) >= 0
-                        symbol: "xmark"; tileColor: "#FF453A"; title: appRoot.tr("Delete preset “%1”").replace("%1", appRoot.glassPresetChoice)
-                        chevron: true; last: true
-                        onClicked: appRoot.deleteGlassPreset(appRoot.glassPresetChoice)
-                    }
-                }
-                SettingsCaption {
-                    visible: Qt.platform.os === "windows"
-                    font.pixelSize: 12
-                    text: appRoot.glassPresetLocked
-                        ? appRoot.tr("Themes no longer change Liquid Glass. Changes you make are kept") + (appRoot.glassPresetIndex(appRoot.glassPresetChoice) >= 0 ? appRoot.tr(" and saved to this preset.") : ".")
-                        : appRoot.tr("Applying a theme also applies its Liquid Glass. Choose a preset or Keep current to keep your own.")
-                }
-                SettingsSection {
-                    visible: Qt.platform.os !== "windows" || appRoot.showGlassSettings
-                    // On Windows this is the Liquid Glass frost (Glass Lab "雾化").
-                    SettingsRow {
-                        symbol: "circle.lefthalf.filled"; tileColor: "#5E5CE6"; title: appRoot.tr("Glass appearance")
-                        value: Math.round((appRoot.liquidGlass ? glassTuning.frost : appRoot.glassOpacity) * 100) + "%"
-                        last: false
-                    }
-                    SettingsBlock {
-                        last: !appRoot.liquidGlass
-                        // macOS Accessibility style: end labels inline with the slider.
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Clear"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
-                                value: appRoot.liquidGlass ? glassTuning.frost : appRoot.glassOpacity
-                                onMoved: if (appRoot.liquidGlass) glassTuning.frost = value; else appRoot.glassOpacity = value
+                        SettingsRow {
+                            visible: hdrOutputRow.visible && appRoot.hdrState.active
+                            symbol: "circle.lefthalf.filled"; tileColor: "#FF375F"; title: appRoot.tr("SDR content curve")
+                            GlassSelect {
+                                width: 160; options: ["Gamma 2.2", "sRGB"]
+                                selected: appRoot.hdrGamma22 ? "Gamma 2.2" : "sRGB"
+                                onChosen: function(value) { appRoot.hdrGamma22 = value === "Gamma 2.2" }
                             }
-                            GlassText { text: appRoot.tr("Frosted"); color: appRoot.muted; font.pixelSize: 12 }
                         }
-                    }
-                    // Liquid Glass brightness (Glass Lab "brightness"), Dark ↔ Light,
-                    // with a snap tick at the neutral default.
-                    SettingsRow {
-                        visible: appRoot.liquidGlass
-                        symbol: "circle.lefthalf.filled"; tileColor: "#8E8E93"; title: appRoot.tr("Glass tone")
-                        value: glassTuning.brightness < 0.97 ? appRoot.tr("Darker") : glassTuning.brightness > 1.03 ? appRoot.tr("Lighter") : appRoot.tr("Neutral")
-                    }
-                    SettingsBlock {
-                        visible: appRoot.liquidGlass
-                        last: true
-                        RowLayout {
-                            width: parent.width; spacing: 12
-                            GlassText { text: appRoot.tr("Dark"); color: appRoot.muted; font.pixelSize: 12 }
-                            GlassSlider {
-                                Layout.fillWidth: true; from: 0; to: 2; stepSize: 0.01
-                                tickValues: [1]
-                                value: glassTuning.brightness
-                                onMoved: glassTuning.brightness = snapToTick(value)
+                        SettingsRow {
+                            symbol: "photo"; tileColor: "#32ADE6"; title: appRoot.tr("Background")
+                            last: appRoot.backgroundMode !== "Custom" && appRoot.backgroundMode !== "Custom color"
+                            GlassSelect {
+                                width: 160; options: ["White", "Gray", "Black", "Custom", "Custom color"]
+                                selected: appRoot.backgroundMode
+                                onChosen: function(value) { appRoot.backgroundMode = value }
                             }
-                            GlassText { text: appRoot.tr("Light"); color: appRoot.muted; font.pixelSize: 12 }
                         }
-                    }
-                }
-                SettingsSection {
-                    visible: appRoot.showGlassSettings
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Liquid Glass")
-                        GlassSwitch { checked: glassTuning.glassEnabled; onToggled: glassTuning.glassEnabled = checked }
-                    }
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Material style")
-                        GlassSelect {
-                            width: 210; options: ["Custom", "Regular", "Clear", "Tinted", "Identity"]
-                            selected: options[glassTuning.materialVariant]
-                            onChosen: function(value) { glassTuning.materialVariant = options.indexOf(value) }
+                        SettingsBlock {
+                            visible: appRoot.backgroundMode === "Custom"
+                            last: true
+                            Row {
+                                width: parent.width; spacing: 10
+                                GroupButton { text: appRoot.tr("Choose image…"); onClicked: backgroundFileDialog.open() }
+                                GlassText {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 140; elide: Text.ElideMiddle
+                                    text: /\/themes\/wallpapers\/[0-9a-f]{64}\.(png|jpg)$/.test(appRoot.backgroundImage) ? appRoot.tr("Theme wallpaper") : appRoot.backgroundImage.length ? decodeURIComponent(appRoot.backgroundImage.split("/").pop()) : appRoot.tr("No image selected")
+                                    color: appRoot.muted; font.pixelSize: 12
+                                }
+                            }
+                            Row {
+                                width: parent.width; spacing: 10
+                                GlassText { anchors.verticalCenter: parent.verticalCenter; text: appRoot.tr("Placement"); color: appRoot.ink; font.pixelSize: 14; width: parent.width - 170 }
+                                GlassSelect {
+                                    width: 160; options: ["Fill", "Fit", "Stretch", "Center", "Tile"]
+                                    selected: appRoot.backgroundPlacement
+                                    onChosen: function(value) { appRoot.backgroundPlacement = value }
+                                }
+                            }
                         }
-                    }
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Frosted Glass")
-                        GlassSwitch { checked: glassTuning.frostedMode; onToggled: glassTuning.frostedMode = checked }
-                    }
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Button fusion")
-                        GlassSwitch { checked: glassTuning.fusionEnabled; onToggled: glassTuning.fusionEnabled = checked }
-                    }
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#64D2FF"; title: appRoot.tr("Fusion distance")
-                        value: Math.round(glassTuning.fusionDistance) + appRoot.tr(" pt")
-                    }
-                    SettingsBlock {
-                        GlassSlider { width: parent.width; from: 1; to: 100; stepSize: 1; value: glassTuning.fusionDistance; onMoved: glassTuning.fusionDistance = value }
-                    }
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#FF9F0A"; title: appRoot.tr("Lens text refraction range")
-                        value: Math.round(glassTuning.lensLabelRange) + appRoot.tr(" pt")
-                    }
-                    SettingsBlock {
-                        GlassSlider { width: parent.width; from: 8; to: 32; stepSize: 1; value: glassTuning.lensLabelRange; onMoved: glassTuning.lensLabelRange = value }
-                    }
-                }
-                // Built only when shown: these are many controls.
-                Repeater {
-                    model: appRoot.showGlassSettings ? appRoot.glassParameterGroups : []
-                    delegate: Column {
-                        id: glassGroup
-                        required property var modelData
-                        width: parent ? parent.width : 0
-                        spacing: parent ? parent.spacing : 0
-                        Item { width: 1; height: 14 }
-                        SettingsCaption { text: appRoot.tr(glassGroup.modelData.caption) }
-                        SettingsSection {
+                        SettingsBlock {
+                            visible: appRoot.backgroundMode === "Custom color"
+                            last: true
+                            // Apple form rows: label leading, control trailing.
+                            RowLayout {
+                                width: parent.width
+                                GlassText { text: appRoot.tr("Style"); color: appRoot.ink; font.pixelSize: 13; Layout.fillWidth: true }
+                                GlassSelect {
+                                    Layout.preferredWidth: 160; options: ["Solid","Gradient"]
+                                    selected: appRoot.customGradient ? "Gradient" : "Solid"
+                                    onChosen: function(value) { appRoot.customGradient = value === "Gradient" }
+                                }
+                            }
+                            RowLayout {
+                                visible: !appRoot.customGradient; width: parent.width
+                                GlassText { text: appRoot.tr("Color"); color: appRoot.ink; font.pixelSize: 13; Layout.fillWidth: true }
+                                ColorHexField {
+                                    Layout.preferredWidth: 160
+                                    swatch: appRoot.customColorStart
+                                    text: appRoot.customColorStart.toString()
+                                    onTextEdited: if (/^#[0-9a-fA-F]{6}$/.test(text)) appRoot.customColorStart = text
+                                    onPicked: function(value) { appRoot.customColorStart = value }
+                                }
+                            }
                             Repeater {
-                                model: glassGroup.modelData.parameters
-                                delegate: Column {
-                                    id: glassParameter
-                                    required property var modelData
+                                // Counted model: moving a stop rewrites gradientStopsJson, and
+                                // an array model would rebuild the row (and drop the slider's
+                                // press) on every step.
+                                model: appRoot.customGradient ? appRoot.gradientStops.length : 0
+                                delegate: RowLayout {
                                     required property int index
-                                    readonly property var range: glassTuning.ranges[modelData.key]
-                                    readonly property string unit: modelData.unit ? appRoot.tr(modelData.unit) : ""
-                                    // Separator after this setting unless it ends the group.
-                                    readonly property bool settingsGroupContinues: index < glassGroup.modelData.parameters.length - 1
-                                    width: parent ? parent.width : 0
-                                    SettingsRow {
-                                        symbol: glassGroup.modelData.symbol; tileColor: glassGroup.modelData.tile
-                                        title: appRoot.tr(glassParameter.modelData.title)
-                                        value: glassTuning[glassParameter.modelData.key].toFixed(glassParameter.modelData.step >= 1 ? 0 : glassParameter.modelData.step >= 0.01 ? 2 : 3) + glassParameter.unit
+                                    readonly property var stop: appRoot.gradientStops[index] || ({color: "#000000", position: 0})
+                                    width: parent.width; spacing: 12
+                                    ColorHexField {
+                                        Layout.preferredWidth: 130; swatch: stop.color; text: stop.color
+                                        onEditingFinished: if (/^#[0-9a-fA-F]{6}$/.test(text)) appRoot.updateGradientStop(index, text)
+                                        onPicked: function(value) { appRoot.updateGradientStop(index, value) }
                                     }
-                                    SettingsBlock {
-                                        last: glassParameter.index === glassGroup.modelData.parameters.length - 1
-                                        GlassSlider {
-                                            width: parent.width; from: glassParameter.range[0]; to: glassParameter.range[1]; stepSize: glassParameter.modelData.step
-                                            value: glassTuning[glassParameter.modelData.key]
-                                            onMoved: glassTuning[glassParameter.modelData.key] = value
+                                    GlassSlider { Layout.fillWidth: true; from: 0; to: 1; value: stop.position; onMoved: appRoot.updateGradientStop(index, "", value) }
+                                    // macOS list remove button: small round minus.
+                                    CircleGlyphButton { glyph: "−"; enabled: appRoot.gradientStops.length > 2; onClicked: appRoot.removeGradientStop(index) }
+                                }
+                            }
+                            ConnectionButton { visible: appRoot.customGradient; text: appRoot.tr("Add Color Stop"); onClicked: appRoot.addGradientStop() }
+                            RowLayout {
+                                visible: appRoot.customGradient; width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Angle"); color: appRoot.ink; font.pixelSize: 13 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 360
+                                    // Common angles every 45°, with macOS tick snapping.
+                                    tickValues: [0, 45, 90, 135, 180, 225, 270, 315, 360]
+                                    value: appRoot.customGradientAngle
+                                    onMoved: appRoot.customGradientAngle = snapToTick(value)
+                                }
+                                // Typed angle, like the memory field; applied on Return or focus loss.
+                                GroupField {
+                                    id: angleField
+                                    Layout.preferredWidth: 64
+                                    horizontalAlignment: Text.AlignRight; rightPadding: 22
+                                    validator: IntValidator { bottom: 0; top: 360 }
+                                    onEditingFinished: if (acceptableInput) appRoot.customGradientAngle = Number(text)
+                                    onAccepted: focus = false
+                                    Keys.onEscapePressed: focus = false
+                                    GlassText { anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter; text: "°"; color: appRoot.muted }
+                                    // Follows the slider except while being typed in.
+                                    Binding on text { when: !angleField.activeFocus; value: String(Math.round(appRoot.customGradientAngle)); restoreMode: Binding.RestoreNone }
+                                }
+                            }
+                        }
+                    }
+                    // Glass Lab interface: parameters copied with the lab's "复制参数"
+                    // paste here, and "Copy parameters" goes back into "导入参数".
+                    // macOS 27 (System Settings > Appearance > Liquid Glass): one slider for every
+                    // Liquid Glass surface, clear to tinted, three notches with the default in the
+                    // middle, under a live preview of glass controls on a picture.
+                    SettingsSection {
+                        visible: Qt.platform.os === "windows" && appRoot.liquidGlass
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#0A84FF"; title: appRoot.tr("Liquid Glass")
+                            value: glassTuning.glassLevel <= 0.02 ? appRoot.tr("Clear")
+                                 : glassTuning.glassLevel >= 0.98 ? appRoot.tr("Tinted")
+                                 : Math.abs(glassTuning.glassLevel - 0.5) <= 0.02 ? appRoot.tr("Default")
+                                 : Math.round(glassTuning.glassLevel * 100) + "%"
+                        }
+                        SettingsBlock {
+                            last: true
+                            // The preview, after iOS 27 (Settings > Appearance > Liquid Glass): a page that
+                            // scrolls under glass controls. Here the page is the launcher's own, in the
+                            // colours of the appearance mode: a soft colour field with a fan of cards,
+                            // instance cards with the loaders' icons, and rows of mods, under the
+                            // navigation bar and the launch bar. Past its end is the hidden page.
+                            Item {
+                                id: levelPreview
+                                width: parent.width; height: Math.round(Math.min(320, width * 0.5))
+                                // Drawn only while Settings is the page shown.
+                                readonly property bool running: appRoot.activePage === "Settings" && appRoot.liquidGlass && visible
+                                readonly property bool dark: appRoot.darkMode
+                                readonly property color pageColor: dark ? "#0B0B0F" : "#D9D9E0"
+                                readonly property color cardColor: dark ? "#1C1C1E" : "#EBEBEB"
+                                readonly property color pageInk: dark ? "#F5F5F7" : "#1D1D1F"
+                                readonly property color pageMuted: dark ? "#8E8E93" : "#6E6E73"
+                                // Artwork colours, deep in dark and lighter in light.
+                                readonly property var artwork: dark
+                                    ? [["#0F766E", "#22C55E"], ["#1D4ED8", "#38BDF8"], ["#9A3412", "#F97316"], ["#6D28D9", "#C084FC"],
+                                       ["#9F1239", "#FB7185"], ["#854D0E", "#FACC15"], ["#155E75", "#22D3EE"], ["#3F3F46", "#A1A1AA"]]
+                                    : [["#34D399", "#A7F3D0"], ["#60A5FA", "#BAE6FD"], ["#FB923C", "#FED7AA"], ["#A78BFA", "#DDD6FE"],
+                                       ["#FB7185", "#FECDD3"], ["#EAB308", "#FDE68A"], ["#22D3EE", "#A5F3FC"], ["#A1A1AA", "#D4D4D8"]]
+                                readonly property var names: ["Fabric 26.3", "Forge 1.20.1", "NeoForge 1.20.1", "Quilt 1.20.1", "Fabric 1.21.8", "Forge 1.7.10", "Minecraft 26.3", "Quilt 1.21.8"]
+                                readonly property var icons: ["default-fabric.svg", "default-forge.png", "default-neoforge.svg", "default-quilt.svg", "default-fabric.svg", "default-forge.png", "default-vanilla.png", "default-quilt.svg"]
+                                // Scrolling: the wheel, or a drag. `scrollTarget` is where it is going.
+                                property real scrollTarget: 0
+                                property real scrollY: scrollTarget
+                                property bool scrollAnimated: true
+                                Behavior on scrollY { enabled: levelPreview.scrollAnimated && !glassTuning.reducedMotion; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                                readonly property real dockRoom: 62
+                                readonly property real scrollMax: Math.max(0, levelPage.height - (pageOpen ? 0 : pullReach) + dockRoom - height)
+                                onScrollMaxChanged: scrollTarget = Math.min(scrollTarget, scrollMax)
+                                // The hidden page, as iOS's hidden picture: at the end of the page, keep
+                                // pulling, and the page with the presets and the fine tuning's switch is
+                                // added below. `pull` is how far, 0 to 1. With the wheel it takes 12 notches
+                                // (it falls back 0.5 s after the last); with a drag, 200 pt past the end, held
+                                // for 0.7 s. Scrolling the Settings page across the preview does not count:
+                                // the preview takes the wheel only once the page is at rest. The page stays
+                                // until Settings is left, and for as long as the fine tuning is shown.
+                                property bool unlocked: false
+                                readonly property bool pageOpen: unlocked || appRoot.glassSettingsVisible
+                                property real pull: 0
+                                readonly property real pullReach: 78
+                                readonly property real pullOffset: pullReach * (1 - (1 - pull) * (1 - pull))
+                                property double pageMovedAt: 0
+                                Connections { target: settingsFlick; function onContentYChanged() { levelPreview.pageMovedAt = Date.now() } }
+                                Connections {
+                                    target: appRoot
+                                    function onActivePageChanged() { if (appRoot.activePage !== "Settings") { levelPreview.unlocked = false; levelPreview.scrollTarget = 0 } }
+                                }
+                                Timer { id: levelPullIdle; interval: 500; onTriggered: levelPullBack.start() }
+                                NumberAnimation { id: levelPullBack; target: levelPreview; property: "pull"; to: 0; duration: 420; easing.type: Easing.OutCubic }
+                                Timer { id: levelPullHold; interval: 700; onTriggered: if (levelPreview.pull >= 1) levelPreview.openHiddenPage() }
+                                function pullBy(amount) {
+                                    if (pageOpen) return
+                                    levelPullBack.stop()
+                                    pull = Math.max(0, Math.min(1, pull + amount))
+                                    levelPullIdle.restart()
+                                    if (pull >= 1) openHiddenPage()
+                                }
+                                function openHiddenPage() {
+                                    levelPullIdle.stop(); levelPullHold.stop(); levelPullBack.stop()
+                                    scrollAnimated = true
+                                    unlocked = true
+                                    pull = 0
+                                    // After the page has its height: scroll its first rows into view.
+                                    Qt.callLater(function() { levelPreview.scrollTarget = Math.min(levelPreview.scrollMax, levelHidden.y - 56) })
+                                }
+                                layer.enabled: true
+                                layer.effect: ContinuousClip { radius: 14 }
+                                // What is behind the glass: the wallpaper image when there is one, else the page colour.
+                                Item {
+                                    id: levelScene
+                                    anchors.fill: parent
+                                    clip: true
+                                    Rectangle { anchors.fill: parent; color: levelPreview.pageColor }
+                                    Image {
+                                        anchors.fill: parent
+                                        visible: status === Image.Ready
+                                        source: appRoot.backgroundMode === "Custom" ? appRoot.backgroundImage : ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true; sourceSize.width: 1000
+                                    }
+                                    // Under the page: a drag or the wheel anywhere the page's own controls do not take it.
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        preventStealing: true
+                                        property real pressY: 0
+                                        property real pressScroll: 0
+                                        onPressed: function(mouse) {
+                                            levelPullBack.stop(); levelPullIdle.stop()
+                                            levelPreview.scrollAnimated = false
+                                            pressY = mouse.y; pressScroll = levelPreview.scrollTarget
+                                        }
+                                        onPositionChanged: function(mouse) {
+                                            var to = pressScroll + pressY - mouse.y, past = to - levelPreview.scrollMax
+                                            levelPreview.scrollTarget = Math.max(0, Math.min(levelPreview.scrollMax, to))
+                                            if (levelPreview.pageOpen) return
+                                            levelPreview.pull = Math.max(0, Math.min(1, past / 200))
+                                            if (levelPreview.pull < 1) levelPullHold.stop()
+                                            else if (!levelPullHold.running) levelPullHold.start()
+                                        }
+                                        onReleased: { levelPullHold.stop(); levelPreview.scrollAnimated = true; levelPullBack.start() }
+                                        onCanceled: { levelPullHold.stop(); levelPreview.scrollAnimated = true; levelPullBack.start() }
+                                        onWheel: function(wheel) {
+                                            var delta = wheel.angleDelta.y
+                                            // The Settings page is being scrolled, or the preview has nothing further that way: the page's.
+                                            if (delta === 0 || Date.now() - levelPreview.pageMovedAt < 350
+                                                    || (delta > 0 && levelPreview.scrollTarget <= 0 && levelPreview.pull <= 0)) { wheel.accepted = false; return }
+                                            if (delta < 0 && levelPreview.scrollTarget >= levelPreview.scrollMax) levelPreview.pullBy(-delta / 120 / 12)
+                                            else if (delta > 0 && levelPreview.pull > 0) levelPreview.pullBy(-delta / 120 / 12)
+                                            else levelPreview.scrollTarget = Math.max(0, Math.min(levelPreview.scrollMax, levelPreview.scrollTarget - delta / 120 * 60))
                                         }
                                     }
-                                    // Under Reflection strength: keep the reflection still.
-                                    SettingsRow {
-                                        visible: glassParameter.modelData.key === "glare"
-                                        symbol: glassGroup.modelData.symbol; tileColor: glassGroup.modelData.tile
-                                        title: appRoot.tr("Reflection does not follow the pointer")
-                                        GlassSwitch { checked: glassTuning.staticReflection; onToggled: glassTuning.staticReflection = checked }
+                                    Column {
+                                        id: levelPage
+                                        y: -levelPreview.scrollY - levelPreview.pullOffset
+                                        width: parent.width
+                                        // Banner, under the navigation bar while the page is at its top: soft
+                                        // colours, as a macOS wallpaper, and a fan of the launcher's cards.
+                                        Item {
+                                            width: parent.width; height: 132
+                                            clip: true
+                                            Rectangle { anchors.fill: parent; color: levelPreview.dark ? "#141433" : "#BFD2FF" }
+                                            Item {
+                                                anchors.fill: parent
+                                                layer.enabled: true
+                                                layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: 64; autoPaddingEnabled: false }
+                                                Rectangle { x: -parent.width * 0.08; y: -parent.height * 0.5; width: parent.width * 0.5; height: width; radius: width / 2; color: levelPreview.dark ? "#2563EB" : "#7DB5FF" }
+                                                Rectangle { x: parent.width * 0.3; y: parent.height * 0.1; width: parent.width * 0.42; height: width; radius: width / 2; color: levelPreview.dark ? "#7C3AED" : "#B79CFF" }
+                                                Rectangle { x: parent.width * 0.66; y: -parent.height * 0.7; width: parent.width * 0.44; height: width; radius: width / 2; color: levelPreview.dark ? "#DB2777" : "#FF9CC2" }
+                                                Rectangle { x: parent.width * 0.8; y: parent.height * 0.55; width: parent.width * 0.3; height: width; radius: width / 2; color: levelPreview.dark ? "#F59E0B" : "#FFD08A" }
+                                            }
+                                            // The fan: three cards with the loaders' icons, the middle one under the navigation bar.
+                                            Repeater {
+                                                model: [{ x: 0.52, y: 30, turn: -9, icon: 3 }, { x: 0.655, y: 14, turn: 3, icon: 0 }, { x: 0.79, y: 34, turn: 13, icon: 2 }]
+                                                delegate: Rectangle {
+                                                    required property var modelData
+                                                    x: parent.width * modelData.x; y: modelData.y
+                                                    width: 88; height: 112; radius: 16
+                                                    rotation: modelData.turn
+                                                    color: levelPreview.cardColor
+                                                    border.width: 1; border.color: levelPreview.dark ? "#33FFFFFF" : "#1F000000"
+                                                    Rectangle {
+                                                        x: 6; y: 6; width: parent.width - 12; height: 64; radius: 11
+                                                        gradient: Gradient {
+                                                            GradientStop { position: 0; color: levelPreview.artwork[modelData.icon][1] }
+                                                            GradientStop { position: 1; color: levelPreview.artwork[modelData.icon][0] }
+                                                        }
+                                                        Image { anchors.centerIn: parent; width: 36; height: 36; sourceSize: Qt.size(72, 72); source: "assets/" + levelPreview.icons[modelData.icon]; fillMode: Image.PreserveAspectFit }
+                                                    }
+                                                    Rectangle { x: 10; y: 80; width: 52; height: 7; radius: 3.5; color: levelPreview.pageInk; opacity: 0.85 }
+                                                    Rectangle { x: 10; y: 94; width: 34; height: 5; radius: 2.5; color: levelPreview.pageMuted; opacity: 0.7 }
+                                                }
+                                            }
+                                            Column {
+                                                x: 20; y: 52
+                                                GlassText { text: "Vitra"; color: levelPreview.dark ? "#F5F5F7" : "#1D1D1F"; font.pixelSize: 40; font.weight: Font.Bold }
+                                                GlassText { text: appRoot.tr("Liquid Glass"); color: levelPreview.dark ? "#D1D1D6" : "#3A3A3C"; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                            }
+                                        }
+                                        Item {
+                                            width: parent.width; height: 36
+                                            GlassText { x: 16; y: 11; text: appRoot.tr("Instances"); color: levelPreview.pageInk; font.pixelSize: 15; font.weight: Font.DemiBold }
+                                        }
+                                        Grid {
+                                            x: 16; width: parent.width - 32
+                                            columns: 4; spacing: 10
+                                            Repeater {
+                                                model: 8
+                                                delegate: Rectangle {
+                                                    id: levelCard
+                                                    required property int index
+                                                    readonly property var pair: levelPreview.artwork[index]
+                                                    width: (levelPage.width - 62) / 4; height: 96
+                                                    radius: 14; color: levelPreview.cardColor
+                                                    Rectangle {
+                                                        x: 6; y: 6; width: parent.width - 12; height: 54; radius: 9
+                                                        clip: true
+                                                        gradient: Gradient {
+                                                            GradientStop { position: 0; color: levelCard.pair[1] }
+                                                            GradientStop { position: 1; color: levelCard.pair[0] }
+                                                        }
+                                                        // A soft light across the artwork, and the loader's icon.
+                                                        Rectangle { x: -parent.width * 0.2; y: -parent.height * 1.1; width: parent.width * 0.9; height: width; radius: width / 2; color: "#FFFFFF"; opacity: 0.16 }
+                                                        Image { anchors.centerIn: parent; width: 32; height: 32; sourceSize: Qt.size(64, 64); source: "assets/" + levelPreview.icons[levelCard.index]; fillMode: Image.PreserveAspectFit }
+                                                    }
+                                                    GlassText {
+                                                        x: 9; y: 66; width: parent.width - 18; elide: Text.ElideRight
+                                                        text: levelPreview.names[levelCard.index]; color: levelPreview.pageInk; font.pixelSize: 12; font.weight: Font.DemiBold
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Item {
+                                            width: parent.width; height: 44
+                                            GlassText { x: 16; y: 18; text: appRoot.tr("Mods"); color: levelPreview.pageInk; font.pixelSize: 15; font.weight: Font.DemiBold }
+                                        }
+                                        Repeater {
+                                            model: 3
+                                            delegate: Item {
+                                                id: levelRow
+                                                required property int index
+                                                readonly property var pair: levelPreview.artwork[(index * 3 + 1) % 8]
+                                                width: levelPage.width; height: 56
+                                                Rectangle {
+                                                    x: 16; width: parent.width - 32; height: 48; radius: 14
+                                                    color: levelPreview.cardColor
+                                                    Rectangle {
+                                                        x: 8; y: 8; width: 32; height: 32; radius: 8
+                                                        gradient: Gradient {
+                                                            GradientStop { position: 0; color: levelRow.pair[1] }
+                                                            GradientStop { position: 1; color: levelRow.pair[0] }
+                                                        }
+                                                    }
+                                                    Rectangle { x: 50; y: 13; width: 90 + levelRow.index * 26; height: 8; radius: 4; color: levelPreview.pageInk; opacity: 0.85 }
+                                                    Rectangle { x: 50; y: 28; width: Math.min(parent.width - 150, 210 - levelRow.index * 30); height: 6; radius: 3; color: levelPreview.pageMuted; opacity: 0.7 }
+                                                    Rectangle {
+                                                        anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                                                        width: 54; height: 26; radius: 13
+                                                        color: Qt.alpha(appRoot.accent, levelPreview.dark ? 0.32 : 0.2)
+                                                        SymbolImage { anchors.centerIn: parent; width: 13; height: 13; symbol: "arrow.down"; tint: appRoot.accentLabel }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        // The hidden page: presets, the default parameters, and the switch that
+                                        // shows the fine tuning under this card.
+                                        Item {
+                                            id: levelHidden
+                                            visible: levelPreview.pageOpen
+                                            width: parent.width; height: 40
+                                            GlassText { x: 16; y: 14; text: appRoot.tr("Liquid Glass"); color: levelPreview.pageInk; font.pixelSize: 15; font.weight: Font.DemiBold }
+                                        }
+                                        Rectangle {
+                                            visible: levelPreview.pageOpen
+                                            x: 16; width: parent.width - 32; height: levelHiddenRows.implicitHeight
+                                            radius: 14; color: levelPreview.cardColor
+                                            Column {
+                                                id: levelHiddenRows
+                                                width: parent.width
+                                                SettingsRow {
+                                                    symbol: "sparkles"; tileColor: "#8E8E93"; title: appRoot.tr("Show Liquid Glass settings")
+                                                    GlassSwitch { checked: appRoot.glassSettingsVisible; onToggled: appRoot.glassSettingsVisible = checked }
+                                                }
+                                                // Liquid Glass presets: kept apart from themes.
+                                                SettingsRow {
+                                                    id: glassPresetRow
+                                                    symbol: "sparkles"; tileColor: "#FF9F0A"; title: appRoot.tr("Liquid Glass preset")
+                                                    readonly property var choices: [""].concat(["custom"], appRoot.glassPresets.map(function(p) { return p.name }))
+                                                    function label(choice) { return choice === "" ? appRoot.tr("Follow theme") : choice === "custom" ? appRoot.tr("Keep current") : choice }
+                                                    GlassSelect {
+                                                        width: 190
+                                                        options: glassPresetRow.choices.map(glassPresetRow.label)
+                                                        selected: glassPresetRow.label(appRoot.glassPresetChoice)
+                                                        onChosen: function(value) { appRoot.chooseGlassPreset(glassPresetRow.choices[options.indexOf(value)]) }
+                                                    }
+                                                }
+                                                SettingsRow {
+                                                    symbol: "doc.on.doc"; tileColor: "#30D158"; title: appRoot.tr("Save current as preset…")
+                                                    chevron: true
+                                                    onClicked: saveGlassPresetPopup.open()
+                                                }
+                                                SettingsRow {
+                                                    visible: appRoot.glassPresetIndex(appRoot.glassPresetChoice) >= 0
+                                                    symbol: "xmark"; tileColor: "#FF453A"; title: appRoot.tr("Delete preset “%1”").replace("%1", appRoot.glassPresetChoice)
+                                                    chevron: true
+                                                    onClicked: appRoot.deleteGlassPreset(appRoot.glassPresetChoice)
+                                                }
+                                                // Back to the defaults: every parameter, and the slider to its middle notch.
+                                                SettingsRow {
+                                                    symbol: "arrow.uturn.backward"; tileColor: "#FF453A"; title: appRoot.tr("Default parameters"); last: true
+                                                    GroupButton {
+                                                        text: appRoot.tr("Reset")
+                                                        onClicked: { glassTuning.reset(); glassTuning.glassLevel = 0.5; appRoot.glassTuningStatus = appRoot.tr("Restored the default parameters") }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Item {
+                                            visible: levelPreview.pageOpen
+                                            width: parent.width; height: levelHiddenNote.implicitHeight + 16
+                                            GlassText {
+                                                id: levelHiddenNote
+                                                x: 28; y: 8; width: parent.width - 56; wrapMode: Text.Wrap
+                                                color: levelPreview.pageMuted; font.pixelSize: 12
+                                                text: appRoot.glassPresetLocked
+                                                    ? appRoot.tr("Themes no longer change Liquid Glass. Changes you make are kept") + (appRoot.glassPresetIndex(appRoot.glassPresetChoice) >= 0 ? appRoot.tr(" and saved to this preset.") : ".")
+                                                    : appRoot.tr("Applying a theme also applies its Liquid Glass. Choose a preset or Keep current to keep your own.")
+                                            }
+                                        }
+                                        // Past the end: shown only while pulling.
+                                        Item {
+                                            visible: !levelPreview.pageOpen
+                                            width: parent.width; height: levelPreview.pullReach
+                                            opacity: Math.min(1, levelPreview.pull * 3)
+                                            SymbolImage {
+                                                anchors.horizontalCenter: parent.horizontalCenter; y: 16
+                                                width: 20; height: 20; symbol: "sparkles"; tint: levelPreview.pageMuted
+                                                scale: 0.7 + 0.3 * levelPreview.pull
+                                            }
+                                            Rectangle {
+                                                anchors.horizontalCenter: parent.horizontalCenter; y: 46
+                                                width: 56; height: 4; radius: 2
+                                                color: levelPreview.dark ? "#3A3A3C" : "#C7C7CC"
+                                                Rectangle { width: parent.width * levelPreview.pull; height: parent.height; radius: 2; color: appRoot.accent }
+                                            }
+                                        }
+                                    }
+                                }
+                                ShaderEffectSource {
+                                    id: levelSharp
+                                    width: levelScene.width; height: levelScene.height
+                                    textureSize: Qt.size(Math.max(1, Math.ceil(width * appRoot.glassPixelRatio)), Math.max(1, Math.ceil(height * appRoot.glassPixelRatio)))
+                                    sourceItem: levelPreview.running ? levelScene : null
+                                    live: levelPreview.running
+                                    hideSource: false; visible: false; smooth: true
+                                }
+                                // The same blur as the window's (sceneBlur): half size, blurMax 32.
+                                MultiEffect {
+                                    id: levelBlur
+                                    width: Math.max(1, Math.ceil(levelScene.width / 2)); height: Math.max(1, Math.ceil(levelScene.height / 2))
+                                    source: levelSharp
+                                    blurEnabled: true; blur: glassTuning.effectiveBlur; blurMax: 32
+                                    autoPaddingEnabled: false; visible: false
+                                }
+                                ShaderEffectSource {
+                                    id: levelFrost
+                                    textureSize: Qt.size(levelBlur.width, levelBlur.height)
+                                    sourceItem: levelPreview.running ? levelBlur : null
+                                    live: levelPreview.running
+                                    hideSource: false; visible: false; smooth: true
+                                }
+                                // The window buttons, as in the launcher's own window.
+                                Row {
+                                    x: 14; y: 24; spacing: 6
+                                    Repeater {
+                                        model: ["#FF5F57", "#FEBC2E", "#28C840"]
+                                        delegate: Rectangle { required property string modelData; width: 9; height: 9; radius: 4.5; color: modelData }
+                                    }
+                                }
+                                // The navigation bar: a glass capsule at the top.
+                                Item {
+                                    id: levelNav
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: 12; width: levelNavRow.implicitWidth + 30; height: 34
+                                    TunedLiquidGlass {
+                                        anchors.fill: parent
+                                        visible: levelPreview.running
+                                        surface: levelNav
+                                        viewport: levelScene
+                                        sharpTexture: levelSharp
+                                        blurredTexture: glassTuning.reducedTransparency ? levelSharp : levelFrost
+                                        radius: height / 2
+                                        tint: "transparent"
+                                    }
+                                    Row {
+                                        id: levelNavRow
+                                        anchors.centerIn: parent
+                                        spacing: 16
+                                        SymbolImage { width: 15; height: 15; symbol: "sidebar.left"; tint: appRoot.ink; anchors.verticalCenter: parent.verticalCenter }
+                                        Repeater {
+                                            model: ["Launch", "Download", "Settings"]
+                                            delegate: GlassText {
+                                                required property string modelData
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: appRoot.tr(modelData); font.pixelSize: 13; font.weight: Font.DemiBold
+                                                color: modelData === "Settings" ? appRoot.accentLabel : appRoot.ink
+                                            }
+                                        }
+                                        SymbolImage { width: 14; height: 14; symbol: "magnifyingglass"; tint: appRoot.ink; anchors.verticalCenter: parent.verticalCenter }
+                                    }
+                                }
+                                // The launch bar: a glass capsule at the bottom.
+                                Item {
+                                    id: levelDock
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: parent.height - height - 10
+                                    width: Math.min(300, parent.width - 80); height: 44
+                                    TunedLiquidGlass {
+                                        anchors.fill: parent
+                                        visible: levelPreview.running
+                                        surface: levelDock
+                                        viewport: levelScene
+                                        sharpTexture: levelSharp
+                                        blurredTexture: glassTuning.reducedTransparency ? levelSharp : levelFrost
+                                        radius: height / 2
+                                        tint: "transparent"
+                                    }
+                                    Rectangle {
+                                        x: 9; anchors.verticalCenter: parent.verticalCenter
+                                        width: 28; height: 28; radius: 7
+                                        gradient: Gradient {
+                                            GradientStop { position: 0; color: levelPreview.artwork[0][1] }
+                                            GradientStop { position: 1; color: levelPreview.artwork[0][0] }
+                                        }
+                                        Image { anchors.centerIn: parent; width: 18; height: 18; sourceSize: Qt.size(36, 36); source: "assets/" + levelPreview.icons[0]; fillMode: Image.PreserveAspectFit }
+                                    }
+                                    GlassText {
+                                        x: 46; anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 46 - 96; elide: Text.ElideRight
+                                        text: levelPreview.names[0]; color: appRoot.ink; font.pixelSize: 13; font.weight: Font.DemiBold
+                                    }
+                                    Rectangle {
+                                        anchors.right: parent.right; anchors.rightMargin: 7; anchors.verticalCenter: parent.verticalCenter
+                                        width: levelLaunchRow.implicitWidth + 24; height: 30; radius: 15
+                                        color: Qt.alpha(appRoot.accent, levelPreview.dark ? 0.36 : 0.22)
+                                        Row {
+                                            id: levelLaunchRow
+                                            anchors.centerIn: parent; spacing: 6
+                                            SymbolImage { width: 10; height: 10; symbol: "play.fill"; tint: appRoot.ink; anchors.verticalCenter: parent.verticalCenter }
+                                            GlassText { text: appRoot.tr("Launch"); color: appRoot.ink; font.pixelSize: 12; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                                        }
+                                    }
+                                }
+                            }
+                            // The slider, between macOS's two marks: clear (outlined) and tinted (filled).
+                            RowLayout {
+                                width: parent.width; spacing: 10
+                                Item {
+                                    implicitWidth: 15; implicitHeight: 13
+                                    Repeater {
+                                        model: 2
+                                        delegate: Rectangle {
+                                            required property int index
+                                            x: index * 4; y: (1 - index) * 4; width: 11; height: 9; radius: 2.5
+                                            color: "transparent"; border.width: 1.2; border.color: appRoot.muted
+                                        }
+                                    }
+                                }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
+                                    tickValues: [0, 0.5, 1]
+                                    value: glassTuning.glassLevel
+                                    onMoved: glassTuning.glassLevel = snapToTick(value)
+                                }
+                                Item {
+                                    implicitWidth: 15; implicitHeight: 13
+                                    Repeater {
+                                        model: 2
+                                        delegate: Rectangle {
+                                            required property int index
+                                            x: index * 4; y: (1 - index) * 4; width: 11; height: 9; radius: 2.5
+                                            color: appRoot.muted; border.width: 1; border.color: appRoot.darkMode ? "#1C1C1E" : "#FFFFFF"
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                Item { width: 1; height: 14; visible: appRoot.showGlassSettings }
-                SettingsCaption { visible: appRoot.showGlassSettings; text: appRoot.tr("Accessibility") }
-                SettingsSection {
-                    visible: appRoot.showGlassSettings
+                    SettingsSection {
+                        visible: Qt.platform.os === "windows"
+                        SettingsRow {
+                            symbol: "bolt.fill"; tileColor: "#34C759"; title: appRoot.tr("Performance mode"); last: true
+                            GlassSwitch { checked: appRoot.performanceMode; onToggled: appRoot.performanceMode = checked }
+                        }
+                    }
+                    // The fine tuning: shown by the switch in the preview's hidden page (levelPreview.openHiddenPage),
+                    // or while Liquid Glass is off, which only the fine tuning can turn back on.
+                    Item { width: 1; height: 14; visible: appRoot.showGlassSettings }
+                    SettingsCaption { id: settingsCaptionGlassDetails; visible: appRoot.showGlassSettings; text: appRoot.tr("Liquid Glass") }
+                    SettingsSection {
+                        visible: Qt.platform.os !== "windows" || appRoot.showGlassSettings
+                        // On Windows this is the Liquid Glass frost (Glass Lab "雾化").
+                        SettingsRow {
+                            symbol: "circle.lefthalf.filled"; tileColor: "#5E5CE6"; title: appRoot.tr("Glass appearance")
+                            value: Math.round((appRoot.liquidGlass ? glassTuning.frost : appRoot.glassOpacity) * 100) + "%"
+                            last: false
+                        }
+                        SettingsBlock {
+                            last: !appRoot.liquidGlass
+                            // macOS Accessibility style: end labels inline with the slider.
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Clear"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
+                                    value: appRoot.liquidGlass ? glassTuning.frost : appRoot.glassOpacity
+                                    onMoved: if (appRoot.liquidGlass) glassTuning.frost = value; else appRoot.glassOpacity = value
+                                }
+                                GlassText { text: appRoot.tr("Frosted"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        // Liquid Glass brightness (Glass Lab "brightness"), Dark ↔ Light,
+                        // with a snap tick at the neutral default.
+                        SettingsRow {
+                            visible: appRoot.liquidGlass
+                            symbol: "circle.lefthalf.filled"; tileColor: "#8E8E93"; title: appRoot.tr("Glass tone")
+                            value: glassTuning.brightness < 0.97 ? appRoot.tr("Darker") : glassTuning.brightness > 1.03 ? appRoot.tr("Lighter") : appRoot.tr("Neutral")
+                        }
+                        SettingsBlock {
+                            visible: appRoot.liquidGlass
+                            last: true
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Dark"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 2; stepSize: 0.01
+                                    tickValues: [1]
+                                    value: glassTuning.brightness
+                                    onMoved: glassTuning.brightness = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Light"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                    }
+                    SettingsSection {
+                        visible: appRoot.showGlassSettings
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Liquid Glass")
+                            GlassSwitch { checked: glassTuning.glassEnabled; onToggled: glassTuning.glassEnabled = checked }
+                        }
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Material style")
+                            GlassSelect {
+                                width: 210; options: ["Custom", "Regular", "Clear", "Tinted", "Identity"]
+                                selected: options[glassTuning.materialVariant]
+                                onChosen: function(value) { glassTuning.materialVariant = options.indexOf(value) }
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Frosted Glass")
+                            GlassSwitch { checked: glassTuning.frostedMode; onToggled: glassTuning.frostedMode = checked }
+                        }
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Button fusion")
+                            GlassSwitch { checked: glassTuning.fusionEnabled; onToggled: glassTuning.fusionEnabled = checked }
+                        }
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#64D2FF"; title: appRoot.tr("Fusion distance")
+                            value: Math.round(glassTuning.fusionDistance) + appRoot.tr(" pt")
+                        }
+                        SettingsBlock {
+                            GlassSlider { width: parent.width; from: 1; to: 100; stepSize: 1; value: glassTuning.fusionDistance; onMoved: glassTuning.fusionDistance = value }
+                        }
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#FF9F0A"; title: appRoot.tr("Lens text refraction range")
+                            value: Math.round(glassTuning.lensLabelRange) + appRoot.tr(" pt")
+                        }
+                        SettingsBlock {
+                            GlassSlider { width: parent.width; from: 8; to: 32; stepSize: 1; value: glassTuning.lensLabelRange; onMoved: glassTuning.lensLabelRange = value }
+                        }
+                    }
+                    // Built only when shown: these are many controls.
                     Repeater {
-                        model: appRoot.glassAccessibilityFlags
-                        delegate: SettingsRow {
+                        model: appRoot.showGlassSettings ? appRoot.glassParameterGroups : []
+                        delegate: Column {
+                            id: glassGroup
                             required property var modelData
-                            required property int index
-                            symbol: "sparkles"; tileColor: "#5E5CE6"; title: appRoot.tr(modelData.title)
-                            last: index === appRoot.glassAccessibilityFlags.length - 1
-                            GlassSwitch { checked: glassTuning[modelData.key]; onToggled: glassTuning[modelData.key] = checked }
+                            width: parent ? parent.width : 0
+                            spacing: parent ? parent.spacing : 0
+                            Item { width: 1; height: 14 }
+                            SettingsCaption { text: appRoot.tr(glassGroup.modelData.caption) }
+                            SettingsSection {
+                                Repeater {
+                                    model: glassGroup.modelData.parameters
+                                    delegate: Column {
+                                        id: glassParameter
+                                        required property var modelData
+                                        required property int index
+                                        readonly property var range: glassTuning.ranges[modelData.key]
+                                        readonly property string unit: modelData.unit ? appRoot.tr(modelData.unit) : ""
+                                        // Separator after this setting unless it ends the group.
+                                        readonly property bool settingsGroupContinues: index < glassGroup.modelData.parameters.length - 1
+                                        width: parent ? parent.width : 0
+                                        SettingsRow {
+                                            symbol: glassGroup.modelData.symbol; tileColor: glassGroup.modelData.tile
+                                            title: appRoot.tr(glassParameter.modelData.title)
+                                            value: glassTuning[glassParameter.modelData.key].toFixed(glassParameter.modelData.step >= 1 ? 0 : glassParameter.modelData.step >= 0.01 ? 2 : 3) + glassParameter.unit
+                                        }
+                                        SettingsBlock {
+                                            last: glassParameter.index === glassGroup.modelData.parameters.length - 1
+                                            GlassSlider {
+                                                width: parent.width; from: glassParameter.range[0]; to: glassParameter.range[1]; stepSize: glassParameter.modelData.step
+                                                value: glassTuning[glassParameter.modelData.key]
+                                                onMoved: glassTuning[glassParameter.modelData.key] = value
+                                            }
+                                        }
+                                        // Under Reflection strength: keep the reflection still.
+                                        SettingsRow {
+                                            visible: glassParameter.modelData.key === "glare"
+                                            symbol: glassGroup.modelData.symbol; tileColor: glassGroup.modelData.tile
+                                            title: appRoot.tr("Reflection does not follow the pointer")
+                                            GlassSwitch { checked: glassTuning.staticReflection; onToggled: glassTuning.staticReflection = checked }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-                Item { width: 1; height: 14; visible: appRoot.showGlassSettings }
-                SettingsCaption { visible: appRoot.showGlassSettings; text: appRoot.tr("Sidebar") }
-                SettingsSection {
-                    visible: appRoot.showGlassSettings
-                    SettingsRow {
-                        symbol: "sidebar.left"; tileColor: "#64D2FF"; title: appRoot.tr("Sidebar blur")
-                        value: Math.round(glassTuning.sidebarFrost * 100) + "%"
-                    }
-                    SettingsBlock {
-                        GlassSlider { width: parent.width; from: 0; to: 1; stepSize: 0.01; value: glassTuning.sidebarFrost; onMoved: glassTuning.sidebarFrost = value }
-                    }
-                    SettingsRow {
-                        symbol: "circle.lefthalf.filled"; tileColor: "#FF375F"; title: appRoot.tr("Sidebar glow")
-                        value: Math.round(glassTuning.sidebarGlow * 100) + "%"
-                    }
-                    SettingsBlock {
-                        GlassSlider { width: parent.width; from: 0; to: 1; stepSize: 0.01; value: glassTuning.sidebarGlow; onMoved: glassTuning.sidebarGlow = value }
-                    }
-                    SettingsRow {
-                        symbol: "sidebar.left"; tileColor: "#64D2FF"; title: appRoot.tr("Glow reach from right edge")
-                        value: Math.round(glassTuning.sidebarGlowCoverage * 100) + "%"
-                    }
-                    SettingsBlock {
-                        GlassSlider { width: parent.width; from: 0.2; to: 0.65; stepSize: 0.01; value: glassTuning.sidebarGlowCoverage; onMoved: glassTuning.sidebarGlowCoverage = value }
-                    }
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Glow sampling width")
-                        value: Math.round(glassTuning.sidebarGlowWidth) + appRoot.tr(" pt")
-                    }
-                    SettingsBlock {
-                        GlassSlider { width: parent.width; from: 80; to: 600; stepSize: 10; value: glassTuning.sidebarGlowWidth; onMoved: glassTuning.sidebarGlowWidth = value }
-                    }
-                    SettingsRow {
-                        symbol: "sparkles"; tileColor: "#64D2FF"; title: appRoot.tr("Glow softness")
-                        value: Math.round(glassTuning.sidebarGlowBlur * 100) + "%"
-                    }
-                    SettingsBlock {
-                        GlassSlider { width: parent.width; from: 0; to: 1; stepSize: 0.01; value: glassTuning.sidebarGlowBlur; onMoved: glassTuning.sidebarGlowBlur = value }
-                    }
-                    SettingsRow {
-                        symbol: "paintpalette"; tileColor: "#FF9F0A"; title: appRoot.tr("Glow saturation")
-                        value: Math.round(glassTuning.sidebarGlowSaturation * 100) + "%"
-                    }
-                    SettingsBlock {
-                        GlassSlider { width: parent.width; from: 0; to: 1; stepSize: 0.01; value: glassTuning.sidebarGlowSaturation; onMoved: glassTuning.sidebarGlowSaturation = value }
-                    }
-                    SettingsRow {
-                        symbol: "doc.on.clipboard"; tileColor: "#0A84FF"; title: appRoot.tr("Paste from Glass Lab"); chevron: true
-                        onClicked: appRoot.importGlassTuning()
-                    }
-                    SettingsRow {
-                        symbol: "doc.on.doc"; tileColor: "#8E8E93"; title: appRoot.tr("Copy parameters"); chevron: true
-                        onClicked: { macWindowMetrics.copyText(JSON.stringify(glassTuning.parameters(), null, 2)); appRoot.glassTuningStatus = appRoot.tr("Parameters copied") }
-                    }
-                    SettingsRow {
-                        symbol: "arrow.uturn.backward"; tileColor: "#FF453A"; title: appRoot.tr("Default parameters"); last: true
-                        // Liquid Glass button (Glass Lab press), like the other page actions.
-                        GroupButton {
-                            glass: true
-                            text: appRoot.tr("Reset")
-                            onClicked: { glassTuning.reset(); appRoot.glassTuningStatus = appRoot.tr("Restored the default parameters") }
+                    Item { width: 1; height: 14; visible: appRoot.showGlassSettings }
+                    SettingsCaption { visible: appRoot.showGlassSettings; text: appRoot.tr("Accessibility") }
+                    SettingsSection {
+                        visible: appRoot.showGlassSettings
+                        Repeater {
+                            model: appRoot.glassAccessibilityFlags
+                            delegate: SettingsRow {
+                                required property var modelData
+                                required property int index
+                                symbol: "sparkles"; tileColor: "#5E5CE6"; title: appRoot.tr(modelData.title)
+                                last: index === appRoot.glassAccessibilityFlags.length - 1
+                                GlassSwitch { checked: glassTuning[modelData.key]; onToggled: glassTuning[modelData.key] = checked }
+                            }
                         }
                     }
-                }
-                SettingsCaption {
-                    visible: appRoot.showGlassSettings
-                    topPadding: 6
-                    text: (appRoot.glassTuningStatus.length ? appRoot.glassTuningStatus + ". " : "")
-                          + appRoot.tr("Uses the Glass Lab JSON format: copy parameters in the lab (复制参数), then paste them here.")
-                    font.pixelSize: 12
-                }
-            }
+                    Item { width: 1; height: 14; visible: appRoot.showGlassSettings }
+                    SettingsCaption { visible: appRoot.showGlassSettings; text: appRoot.tr("Sidebar") }
+                    SettingsSection {
+                        visible: appRoot.showGlassSettings
+                        SettingsRow {
+                            visible: !sidebar.padMaterial
+                            symbol: "sidebar.left"; tileColor: "#64D2FF"; title: appRoot.tr("Sidebar blur")
+                            value: Math.round(glassTuning.sidebarFrost * 100) + "%"
+                        }
+                        SettingsBlock {
+                            visible: !sidebar.padMaterial
+                            GlassSlider { width: parent.width; from: 0; to: 1; stepSize: 0.01; value: glassTuning.sidebarFrost; onMoved: glassTuning.sidebarFrost = value }
+                        }
+                        // In light the sidebar's glow is fixed to the recording.
+                        SettingsRow {
+                            visible: appRoot.darkMode || !sidebar.padMaterial
+                            symbol: "circle.lefthalf.filled"; tileColor: "#FF375F"; title: appRoot.tr("Sidebar glow")
+                            value: Math.round(glassTuning.sidebarGlow * 100) + "%"
+                        }
+                        SettingsBlock {
+                            visible: appRoot.darkMode || !sidebar.padMaterial
+                            GlassSlider { width: parent.width; from: 0; to: 1; stepSize: 0.01; value: glassTuning.sidebarGlow; onMoved: glassTuning.sidebarGlow = value }
+                        }
+                        SettingsRow {
+                            visible: !sidebar.padMaterial
+                            symbol: "sidebar.left"; tileColor: "#64D2FF"; title: appRoot.tr("Glow reach from right edge")
+                            value: Math.round(glassTuning.sidebarGlowCoverage * 100) + "%"
+                        }
+                        SettingsBlock {
+                            visible: !sidebar.padMaterial
+                            GlassSlider { width: parent.width; from: 0.2; to: 0.65; stepSize: 0.01; value: glassTuning.sidebarGlowCoverage; onMoved: glassTuning.sidebarGlowCoverage = value }
+                        }
+                        SettingsRow {
+                            visible: !sidebar.padMaterial
+                            symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Glow sampling width")
+                            value: Math.round(glassTuning.sidebarGlowWidth) + appRoot.tr(" pt")
+                        }
+                        SettingsBlock {
+                            visible: !sidebar.padMaterial
+                            GlassSlider { width: parent.width; from: 80; to: 600; stepSize: 10; value: glassTuning.sidebarGlowWidth; onMoved: glassTuning.sidebarGlowWidth = value }
+                        }
+                        SettingsRow {
+                            visible: !sidebar.padMaterial
+                            symbol: "sparkles"; tileColor: "#64D2FF"; title: appRoot.tr("Glow softness")
+                            value: Math.round(glassTuning.sidebarGlowBlur * 100) + "%"
+                        }
+                        SettingsBlock {
+                            visible: !sidebar.padMaterial
+                            GlassSlider { width: parent.width; from: 0; to: 1; stepSize: 0.01; value: glassTuning.sidebarGlowBlur; onMoved: glassTuning.sidebarGlowBlur = value }
+                        }
+                        SettingsRow {
+                            visible: !sidebar.padMaterial
+                            symbol: "paintpalette"; tileColor: "#FF9F0A"; title: appRoot.tr("Glow saturation")
+                            value: Math.round(glassTuning.sidebarGlowSaturation * 100) + "%"
+                        }
+                        SettingsBlock {
+                            visible: !sidebar.padMaterial
+                            GlassSlider { width: parent.width; from: 0; to: 1; stepSize: 0.01; value: glassTuning.sidebarGlowSaturation; onMoved: glassTuning.sidebarGlowSaturation = value }
+                        }
+                        SettingsRow {
+                            symbol: "doc.on.clipboard"; tileColor: "#0A84FF"; title: appRoot.tr("Paste from Glass Lab"); chevron: true
+                            onClicked: appRoot.importGlassTuning()
+                        }
+                        SettingsRow {
+                            symbol: "doc.on.doc"; tileColor: "#8E8E93"; title: appRoot.tr("Copy parameters"); chevron: true
+                            onClicked: { macWindowMetrics.copyText(JSON.stringify(glassTuning.parameters(), null, 2)); appRoot.glassTuningStatus = appRoot.tr("Parameters copied") }
+                        }
+                        SettingsRow {
+                            symbol: "arrow.uturn.backward"; tileColor: "#FF453A"; title: appRoot.tr("Default parameters"); last: true
+                            // Liquid Glass button (Glass Lab press), like the other page actions.
+                            GroupButton {
+                                glass: true
+                                text: appRoot.tr("Reset")
+                                onClicked: { glassTuning.reset(); appRoot.glassTuningStatus = appRoot.tr("Restored the default parameters") }
+                            }
+                        }
+                    }
+                    SettingsCaption {
+                        visible: appRoot.showGlassSettings
+                        topPadding: 6
+                        text: (appRoot.glassTuningStatus.length ? appRoot.glassTuningStatus + ". " : "")
+                              + appRoot.tr("Uses the Glass Lab JSON format: copy parameters in the lab (复制参数), then paste them here.")
+                        font.pixelSize: 12
+                    }
+                    Item { width: 1; height: 14; visible: appRoot.customWindowChrome }
+                    SettingsCaption { id: settingsCaptionWindow; visible: appRoot.customWindowChrome; text: appRoot.tr("Window") }
+                    SettingsSection {
+                        visible: appRoot.customWindowChrome
+                        SettingsRow {
+                            visible: appRoot.customWindowChrome
+                            symbol: "square.grid.2x2"; tileColor: "#FF453A"; title: appRoot.tr("macOS window buttons on the left")
+                            GlassSwitch { checked: appRoot.macWindowControls; onToggled: appRoot.macWindowControls = checked }
+                        }
+                        // As on macOS: the window buttons turn grey while another window is active.
+                        SettingsRow {
+                            visible: appRoot.trafficLights
+                            symbol: "circle.lefthalf.filled"; tileColor: "#8E8E93"; title: appRoot.tr("Grey window buttons when inactive")
+                            GlassSwitch { checked: appRoot.greyInactiveWindowButtons; onToggled: appRoot.greyInactiveWindowButtons = checked }
+                        }
+                        SettingsRow {
+                            last: true
+                            visible: appRoot.customWindowChrome
+                            symbol: "circle.lefthalf.filled"; tileColor: "#636366"; title: appRoot.tr("Grey window when inactive")
+                            GlassSwitch { checked: appRoot.greyInactiveWindow; onToggled: appRoot.greyInactiveWindow = checked }
+                        }
+                    }
+                    Item { width: 1; height: 14 }
+                    SettingsCaption { id: settingsCaptionLayout; text: appRoot.tr("Home cards") }
+                    SettingsSection {
+                        SettingsRow {
+                            symbol: "square.grid.2x2"; tileColor: "#0A84FF"; title: appRoot.tr("Grouped layout")
+                            GlassSwitch { checked: appRoot.groupedLayoutEnabled; onToggled: appRoot.groupedLayoutEnabled = checked }
+                        }
+                        SettingsRow {
+                            symbol: "list.bullet"; tileColor: "#5E5CE6"; title: appRoot.tr("Group by")
+                            GlassSelect {
+                                width: 190
+                                options: ["Off", "Smart", "Minecraft version", "Mod loader", "Installed status", "Custom"]
+                                selected: appRoot.groupingMethod
+                                onChosen: function(value) { appRoot.groupingMethod = value }
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "bolt.fill"; tileColor: "#FF9F0A"; title: appRoot.tr("Quick cards")
+                            GlassSwitch { checked: appRoot.quickCards; onToggled: appRoot.quickCards = checked }
+                        }
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#FFD60A"; title: appRoot.tr("Card glow")
+                            value: appRoot.cardGlow < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.cardGlow * 100) + "%"
+                        }
+                        SettingsBlock {
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
+                                    // Snap tick at the default strength.
+                                    tickValues: [0.85]
+                                    value: appRoot.cardGlow
+                                    onMoved: appRoot.cardGlow = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        // Default for cards whose Liquid Glass is tinted (an instance
+                        // can set its own in Edit › Background).
+                        SettingsRow {
+                            symbol: "paintpalette"; tileColor: "#BF5AF2"; title: appRoot.tr("Card glass tint")
+                            value: Math.round(appRoot.cardGlassTintOpacity * 100) + "%"
+                        }
+                        SettingsBlock {
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Faint"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0.05; to: 1; stepSize: 0.01
+                                    tickValues: [0.6]
+                                    value: appRoot.cardGlassTintOpacity
+                                    onMoved: appRoot.cardGlassTintOpacity = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        // Section titles, captions and other text on the wallpaper.
+                        SettingsRow {
+                            symbol: "circle.lefthalf.filled"; tileColor: "#3A3A3C"; title: appRoot.tr("Text shadow")
+                            value: appRoot.textShadow < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.textShadow * 100) + "%"
+                        }
+                        SettingsBlock {
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
+                                    tickValues: [0.85]
+                                    value: appRoot.textShadow
+                                    onMoved: appRoot.textShadow = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#0A84FF"; title: appRoot.tr("Selection glow")
+                            GlassSwitch { checked: appRoot.selectionGlow; onToggled: appRoot.selectionGlow = checked }
+                        }
+                        // How far a selected card lifts on its spring.
+                        SettingsRow {
+                            symbol: "arrow.down.to.line"; tileColor: "#30D158"; title: appRoot.tr("Selection lift")
+                            value: appRoot.selectionLift < 0.001 ? appRoot.tr("Off") : "+" + Math.round(appRoot.selectionLift * 100) + "%"
+                        }
+                        SettingsBlock {
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 0.08; stepSize: 0.005
+                                    tickValues: [0.03]
+                                    value: appRoot.selectionLift
+                                    onMoved: appRoot.selectionLift = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        // Liquid Glass cards (quick download, glass backgrounds); frost,
+                        // blur and dimming also apply to Settings panes and the sidebar.
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#64D2FF"; title: appRoot.tr("Card glass frost")
+                            value: Math.round(appRoot.cardGlassFrost * 100) + "%"
+                        }
+                        SettingsBlock {
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Clear"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
+                                    tickValues: [0.75]
+                                    value: appRoot.cardGlassFrost
+                                    onMoved: appRoot.cardGlassFrost = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Frosted"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#64D2FF"; title: appRoot.tr("Card glass blur")
+                            value: appRoot.cardGlassBlur < 0.5 ? appRoot.tr("Off") : Math.round(appRoot.cardGlassBlur) + " px"
+                        }
+                        SettingsBlock {
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 48; stepSize: 1
+                                    tickValues: [22]
+                                    value: appRoot.cardGlassBlur
+                                    onMoved: appRoot.cardGlassBlur = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "circle.lefthalf.filled"; tileColor: "#5E5CE6"; title: appRoot.tr("Card glass dimming")
+                            value: appRoot.cardGlassDimming < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.cardGlassDimming * 100) + "%"
+                        }
+                        SettingsBlock {
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 0.7; stepSize: 0.01
+                                    tickValues: [0.4]
+                                    value: appRoot.cardGlassDimming
+                                    onMoved: appRoot.cardGlassDimming = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "list.bullet"; tileColor: "#8E8E93"; title: appRoot.tr("Card glass caption contrast")
+                            value: appRoot.cardGlassCaption < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.cardGlassCaption * 100) + "%"
+                        }
+                        SettingsBlock {
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 0.6; stepSize: 0.01
+                                    tickValues: [0.3]
+                                    value: appRoot.cardGlassCaption
+                                    onMoved: appRoot.cardGlassCaption = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        // The dark shade under a card's name and version.
+                        SettingsRow {
+                            symbol: "circle.lefthalf.filled"; tileColor: "#636366"; title: appRoot.tr("Caption shade")
+                            value: appRoot.cardCaptionShade < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.cardCaptionShade * 100) + "%"
+                        }
+                        SettingsBlock {
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 1.4; stepSize: 0.01
+                                    tickValues: [1]
+                                    value: appRoot.cardCaptionShade
+                                    onMoved: appRoot.cardCaptionShade = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "list.bullet"; tileColor: "#5E5CE6"; title: appRoot.tr("Vertical instance picker")
+                            GlassSwitch { checked: appRoot.pickerVertical; onToggled: appRoot.pickerVertical = checked }
+                        }
+                        // Behind the dock's instance fan.
+                        SettingsRow {
+                            symbol: "circle.lefthalf.filled"; tileColor: "#64D2FF"; title: appRoot.tr("Instance picker blur")
+                            value: appRoot.pickerBlurAmount < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.pickerBlurAmount * 100) + "%"
+                        }
+                        SettingsBlock {
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
+                                    tickValues: [0.8]
+                                    value: appRoot.pickerBlurAmount
+                                    onMoved: appRoot.pickerBlurAmount = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "circle.lefthalf.filled"; tileColor: "#8E8E93"; title: appRoot.tr("Instance picker shadow")
+                            value: appRoot.pickerShadowAmount < 0.01 ? appRoot.tr("Off") : Math.round(appRoot.pickerShadowAmount * 100) + "%"
+                        }
+                        SettingsBlock {
+                            last: true
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Off"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 1; stepSize: 0.01
+                                    tickValues: [0.5]
+                                    value: appRoot.pickerShadowAmount
+                                    onMoved: appRoot.pickerShadowAmount = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Strong"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                    }
 
-        }
-        }
-        // Section rail, the page's scroll bar: one bar per section, the thumb
-        // slides across them with the scroll position. A click jumps to a
-        // section; dragging scrolls.
-        Item {
-            id: settingsRail
-            readonly property real rowHeight: 34
-            readonly property int currentIndex: Math.round(pageContent.railPosition)
-            readonly property bool floating: !pageContent.railLabels && railHover.hovered
-            readonly property bool showLabels: pageContent.railLabels || floating
-            readonly property real barX: pageContent.railLabels ? 0 : width - 4
-            readonly property real columnRight: settingsColumn.x + settingsColumn.width
-            // Outside contentScene, like the dock: the floating labels' glass
-            // refracts the settings behind it, which the scene capture holds.
-            parent: bottomDock.parent
-            visible: pageContent.visible
-            opacity: pageContent.opacity
-            z: 84
-            // Bars only: the bars keep their place as the rail grows to the left.
-            x: pageContent.x + (pageContent.railLabels ? columnRight + 16 : columnRight + 14 - width)
-            y: pageContent.y + Math.max(0, (appRoot.panelHeight(pageContent.y) - height) / 2)
-            width: pageContent.railLabels ? 96 : floating ? 150 : 16
-            height: rowHeight * pageContent.railSections.length
-            HoverHandler { id: railHover }
-            GlassPane {
-                visible: settingsRail.floating
-                y: -6; width: parent.width + 8; height: parent.height + 12; radius: 22
-                color: appRoot.materialTint
-                edgeGlow: false
-                rimColor: appRoot.hairline
-                frostBoost: sceneFrostTexture.active ? 0.55 : 0
-                MouseArea { anchors.fill: parent }
-            }
-            Repeater {
-                model: pageContent.railSections
-                delegate: Item {
-                    required property var modelData
-                    required property int index
-                    readonly property bool current: settingsRail.currentIndex === index
-                    readonly property string label: appRoot.tr(modelData.title)
-                    y: index * settingsRail.rowHeight
-                    width: settingsRail.width; height: settingsRail.rowHeight
-                    Accessible.role: Accessible.Button; Accessible.name: label
-                    Rectangle {
-                        x: settingsRail.barX; y: 3; width: 4; height: parent.height - 6; radius: 2
-                        color: appRoot.ink; opacity: 0.2
+                    Item { width: 1; height: 14 }
+                    SettingsCaption { id: settingsCaptionDownloads; text: appRoot.tr("Downloads") }
+                    SettingsSection {
+                        id: downloadSection
+                        // Last speed test (bytes/s per source, 0 = unreachable).
+                        property var speeds: prismBridge.downloadSourceSpeeds()
+                        property bool testing: prismBridge.testingDownloadSources()
+                        readonly property bool tested: speeds !== undefined && speeds.gameOfficial !== undefined
+                        Connections {
+                            target: prismBridge
+                            function onDownloadSourcesTesting() { downloadSection.testing = true }
+                            function onDownloadSourcesTested(speeds) { downloadSection.speeds = speeds; downloadSection.testing = false }
+                        }
+                        function speedText(bytesPerSecond) {
+                            if (!(bytesPerSecond > 0)) return appRoot.tr("Unreachable")
+                            var mb = bytesPerSecond / 1048576
+                            return mb >= 1 ? mb.toFixed(1) + " MB/s" : Math.max(1, Math.round(bytesPerSecond / 1024)) + " KB/s"
+                        }
+                        function pair(official, mirror) {
+                            return appRoot.tr("Official %1 · mirror %2").replace("%1", speedText(official)).replace("%2", speedText(mirror))
+                        }
+                        SettingsRow {
+                            id: downloadSourceRow; symbol: "arrow.down.circle"; tileColor: "#30D158"; title: appRoot.tr("Download source")
+                            // Shown order → DownloadMirror value (net/DownloadMirror.h).
+                            readonly property var values: [3, 0, 1, 2]
+                            GlassSelect {
+                                width: 260
+                                options: ["Automatic (fastest)", "Official servers", "Mirror first", "Official first, mirror as backup"]
+                                selected: options[Math.max(0, downloadSourceRow.values.indexOf(Number(appRoot.core("DownloadMirror")) || 0))]
+                                onChosen: function(value) {
+                                    var mode = downloadSourceRow.values[options.indexOf(value)]
+                                    appRoot.setCore("DownloadMirror", mode)
+                                    if (mode === 3 && !downloadSection.tested) prismBridge.testDownloadSources()
+                                }
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "bolt.fill"; tileColor: "#FF9F0A"; title: appRoot.tr("Speed test")
+                            value: downloadSection.testing ? appRoot.tr("Testing…") : ""
+                            GroupButton {
+                                text: appRoot.tr("Start test"); implicitHeight: 26; cornerRadius: 8; plate: true
+                                enabled: !downloadSection.testing
+                                onClicked: prismBridge.testDownloadSources()
+                            }
+                        }
+                        SettingsRow {
+                            visible: downloadSection.tested
+                            symbol: "square.grid.2x2"; tileColor: "#8E8E93"; title: appRoot.tr("Game files")
+                            value: downloadSection.tested ? downloadSection.pair(downloadSection.speeds.gameOfficial, downloadSection.speeds.gameMirror) : ""
+                        }
+                        SettingsRow {
+                            visible: downloadSection.tested
+                            symbol: "square.grid.2x2"; tileColor: "#8E8E93"; title: appRoot.tr("Mod files")
+                            value: downloadSection.tested ? downloadSection.pair(downloadSection.speeds.modOfficial, downloadSection.speeds.modMirror) : ""
+                        }
+                        SettingsRow {
+                            symbol: "list.bullet"; tileColor: "#5E5CE6"; title: appRoot.tr("Simultaneous downloads")
+                            GlassSelect {
+                                width: 120
+                                options: ["2", "4", "6", "8", "12", "16", "24", "32"]
+                                selected: String(Number(appRoot.core("NumberOfConcurrentDownloads")) || 6)
+                                onChosen: function(value) { appRoot.setCore("NumberOfConcurrentDownloads", Number(value)) }
+                            }
+                        }
+                        SettingsRow {
+                            id: speedLimitRow; symbol: "arrow.down.to.line"; tileColor: "#0A84FF"; title: appRoot.tr("Download speed limit")
+                            last: true
+                            // KiB/s; 0 = unlimited (net/DownloadThrottle.h).
+                            readonly property var limits: [0, 1024, 2048, 5120, 10240, 20480, 51200]
+                            GlassSelect {
+                                width: 160
+                                options: ["Unlimited", "1 MB/s", "2 MB/s", "5 MB/s", "10 MB/s", "20 MB/s", "50 MB/s"]
+                                selected: {
+                                    var index = speedLimitRow.limits.indexOf(Number(appRoot.core("DownloadSpeedLimit")) || 0)
+                                    return index >= 0 ? options[index] : Math.round(Number(appRoot.core("DownloadSpeedLimit")) / 1024) + " MB/s"
+                                }
+                                onChosen: function(value) { appRoot.setCore("DownloadSpeedLimit", speedLimitRow.limits[options.indexOf(value)]) }
+                            }
+                        }
                     }
-                    BackdropText {
-                        x: pageContent.railLabels ? 16 : 12
-                        width: parent.width - (pageContent.railLabels ? x : x + 16)
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: settingsRail.showLabels
-                        horizontalAlignment: pageContent.railLabels ? Text.AlignLeft : Text.AlignRight
-                        text: parent.label; elide: Text.ElideRight
-                        color: parent.current || railRowHover.hovered ? appRoot.ink : appRoot.muted
-                        font.pixelSize: 13; font.bold: parent.current
+                    SettingsCaption {
+                        text: appRoot.tr("Game and mod loader files are mirrored by BMCLAPI, mod files from Modrinth and CurseForge by MCIM. Automatic tests both and uses the faster one; whenever a source fails, the other is tried. Changes to simultaneous downloads and the speed limit apply to downloads that start afterwards.")
                     }
-                    HoverHandler { id: railRowHover }
+                    Item { width: 1; height: 14 }
+                    SettingsCaption { text: appRoot.tr("Download page") }
+                    SettingsSection {
+                        SettingsRow {
+                            visible: appRoot.customWindowChrome
+                            symbol: "magnifyingglass"; tileColor: "#0A84FF"; title: appRoot.tr("Spotlight-style download search")
+                            GlassSwitch { checked: appRoot.spotlightSearch; onToggled: appRoot.spotlightSearch = checked }
+                        }
+                        SettingsRow {
+                            symbol: "list.bullet"; tileColor: "#30B0C7"; title: appRoot.tr("Download categories as a menu")
+                            GlassSwitch { checked: appRoot.downloadCategoryMenu; onToggled: appRoot.downloadCategoryMenu = checked }
+                        }
+                        SettingsRow {
+                            visible: !macWindowMetrics.nativeGlassDock
+                            symbol: "square.grid.2x2"; tileColor: "#30B0C7"; title: appRoot.tr("Download cards")
+                            GlassSwitch { checked: appRoot.downloadCards; onToggled: appRoot.downloadCards = checked }
+                        }
+                        // How the cards will look, at half their size.
+                        SettingsBlock {
+                            visible: appRoot.downloadCardOptions
+                            Item {
+                                width: parent.width; height: 161; clip: true // Room for the largest cards: the Card size slider below must not move while it is dragged.
+                                Row {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: appRoot.downloadCardGap / 2
+                                    Repeater {
+                                        model: [["#3D7A46", "#7FD08A"], ["#4A4E86", "#9AA4F2"], ["#8A5A33", "#F0B679"], ["#2F6F7C", "#7BD0DE"], ["#7A3B62", "#E493C3"], ["#5B5B60", "#B9B9C0"]]
+                                        Item {
+                                            id: sampleCard
+                                            required property var modelData
+                                            width: Math.round(176 * appRoot.downloadCardScale); height: Math.round(width * 9 / 16)
+                                            layer.enabled: true; layer.smooth: true
+                                            layer.textureSize: Qt.size(Math.ceil(width * appRoot.glassPixelRatio), Math.ceil(height * appRoot.glassPixelRatio))
+                                            layer.effect: ContinuousClip { radius: appRoot.downloadCardRadius / 2 }
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                gradient: Gradient {
+                                                    orientation: Gradient.Horizontal
+                                                    GradientStop { position: 0; color: sampleCard.modelData[1] }
+                                                    GradientStop { position: 0.45; color: sampleCard.modelData[1] }
+                                                    GradientStop { position: 0.72; color: sampleCard.modelData[0] }
+                                                }
+                                            }
+                                            Column {
+                                                x: parent.width * 0.64; y: 10; spacing: 4
+                                                Rectangle { width: sampleCard.width * 0.26; height: 7; radius: 3.5; color: "#F5FFFFFF" }
+                                                Rectangle { visible: appRoot.downloadCardSummary; width: sampleCard.width * 0.3; height: 4; radius: 2; color: "#9EFFFFFF" }
+                                                Rectangle { visible: appRoot.downloadCardSummary; width: sampleCard.width * 0.22; height: 4; radius: 2; color: "#9EFFFFFF" }
+                                            }
+                                            Rectangle { x: parent.width - width - 9; y: parent.height - height - 9; width: 46; height: 14; radius: 7; color: "#4D000000" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SettingsRow {
+                            visible: appRoot.downloadCardOptions
+                            symbol: "square.grid.2x2"; tileColor: "#5E5CE6"; title: appRoot.tr("Card corners")
+                            value: appRoot.downloadCardRadius < 0.5 ? appRoot.tr("Square") : Math.round(appRoot.downloadCardRadius) + " pt"
+                        }
+                        SettingsBlock {
+                            visible: appRoot.downloadCardOptions
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Square"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0; to: 32; stepSize: 1
+                                    // Snap tick at the default.
+                                    tickValues: [26]
+                                    value: appRoot.downloadCardRadius
+                                    onMoved: appRoot.downloadCardRadius = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Round"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        SettingsRow {
+                            visible: appRoot.downloadCardOptions
+                            symbol: "square.grid.2x2"; tileColor: "#0A84FF"; title: appRoot.tr("Card size")
+                            value: Math.round(appRoot.downloadCardScale * 100) + "%"
+                        }
+                        SettingsBlock {
+                            visible: appRoot.downloadCardOptions
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Small"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 0.85; to: 1.5; stepSize: 0.01
+                                    // Snap tick at the default.
+                                    tickValues: [1]
+                                    value: appRoot.downloadCardScale
+                                    onMoved: appRoot.downloadCardScale = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Large"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        SettingsRow {
+                            visible: appRoot.downloadCardOptions
+                            symbol: "square.grid.2x2"; tileColor: "#FF9F0A"; title: appRoot.tr("Space between cards")
+                            value: Math.round(appRoot.downloadCardGap) + " pt"
+                        }
+                        SettingsBlock {
+                            visible: appRoot.downloadCardOptions
+                            RowLayout {
+                                width: parent.width; spacing: 12
+                                GlassText { text: appRoot.tr("Tight"); color: appRoot.muted; font.pixelSize: 12 }
+                                GlassSlider {
+                                    Layout.fillWidth: true; from: 4; to: 36; stepSize: 1
+                                    // Snap tick at the default.
+                                    tickValues: [16]
+                                    value: appRoot.downloadCardGap
+                                    onMoved: appRoot.downloadCardGap = snapToTick(value)
+                                }
+                                GlassText { text: appRoot.tr("Loose"); color: appRoot.muted; font.pixelSize: 12 }
+                            }
+                        }
+                        SettingsRow {
+                            visible: appRoot.downloadCardOptions
+                            symbol: "list.bullet"; tileColor: "#5E5CE6"; title: appRoot.tr("Rows per section")
+                            GlassSelect {
+                                width: 160
+                                options: ["Automatic", "1", "2", "3"]
+                                selected: appRoot.downloadShelfRows > 0 ? String(appRoot.downloadShelfRows) : "Automatic"
+                                onChosen: function(value) { appRoot.downloadShelfRows = Number(value) || 0 }
+                            }
+                        }
+                        SettingsRow {
+                            visible: appRoot.downloadCardOptions
+                            symbol: "list.bullet"; tileColor: "#8E8E93"; title: appRoot.tr("Summaries on cards")
+                            GlassSwitch { checked: appRoot.downloadCardSummary; onToggled: appRoot.downloadCardSummary = checked }
+                        }
+                        SettingsRow {
+                            last: true
+                            symbol: "list.bullet"; tileColor: "#30B0C7"; title: appRoot.tr("Download list density")
+                            GlassSelect {
+                                width: 160
+                                options: ["Comfortable", "Compact"]
+                                selected: appRoot.downloadListStyle
+                                onChosen: function(value) { appRoot.downloadListStyle = value }
+                            }
+                        }
+                    }
+                    Item { width: 1; height: 14 }
+                    SettingsCaption { id: settingsCaptionTranslation; text: appRoot.tr("Translation") }
+                    SettingsSection {
+                        SettingsRow {
+                            symbol: "list.bullet"; tileColor: "#0A84FF"; title: appRoot.tr("Translate descriptions automatically"); last: true
+                            GlassSwitch { checked: appRoot.autoTranslateDescriptions; onToggled: appRoot.autoTranslateDescriptions = checked }
+                        }
+                    }
+                    SettingsCaption {
+                        text: appRoot.tr("Project summaries and descriptions on the Download page are translated into the launcher language (Core language) with Google Translate. Translations are cached on this computer.")
+                    }
+
+                    Item { width: 1; height: 14 }
+                    SettingsCaption { id: settingsCaptionLaunch; text: appRoot.tr("Launch") }
+                    SettingsSection {
+                        SettingsRow {
+                            symbol: "play.fill"; tileColor: "#30D158"; title: appRoot.tr("After the game starts")
+                            GlassSelect {
+                                width: 210; options: ["Stay open", "Minimize", "Minimize until it exits"]
+                                selected: appRoot.afterLaunch
+                                onChosen: function(value) { appRoot.afterLaunch = value }
+                            }
+                        }
+                        SettingsRow {
+                            visible: appRoot.customWindowChrome
+                            symbol: "cpu"; tileColor: "#FF9F0A"; title: appRoot.tr("Game process priority")
+                            GlassSelect {
+                                width: 210; options: ["Below normal", "Normal", "Above normal", "High"]
+                                selected: options[appRoot.processPriority]
+                                onChosen: function(value) { appRoot.processPriority = options.indexOf(value) }
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "square.grid.2x2"; tileColor: "#5E5CE6"; title: appRoot.tr("Game window size")
+                            GlassSelect {
+                                width: 210; options: ["Default", "Maximized", "Custom"]
+                                selected: appRoot.customWindowSize ? "Custom" : appRoot.windowSizeMode
+                                onChosen: function(value) { appRoot.setWindowSizeMode(value) }
+                            }
+                        }
+                        SettingsBlock {
+                            visible: appRoot.customWindowSize || appRoot.windowSizeMode === "Custom"
+                            RowLayout {
+                                width: parent.width; spacing: 10
+                                GlassText { text: appRoot.tr("Width"); color: appRoot.ink; font.pixelSize: 13; Layout.fillWidth: true }
+                                CoreSettingField { key: "MinecraftWinWidth"; fallback: "854"; Layout.preferredWidth: 80; horizontalAlignment: Text.AlignRight; validator: IntValidator { bottom: 1; top: 16384 } }
+                                GlassText { text: "×"; color: appRoot.muted; font.pixelSize: 13 }
+                                CoreSettingField { key: "MinecraftWinHeight"; fallback: "480"; Layout.preferredWidth: 80; horizontalAlignment: Text.AlignRight; validator: IntValidator { bottom: 1; top: 16384 } }
+                                GlassText { text: appRoot.tr("Height"); color: appRoot.ink; font.pixelSize: 13 }
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "doc.on.doc"; tileColor: "#64D2FF"; title: appRoot.tr("Version text")
+                            CoreSettingField { key: "CustomVersionType"; width: 210; placeholderText: appRoot.tr("Release") }
+                        }
+                        SettingsRow {
+                            symbol: "bolt.fill"; tileColor: "#FF453A"; title: appRoot.tr("Use discrete graphics")
+                            GlassSwitch { checked: !!appRoot.core("UseDiscreteGpu"); onToggled: appRoot.setCore("UseDiscreteGpu", checked) }
+                        }
+                        SettingsRow {
+                            symbol: "doc.on.doc"; tileColor: "#30B0C7"; title: appRoot.tr("Default options.txt")
+                            last: !defaultOptionsRow.visible
+                            GlassSwitch { checked: !!appRoot.core("DefaultOptionsEnabled"); onToggled: appRoot.setCore("DefaultOptionsEnabled", checked) }
+                        }
+                        SettingsRow {
+                            id: defaultOptionsRow
+                            readonly property string path: String(appRoot.core("DefaultOptionsFile") || "")
+                            // Re-read while Settings is open: the file can change outside the launcher.
+                            readonly property var file: (appRoot.activePage, prismBridge.inspectOptionsFile(path))
+                            visible: !!appRoot.core("DefaultOptionsEnabled")
+                            symbol: "doc.on.clipboard"; tileColor: "#8E8E93"; title: appRoot.tr("Options file"); last: true
+                            value: path.length ? file.name : appRoot.tr("Not selected")
+                            GroupButton { text: appRoot.tr("Choose…"); implicitHeight: 26; cornerRadius: 8; plate: true; onClicked: defaultOptionsDialog.open() }
+                        }
+                    }
+                    SettingsCaption { text: appRoot.tr("Version text replaces “Release” at the bottom of the title screen. Process priority applies once the game window is starting.") }
+                    SettingsCaption {
+                        text: appRoot.tr("After you turn this on or choose another file, each instance’s options.txt is replaced with a copy of it once, on its next launch. Changes made in game after that are kept. Turn off “Use default options.txt” in an instance’s settings to skip it.")
+                    }
+                    SettingsCaption {
+                        visible: defaultOptionsRow.visible && defaultOptionsRow.path.length > 0
+                        text: !defaultOptionsRow.file.exists ? appRoot.tr("This file can’t be found, so nothing will be copied.")
+                              : !defaultOptionsRow.file.version ? appRoot.tr("This file has no version line. The game will discard it and use its own defaults.")
+                              : appRoot.tr("%1 · data version %2").replace("%1", defaultOptionsRow.path).replace("%2", defaultOptionsRow.file.version)
+                    }
+                    Item { width: 1; height: 14 }
+                    SettingsCaption { text: appRoot.tr("Before launching") }
+                    SettingsSection {
+                        SettingsRow {
+                            symbol: "checkmark"; tileColor: "#30D158"; title: appRoot.tr("Check mods before launching")
+                            GlassSwitch { checked: appRoot.checkModsBeforeLaunch; onToggled: appRoot.checkModsBeforeLaunch = checked }
+                        }
+                        SettingsRow {
+                            symbol: "folder"; tileColor: "#0A84FF"; title: appRoot.tr("Back up worlds before launching")
+                            last: !appRoot.backupWorldsBeforeLaunch
+                            GlassSwitch { checked: appRoot.backupWorldsBeforeLaunch; onToggled: appRoot.backupWorldsBeforeLaunch = checked }
+                        }
+                        SettingsRow {
+                            visible: appRoot.backupWorldsBeforeLaunch
+                            symbol: "doc.on.doc"; tileColor: "#8E8E93"; title: appRoot.tr("Backups kept per world"); last: true
+                            GlassSelect {
+                                width: 120
+                                options: ["3", "5", "10", "20"]
+                                selected: String(appRoot.worldBackupsKept)
+                                onChosen: function(value) { appRoot.worldBackupsKept = Number(value) }
+                            }
+                        }
+                    }
+                    SettingsCaption {
+                        text: appRoot.tr("The check looks for mods made for another loader, mods installed twice, required mods that are missing and a Java that does not fit, and offers to fix them. Only worlds changed since their last backup are saved; the instance editor's Worlds › Backups restores them.")
+                    }
+
+                    Item { width: 1; height: 14 }
+                    SettingsCaption { id: settingsCaptionMemory; text: appRoot.tr("Memory and Java") }
+                    SettingsSection {
+                        SettingsRow {
+                            symbol: "memorychip"; tileColor: "#30D158"; title: appRoot.tr("Maximum memory")
+                            value: appRoot.clampMemory(appRoot.globalMemoryMiB) + appRoot.tr(" MiB")
+                        }
+                        SettingsBlock {
+                            last: !prismBridge.memoryOptimizerAvailable
+                            MemoryAllocation {
+                                width: parent.width; allocation: appRoot.globalMemoryMiB
+                                onCommitted: function(value) { appRoot.globalMemoryMiB = value }
+                            }
+                            GlassText { width: parent.width; wrapMode: Text.Wrap; text: appRoot.memoryStatus; color: appRoot.muted; font.pixelSize: 12 }
+                        }
+                        // Windows: free memory before the game starts (MemoryOptimizer.h).
+                        SettingsRow {
+                            visible: !!prismBridge.memoryOptimizerAvailable
+                            symbol: "sparkles"; tileColor: "#64D2FF"; title: appRoot.tr("Optimize memory before launching")
+                            GlassSwitch { checked: appRoot.optimizeMemoryBeforeLaunch; onToggled: appRoot.optimizeMemoryBeforeLaunch = checked }
+                        }
+                        SettingsRow {
+                            visible: !!prismBridge.memoryOptimizerAvailable
+                            symbol: "memorychip"; tileColor: "#8E8E93"; title: appRoot.tr("Optimize memory now"); last: true
+                            GroupButton {
+                                text: prismBridge.optimizingMemory ? appRoot.tr("Optimizing…") : appRoot.tr("Optimize Now")
+                                enabled: !prismBridge.optimizingMemory
+                                onClicked: prismBridge.optimizeMemory()
+                            }
+                        }
+                    }
+                    SettingsCaption {
+                        visible: !!prismBridge.memoryOptimizerAvailable
+                        text: (prismBridge.optimizingMemory || prismBridge.status.indexOf(appRoot.tr("Memory optimized · freed %1 MB").split("%1")[0]) === 0
+                               || prismBridge.status === appRoot.tr("Full memory optimization needs administrator permission.") ? prismBridge.status + "\n" : "")
+                              + appRoot.tr("Before launching, memory held by your other apps is freed without an administrator prompt. Optimize Now also clears the system file cache and asks for administrator permission.")
+                    }
+                    Item { width: 1; height: 14 }
+                    SettingsCaption { id: settingsCaptionJava; text: appRoot.tr("Java") }
+                    SettingsSection {
+                        SettingsRow {
+                            id: javaRow
+                            symbol: "cpu"; tileColor: "#FF9F0A"; title: appRoot.tr("Java runtime")
+                            readonly property var javaOptions: ["Automatic"].concat(appRoot.javaList.map(function(j) { return "Java " + j.version + " · " + j.path }))
+                            readonly property string currentPath: String(appRoot.core("JavaPath") || "")
+                            Component.onCompleted: if (!appRoot.javaList.length) prismBridge.refreshJavaInstalls()
+                            GlassSelect {
+                                width: 260; options: javaRow.javaOptions
+                                selected: {
+                                    if (appRoot.core("AutomaticJavaSwitch")) return "Automatic"
+                                    for (var i = 0; i < appRoot.javaList.length; i++)
+                                        if (appRoot.javaList[i].path === javaRow.currentPath) return javaRow.javaOptions[i + 1]
+                                    return javaRow.currentPath.length ? appRoot.tr("Java · ") + javaRow.currentPath : "Automatic"
+                                }
+                                onChosen: function(value) {
+                                    var index = javaRow.javaOptions.indexOf(value)
+                                    if (index <= 0) { appRoot.setCore("AutomaticJavaSwitch", true); return }
+                                    appRoot.setCore("JavaPath", appRoot.javaList[index - 1].path)
+                                    appRoot.setCore("AutomaticJavaSwitch", false)
+                                }
+                            }
+                            // Rescan for installed runtimes.
+                            CircleGlyphButton {
+                                // Same height as the pop-up button beside it, centred in
+                                // the row (a Row only top-aligns its children).
+                                implicitWidth: 34; implicitHeight: 34
+                                anchors.verticalCenter: parent.verticalCenter
+                                glyph: "↻"; enabled: !appRoot.javaScanning
+                                onClicked: prismBridge.refreshJavaInstalls()
+                            }
+                        }
+                        SettingsRow {
+                            symbol: "arrow.down.circle"; tileColor: "#0A84FF"; title: appRoot.tr("Download Java automatically")
+                            GlassSwitch { checked: !!appRoot.core("AutomaticJavaDownload"); onToggled: appRoot.setCore("AutomaticJavaDownload", checked) }
+                        }
+                        SettingsRow {
+                            symbol: "memorychip"; tileColor: "#30D158"; title: appRoot.tr("Garbage collector")
+                            GlassSelect {
+                                width: 210; options: ["Default", "G1GC (tuned)", "ZGC", "Shenandoah"]
+                                selected: appRoot.gcPresetOf(appRoot.core("JvmArgs"))
+                                onChosen: function(value) { appRoot.applyGcPreset(value) }
+                            }
+                        }
+                        SettingsRow { symbol: "list.bullet"; tileColor: "#8E8E93"; title: appRoot.tr("JVM arguments") }
+                        SettingsBlock {
+                            SettingsTextArea {
+                                width: parent.width; height: Math.max(64, implicitHeight)
+                                source: String(appRoot.core("JvmArgs") || "")
+                                placeholderText: "-XX:+UseG1GC …"
+                                onCommitted: function(value) { appRoot.setCore("JvmArgs", value.trim()) }
+                            }
+                        }
+                        SettingsRow { symbol: "play.fill"; tileColor: "#8E8E93"; title: appRoot.tr("Pre-launch command") }
+                        SettingsBlock {
+                            CoreSettingField { key: "PreLaunchCommand"; width: parent.width; placeholderText: appRoot.tr("Runs before the game starts") }
+                        }
+                        SettingsRow { symbol: "link"; tileColor: "#8E8E93"; title: appRoot.tr("Wrapper command") }
+                        SettingsBlock {
+                            CoreSettingField { key: "WrapperCommand"; width: parent.width; placeholderText: appRoot.tr("Launches the game through this command") }
+                        }
+                        SettingsRow { symbol: "xmark"; tileColor: "#8E8E93"; title: appRoot.tr("Post-exit command") }
+                        SettingsBlock {
+                            last: true
+                            CoreSettingField { key: "PostExitCommand"; width: parent.width; placeholderText: appRoot.tr("Runs after the game exits") }
+                        }
+                    }
+
+                    Item { width: 1; height: 14 }
+                    SettingsCaption { id: settingsCaptionStorage; text: appRoot.tr("Storage") }
+                    SettingsSection {
+                        SettingsRow {
+                            symbol: "folder"; tileColor: "#0A84FF"; title: appRoot.tr("Instance folder")
+                            GroupButton { text: appRoot.tr("Open"); onClicked: prismBridge.openStorageFolder("InstanceDir") }
+                            GroupButton { text: appRoot.tr("Change…"); onClicked: instanceFolderDialog.open() }
+                        }
+                        SettingsBlock {
+                            GlassText { width: parent.width; wrapMode: Text.WrapAnywhere; text: appRoot.storagePath("InstanceDir"); color: appRoot.muted; font.pixelSize: 12 }
+                        }
+                        SettingsRow {
+                            symbol: "folder"; tileColor: "#FF9F0A"; title: appRoot.tr("Java download folder")
+                            GroupButton { text: appRoot.tr("Open"); onClicked: prismBridge.openStorageFolder("JavaDir") }
+                            GroupButton { text: appRoot.tr("Change…"); onClicked: javaFolderDialog.open() }
+                        }
+                        SettingsBlock {
+                            last: true
+                            GlassText { width: parent.width; wrapMode: Text.WrapAnywhere; text: appRoot.storagePath("JavaDir"); color: appRoot.muted; font.pixelSize: 12 }
+                        }
+                    }
+                    SettingsCaption {
+                        text: (appRoot.storageError ? appRoot.storageError + "\n" : "")
+                              + appRoot.tr("New instances go to the instance folder. Existing instances stay where they are and remain in your list.")
+                    }
+
+                    Item { width: 1; height: 14 }
+                    SettingsCaption { id: settingsCaptionUpdates; text: appRoot.tr("Updates") }
+                    SettingsSection {
+                        id: updateSection
+                        // Re-read the updater after each change.
+                        property int revision: 0
+                        // The updater starts shortly after the interface; re-read then.
+                        readonly property bool available: { revision; return prismBridge.updaterAvailable() }
+                        Connections { target: prismBridge; function onUpdateStateChanged() { updateSection.revision++ } }
+                        SettingsRow {
+                            symbol: "sparkles"; tileColor: "#BF5AF2"; title: appRoot.tr("Vitra Launcher")
+                            value: prismBridge.launcherVersion()
+                        }
+                        // The project's repository: source, releases and issues.
+                        SettingsRow {
+                            symbol: "link"; tileColor: "#1D1D1F"; title: "GitHub"
+                            value: "Davizcbia/Vitra-Launcher"
+                            chevron: true
+                            last: !updateSection.available
+                            onClicked: Qt.openUrlExternally("https://github.com/Davizcbia/Vitra-Launcher")
+                        }
+                        SettingsRow {
+                            visible: updateSection.available
+                            symbol: "arrow.down.to.line"; tileColor: "#0A84FF"; title: appRoot.tr("Check for updates automatically")
+                            GlassSwitch {
+                                checked: { updateSection.revision; return prismBridge.autoUpdateChecks() }
+                                onToggled: { prismBridge.setAutoUpdateChecks(checked); updateSection.revision++ }
+                            }
+                        }
+                        SettingsRow {
+                            visible: updateSection.available
+                            symbol: "list.bullet"; tileColor: "#5E5CE6"; title: appRoot.tr("Check")
+                            GlassSelect {
+                                readonly property var hours: [0, 1, 6, 24, 168]
+                                width: 210; options: ["On launch", "Every hour", "Every 6 hours", "Every day", "Every week"]
+                                enabled: { updateSection.revision; return prismBridge.autoUpdateChecks() }
+                                selected: { updateSection.revision; var i = hours.indexOf(prismBridge.updateCheckHours()); return options[i < 0 ? 3 : i] }
+                                onChosen: function(value) { prismBridge.setUpdateCheckHours(hours[options.indexOf(value)]); updateSection.revision++ }
+                            }
+                        }
+                        // Off: an automatic check that finds an update opens no
+                        // dialog; the Settings badge shows it.
+                        SettingsRow {
+                            visible: updateSection.available
+                            symbol: "questionmark.circle"; tileColor: "#FF9F0A"; title: appRoot.tr("Show update alerts")
+                            GlassSwitch {
+                                checked: { updateSection.revision; return prismBridge.updateAlerts() }
+                                onToggled: { prismBridge.setUpdateAlerts(checked); updateSection.revision++ }
+                            }
+                        }
+                        SettingsRow {
+                            visible: updateSection.available
+                            symbol: "arrow.down.circle"; tileColor: "#30D158"; title: appRoot.tr("Check for Updates Now")
+                            chevron: true; last: true
+                            onClicked: prismBridge.checkForUpdates()
+                        }
+                    }
+                    SettingsCaption {
+                        visible: !updateSection.available
+                        text: appRoot.tr("This build has no updater. Install a release build to receive updates.")
+                    }
+
                 }
+
             }
-            Rectangle {
-                x: settingsRail.barX
-                y: pageContent.railPosition * settingsRail.rowHeight + 3
-                width: 4; height: settingsRail.rowHeight - 6; radius: 2
-                color: appRoot.ink
-                Behavior on y {
-                    enabled: pageContent.railTarget >= 0 && !glassTuning.reducedMotion
-                    NumberAnimation { duration: 320; easing.type: Easing.OutCubic }
-                }
             }
-            // A MouseArea, not a TapHandler: the floating labels cover settings
-            // rows, which must not receive the click too.
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                preventStealing: true
-                property real pressY: 0
-                property bool dragging: false
-                onPressed: function(mouse) { pressY = mouse.y; dragging = false }
-                onPositionChanged: function(mouse) {
-                    if (!dragging && Math.abs(mouse.y - pressY) < 4) return
-                    dragging = true
-                    pageContent.scrollToRail(mouse.y / settingsRail.rowHeight - 0.5)
+            // Section rail, the page's scroll bar: one bar per section, the thumb
+            // slides across them with the scroll position. A click jumps to a
+            // section; dragging scrolls.
+            Item {
+                id: settingsRail
+                readonly property real rowHeight: 34
+                readonly property int currentIndex: Math.round(pageContent.railPosition)
+                readonly property bool floating: !pageContent.railLabels && railHover.hovered
+                readonly property bool showLabels: pageContent.railLabels || floating
+                readonly property real barX: pageContent.railLabels ? 0 : width - 4
+                readonly property real columnRight: settingsColumn.x + settingsColumn.width
+                // Outside contentScene, like the dock: the floating labels' glass
+                // refracts the settings behind it, which the scene capture holds.
+                parent: bottomDock.parent
+                visible: pageContent.visible
+                opacity: pageContent.opacity
+                z: 84
+                // Bars only: the bars keep their place as the rail grows to the left.
+                x: pageContent.x + (pageContent.railLabels ? columnRight + 16 : columnRight + 14 - width)
+                y: pageContent.y + Math.max(0, (appRoot.panelHeight(pageContent.y) - height) / 2)
+                // 102 pt at the narrowest gutter that has labels, and what the longest needs when there is room.
+                width: pageContent.railLabels ? Math.min(150, (pageContent.width - settingsColumn.width) / 2 + 8) : floating ? 150 : 16
+                height: rowHeight * pageContent.railSections.length
+                HoverHandler { id: railHover }
+                GlassPane {
+                    visible: settingsRail.floating
+                    y: -6; width: parent.width + 8; height: parent.height + 12; radius: 22
+                    color: appRoot.materialTint
+                    edgeGlow: false
+                    rimColor: appRoot.hairline
+                    frostBoost: sceneFrostTexture.active ? 0.55 : 0
+                    MouseArea { anchors.fill: parent }
                 }
-                onClicked: function(mouse) {
-                    if (!dragging) pageContent.jumpToSection(Math.max(0, Math.min(pageContent.railSections.length - 1, Math.floor(mouse.y / settingsRail.rowHeight))))
+                Repeater {
+                    model: pageContent.railSections
+                    delegate: Item {
+                        required property var modelData
+                        required property int index
+                        readonly property bool current: settingsRail.currentIndex === index
+                        readonly property string label: appRoot.tr(modelData.title)
+                        y: index * settingsRail.rowHeight
+                        width: settingsRail.width; height: settingsRail.rowHeight
+                        Accessible.role: Accessible.Button; Accessible.name: label
+                        Rectangle {
+                            x: settingsRail.barX; y: 3; width: 4; height: parent.height - 6; radius: 2
+                            color: appRoot.ink; opacity: 0.2
+                        }
+                        BackdropText {
+                            x: pageContent.railLabels ? 16 : 12
+                            width: parent.width - (pageContent.railLabels ? x : x + 16)
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: settingsRail.showLabels
+                            horizontalAlignment: pageContent.railLabels ? Text.AlignLeft : Text.AlignRight
+                            text: parent.label; elide: Text.ElideRight
+                            color: parent.current || railRowHover.hovered ? appRoot.ink : appRoot.muted
+                            font.pixelSize: 13; font.bold: parent.current
+                        }
+                        HoverHandler { id: railRowHover }
+                    }
+                }
+                Rectangle {
+                    x: settingsRail.barX
+                    y: pageContent.railPosition * settingsRail.rowHeight + 3
+                    width: 4; height: settingsRail.rowHeight - 6; radius: 2
+                    color: appRoot.ink
+                    Behavior on y {
+                        enabled: pageContent.railTarget >= 0 && !glassTuning.reducedMotion
+                        NumberAnimation { duration: 320; easing.type: Easing.OutCubic }
+                    }
+                }
+                // A MouseArea, not a TapHandler: the floating labels cover settings
+                // rows, which must not receive the click too.
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    preventStealing: true
+                    property real pressY: 0
+                    property bool dragging: false
+                    onPressed: function(mouse) { pressY = mouse.y; dragging = false }
+                    onPositionChanged: function(mouse) {
+                        if (!dragging && Math.abs(mouse.y - pressY) < 4) return
+                        dragging = true
+                        pageContent.scrollToRail(mouse.y / settingsRail.rowHeight - 0.5)
+                    }
+                    onClicked: function(mouse) {
+                        if (!dragging) pageContent.jumpToSection(Math.max(0, Math.min(pageContent.railSections.length - 1, Math.floor(mouse.y / settingsRail.rowHeight))))
+                    }
                 }
             }
         }
@@ -8447,922 +11853,1961 @@ ApplicationWindow {
 
 
     // Download uses an independent query so instance search remains untouched.
-    Item {
-        id: downloadPage
-        parent: contentScene
-        z: 12
-        visible: appRoot.activePage === "Download" && !appRoot.downloadSelection
-        x: appRoot.contentLeft + 28
-        y: appRoot.pageTop()
-        width: Math.max(0, appRoot.width - appRoot.contentLeft - 56)
-        height: Math.max(0, appRoot.height - y)
-        ColumnLayout {
-            id: downloadToolbar
-            objectName: "downloadToolbar"
-            parent: appRoot.contentItem
-            x: downloadPage.x; y: downloadPage.y; width: downloadPage.width
-            visible: downloadPage.visible
-            z: 72; spacing: 12
-            RowLayout {
-                opacity: macWindowMetrics.nativeGlassDock ? 0 : 1
-                enabled: !macWindowMetrics.nativeGlassDock
-                Layout.fillWidth: true
-                GlassSelect {
-                    Layout.preferredWidth: 148
-                    Layout.preferredHeight: appRoot.downloadControlHeight
-                    controlHeight: appRoot.downloadControlHeight
-                    cornerRadius: appRoot.downloadControlRadius
-                    glassMaterial: true
-                    options: appRoot.downloadProviders
-                    selected: appRoot.downloadProvider
-                    onChosen: function(value) { appRoot.downloadProvider = value }
-                }
-                SearchField {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: Math.min(360, downloadPage.width * 0.52)
-                    Layout.preferredHeight: appRoot.downloadControlHeight
-                    placeholderText: appRoot.tr("Search ") + appRoot.tr(appRoot.downloadCategory).toLowerCase() + "…"
-                    text: appRoot.downloadSearch
-                    onTextEdited: appRoot.downloadSearch = text
-                    onAccepted: { appRoot.submitDownloadSearch(text); focus=false }
-                    Keys.onEscapePressed: focus=false
-                }
-                // Categories live in the sidebar: the filters join this row.
-                DownloadFilters { visible: appRoot.sidebarDownloadCategories }
+    // Created on first use, or while idle once the window is up (startup cost).
+    Loader {
+        id: downloadPageLoader
+        readonly property bool wanted: appRoot.activePage === "Download"
+        active: appRoot.eagerPages || appRoot.pagesWarm || wanted
+        asynchronous: !appRoot.eagerPages && !wanted
+        sourceComponent: Item {
+            id: downloadPage
+            parent: contentScene
+            z: 12
+            visible: appRoot.activePage === "Download" && !appRoot.downloadSelection
+            // Top bar mode: out to the account button's outer edge (the bar's top inset).
+            readonly property real sideMargin: 28 - (28 - appRoot.navigationSideInset) * (1 - appRoot.sidebarProgress)
+            x: appRoot.contentLeft + sideMargin
+            y: appRoot.pageTop()
+            // Hidden, a page keeps its width: its layouts were re-arranged every frame of a sidebar slide.
+            // The sidebar slide moves the page as one piece: laying out every card each
+            // frame held it to 60-110 fps (2026-12-12). The page keeps the wide layout (no
+            // sidebar) for the whole slide, its right side passing out of the window, and
+            // changes layout once, under a short cross-fade: opening, as it arrives;
+            // closing, before it leaves.
+            readonly property real liveWidth: Math.max(0, appRoot.width - appRoot.contentLeft - 2 * sideMargin)
+            property bool wide: true
+            readonly property real slideWidth: Math.max(0, wide ? appRoot.width - 2 * appRoot.navigationSideInset : appRoot.width - sidebar.width - 56)
+            Binding on width { value: appRoot.sidebarMorphRunning ? downloadPage.slideWidth : downloadPage.liveWidth; when: downloadPage.visible; restoreMode: Binding.RestoreNone }
+            function setWide(value) {
+                if (wide === value) return
+                if (!visible || glassTuning.reducedMotion) { layoutFade.stop(); layoutSnapshot.drop(); wide = value }
+                else layoutSnapshot.take(value)
             }
-            RowLayout {
-                visible: !appRoot.sidebarDownloadTools && !appRoot.sidebarDownloadCategories
-                opacity: macWindowMetrics.nativeGlassDock ? 0 : 1
-                enabled: !macWindowMetrics.nativeGlassDock
-                Layout.fillWidth: true
-                Layout.preferredHeight: macWindowMetrics.nativeGlassDock ? 44 : 64
-                Flickable {
-                    Layout.fillWidth: true; Layout.minimumWidth: 0
-                    // The bar insets its capsules by 8 (room for the press
-                    // lens); pull it back so they line up with the row above.
-                    Layout.leftMargin: -8
-                    Layout.preferredHeight: macWindowMetrics.nativeGlassDock ? 44 : 64
-                    contentWidth: categoryRow.width+16; contentHeight: height
-                    clip: true; boundsBehavior: Flickable.StopAtBounds
-                    GlassCategoryBar {
-                        id: categoryRow
-                        x: 8; y: 4; width: implicitWidth; height: 56
-                        options: appRoot.downloadCategories; selected: appRoot.downloadCategory
-                        foreground: appRoot.ink; accent: appRoot.accentLabel
-                        // Selected like the Download button: accent tint, bold accent label.
-                        selectedFill: Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, 0.3)
-                        reducedMotion: glassTuning.reducedMotion
-                        fusionEnabled: glassTuning.fusionEnabled
+            Component.onCompleted: wide = !appRoot.sidebarMode
+            Connections {
+                target: appRoot
+                function onSidebarModeChanged() { if (!appRoot.sidebarMode) downloadPage.setWide(true); else layoutSnapshot.pending = false }
+                function onSidebarSlideChanged() { if (appRoot.sidebarMode && downloadPage.wide && !layoutSnapshot.pending && appRoot.sidebarSlide > 0.985) downloadPage.setWide(false) }
+            }
+            // The old layout, drawn once and faded out over the new one.
+            ShaderEffectSource {
+                id: layoutSnapshot
+                format: appRoot.bufferFormat
+                property bool pending: false
+                property bool next: false
+                function take(value) {
+                    layoutFade.stop()
+                    next = value; pending = true
+                    var view = appRoot.downloadShelvesShown ? shelfList : downloadList, over = view.displayMarginBeginning
+                    x = -28; y = view.mapToItem(downloadPage, 0, 0).y - over
+                    width = downloadPage.width + 56; height = view.height + over + view.displayMarginEnd
+                    sourceRect = Qt.rect(-28, -over, width, height)
+                    sourceItem = view
+                    opacity = 1; visible = true
+                    scheduleUpdate()
+                }
+                function drop() { pending = false; visible = false; sourceItem = null }
+                onScheduledUpdateCompleted: {
+                    if (!pending) return
+                    pending = false
+                    downloadPage.wide = next
+                    layoutFade.restart()
+                }
+                z: 5; visible: false; live: false; hideSource: false; smooth: true
+                textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio)), Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
+                NumberAnimation { id: layoutFade; target: layoutSnapshot; property: "opacity"; from: 1; to: 0; duration: 150; easing.type: Easing.InOutQuad; onFinished: layoutSnapshot.drop() }
+            }
+            // One height for the whole slide (y moves with it): no layout per frame.
+            height: Math.max(0, appRoot.height - (appRoot.sidebarMorphRunning ? Math.min(appRoot.compactPageTop - appRoot.contentItem.y, appRoot.sidebarPageTop) : y))
+            // Drawn through one texture (downloadPageTexture), so the cards are drawn
+            // once a frame: the window and the scene capture (glass) draw that texture,
+            // and the scroll-edge blur reads it (it drew the page a third time).
+            // It covers the page's whole part of the window: the rows scroll on above
+            // the page to the window's top edge and the grid reaches one gap past its
+            // right edge. (layer.sourceRect would squeeze that into the page's size.)
+            ShaderEffectSource {
+                id: downloadPageTexture
+                format: appRoot.bufferFormat
+                parent: contentScene
+                z: 12
+                readonly property bool active: downloadPage.visible && appRoot.liquidGlass
+                // The sidebar slide: the page does not change, so it is drawn once and that
+                // picture moves (the cards alone took ~4 ms of every frame).
+                readonly property bool gliding: active && appRoot.sidebarMorphRunning
+                readonly property bool still: gliding && !layoutFade.running && !layoutSnapshot.pending
+                onStillChanged: if (still) scheduleUpdate()
+                onSourceRectChanged: if (still) scheduleUpdate()
+                // As much of the page as the window shows anywhere along the slide.
+                readonly property real above: Math.max(appRoot.compactPageTop, appRoot.sidebarPageTop + appRoot.contentItem.y)
+                x: gliding ? downloadPage.x - 28 : appRoot.contentLeft
+                y: gliding ? downloadPage.y - above : -appRoot.contentItem.y
+                width: gliding ? downloadPage.width + 56 : appRoot.width - appRoot.contentLeft
+                height: gliding ? above + downloadPage.height : appRoot.height
+                visible: active
+                sourceItem: active ? downloadPage : null
+                sourceRect: gliding ? Qt.rect(-28, -above, width, height) : Qt.rect(x - downloadPage.x, y - downloadPage.y, width, height)
+                textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio)), Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
+                live: active && !still; hideSource: active; smooth: true
+            }
+            // The rows scrolled under the toolbar blur toward the top edge. In the
+            // scene, so the bar and the toolbar's glass see the blurred rows. The
+            // radius falls from the window's top edge to nothing a little under
+            // the search row (no fully blurred band; user, 2026-12-10).
+            ScrollEdgeBlur {
+                id: downloadEdgeBlur
+                parent: contentScene
+                pageItem: downloadPage
+                pageTexture: downloadPageTexture
+                pageRect: Qt.rect(x - downloadPage.x, y - downloadPage.y, width, height)
+                // Fades in over the first 40 pt of scrolling: at rest nothing is under the toolbar.
+                readonly property var view: appRoot.downloadShelvesShown ? shelfList : downloadList
+                opacity: Math.max(0, Math.min(1, (view.contentY - view.originY) / 40))
+                visible: downloadPage.visible && opacity > 0
+                x: appRoot.contentLeft; y: -appRoot.contentItem.y
+                width: appRoot.width - appRoot.contentLeft
+                solidHeight: 0
+                fadeHeight: downloadToolbar.y + downloadSearchRow.y + downloadSearchRow.height + appRoot.contentItem.y + 14
+                height: fadeHeight
+            }
+            ColumnLayout {
+                id: downloadToolbar
+                objectName: "downloadToolbar"
+                parent: appRoot.contentItem
+                x: downloadPage.x; y: downloadPage.y; width: downloadPage.liveWidth
+                visible: downloadPage.visible
+                z: 72; spacing: 12
+                RowLayout {
+                    id: downloadSearchRow
+                    opacity: macWindowMetrics.nativeGlassDock ? 0 : 1
+                    enabled: !macWindowMetrics.nativeGlassDock
+                    Layout.fillWidth: true
+                    GlassSelect {
+                        Layout.preferredWidth: 148
+                        Layout.preferredHeight: appRoot.downloadControlHeight
+                        controlHeight: appRoot.downloadControlHeight
+                        cornerRadius: appRoot.downloadControlRadius
+                        glassMaterial: true; overArtwork: true
+                        options: appRoot.downloadProviders
+                        selected: appRoot.downloadProvider
+                        onChosen: function(value) { appRoot.downloadProvider = value }
+                    }
+                    GlassSelect {
+                        visible: appRoot.downloadCategoryMenuShown
+                        Layout.preferredWidth: 150
+                        Layout.preferredHeight: appRoot.downloadControlHeight
+                        controlHeight: appRoot.downloadControlHeight
+                        cornerRadius: appRoot.downloadControlRadius
+                        glassMaterial: true; overArtwork: true
+                        options: appRoot.downloadCategories
+                        selected: appRoot.downloadCategory
                         onChosen: function(value) { appRoot.openDownloadCategory(value) }
-                        material: appRoot.liquidGlass && glassTuning.materialVisible ? categoryMaterial : null
-                        Component {
-                            id: categoryMaterial
-                            TunedLiquidGlass {
-                                surface: categoryRow; viewport: contentScene
-                                sharpTexture: sceneSharpTexture
-                                blurredTexture: glassTuning.needsBlur ? sceneFrostTexture : sceneSharpTexture
-                                radius: 20; capsuleCount: categoryRow.options.length
-                                capsuleOne: categoryRow.shape(0); capsuleTwo: categoryRow.shape(1)
-                                capsuleThree: categoryRow.shape(2); capsuleFour: categoryRow.shape(3); capsuleFive: categoryRow.shape(4)
-                                pressedCapsule: categoryRow.lastPressedIndex
-                                capsuleFusionProgress: categoryRow.fusionProgress
-                                fusionDistance: glassTuning.fusionDistance
+                    }
+                    Connections {
+                        target: appRoot
+                        function onDownloadSearchRequested() {
+                            if (appRoot.spotlightDownloadSearch) downloadSearchField.field.forceActiveFocus()
+                            else downloadPlainSearch.forceActiveFocus()
+                        }
+                    }
+                    SearchField {
+                        id: downloadPlainSearch
+                        visible: !appRoot.spotlightDownloadSearch
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: Math.min(360, downloadPage.width * 0.52)
+                        Layout.preferredHeight: appRoot.downloadControlHeight
+                        placeholderText: appRoot.tr("Search ") + appRoot.tr(appRoot.downloadCategory).toLowerCase() + "…"
+                        text: appRoot.downloadSearch
+                        onTextEdited: appRoot.downloadSearch = text
+                        onAccepted: { appRoot.submitDownloadSearch(text); focus=false }
+                        Keys.onEscapePressed: focus=false
+                    }
+                    // Spotlight-style: the categories come out of the field under the pointer.
+                    SpotlightSearchField {
+                        id: downloadSearchField
+                        visible: appRoot.spotlightDownloadSearch
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: Math.min(360, downloadPage.width * 0.52)
+                        Layout.preferredHeight: appRoot.downloadControlHeight
+                        // The sidebar's category icons (regular or bold with Bold text).
+                        modes: appRoot.downloadCategories.map(function(c) { return { name: c, symbol: appRoot.sidebarSymbol(appRoot.downloadCategorySymbols[c]) } })
+                        current: appRoot.downloadCategory
+                        onModeChosen: function(name) { appRoot.openDownloadCategory(name) }
+                        placeholderText: appRoot.tr("Search ") + appRoot.tr(appRoot.downloadCategory).toLowerCase() + "…"
+                        text: appRoot.downloadSearch
+                        onTextEdited: appRoot.downloadSearch = text
+                        onAccepted: { appRoot.submitDownloadSearch(text); field.focus = false }
+                    }
+                    // Categories live in the sidebar, or come out of the search
+                    // field: the filters join this row.
+                    DownloadFilters { visible: appRoot.sidebarDownloadCategories || appRoot.spotlightDownloadSearch || appRoot.downloadCategoryMenuShown; showRefresh: !appRoot.roundDownloadRefresh }
+                    // With it, Refresh is a round glass button, last in the row.
+                    GlassPane {
+                        id: roundRefresh
+                        visible: appRoot.roundDownloadRefresh
+                        objectName: "editorGlassControl"
+                        property string materialRole: "button"
+                        color: macWindowMetrics.nativeGlassDock ? "transparent" : (appRoot.darkMode ? "#0CFFFFFF" : "#35FFFFFF")
+                        border.width: macWindowMetrics.nativeGlassDock ? 0 : 1
+                        edgeGlow: !macWindowMetrics.nativeGlassDock
+                        Layout.preferredWidth: appRoot.downloadControlHeight; Layout.preferredHeight: appRoot.downloadControlHeight
+                        radius: appRoot.downloadControlRadius
+                        readonly property bool busy: downloadData.catalogueBusy || downloadData.shelvesBusy > 0
+                        SymbolImage {
+                            id: refreshGlyph
+                            anchors.centerIn: parent
+                            width: 18; height: 18
+                            sourceSize.width: 36; sourceSize.height: 36
+                            symbol: "arrow.clockwise"; tint: appRoot.barInk
+                            // Turns while the catalogue loads.
+                            RotationAnimator on rotation {
+                                running: roundRefresh.busy && roundRefresh.visible && !glassTuning.reducedMotion
+                                from: 0; to: 360; duration: 900; loops: Animation.Infinite
+                                onRunningChanged: if (!running) refreshGlyph.rotation = 0
+                            }
+                        }
+                        HoverHandler { id: roundRefreshHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { enabled: !downloadData.catalogueBusy; onTapped: { downloadData.dropShelves(); appRoot.refreshCatalogue(true) } }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: appRoot.tr("Refresh")
+                        GlassHint { target: roundRefresh; text: appRoot.tr("Refresh"); wanted: roundRefreshHover.hovered && roundRefresh.visible }
+                    }
+                    // Top right: cards or rows (Settings › Appearance › Download cards); the
+                    // density (Comfortable, Compact) stays.
+                    GlassPane {
+                        id: listStyleButton
+                        visible: !macWindowMetrics.nativeGlassDock
+                        objectName: "editorGlassControl"
+                        property string materialRole: "button"
+                        readonly property bool cards: appRoot.downloadCards
+                        color: appRoot.darkMode ? "#0CFFFFFF" : "#35FFFFFF"
+                        border.width: 1
+                        edgeGlow: true
+                        Layout.preferredWidth: appRoot.downloadControlHeight; Layout.preferredHeight: appRoot.downloadControlHeight
+                        radius: appRoot.downloadControlRadius
+                        SymbolImage {
+                            anchors.centerIn: parent
+                            width: 18; height: 18
+                            sourceSize.width: 36; sourceSize.height: 36
+                            // Shows the layout a tap switches to.
+                            symbol: listStyleButton.cards ? "list.bullet" : "square.grid.2x2"; tint: appRoot.barInk
+                        }
+                        HoverHandler { id: listStyleHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: appRoot.toggleDownloadCards() }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: listStyleButton.cards ? appRoot.tr("List") : appRoot.tr("Cards")
+                        GlassHint { target: listStyleButton; text: listStyleButton.cards ? appRoot.tr("List") : appRoot.tr("Cards"); wanted: listStyleHover.hovered && listStyleButton.visible }
+                    }
+                    // Favorites: only the projects kept for later, in this category.
+                    GlassPane {
+                        id: favoritesButton
+                        visible: !macWindowMetrics.nativeGlassDock && appRoot.downloadCategory !== "Versions"
+                        objectName: "editorGlassControl"
+                        property string materialRole: "button"
+                        color: appRoot.downloadFavoritesOnly ? Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, 0.3) : (appRoot.darkMode ? "#0CFFFFFF" : "#35FFFFFF")
+                        border.width: 1
+                        edgeGlow: true
+                        Layout.preferredWidth: appRoot.downloadControlHeight; Layout.preferredHeight: appRoot.downloadControlHeight
+                        radius: appRoot.downloadControlRadius
+                        SymbolImage {
+                            anchors.centerIn: parent
+                            width: 18; height: 18
+                            sourceSize.width: 36; sourceSize.height: 36
+                            symbol: appRoot.downloadFavoritesOnly ? "star.fill" : "star"; tint: appRoot.downloadFavoritesOnly ? appRoot.accentLabel : appRoot.barInk
+                        }
+                        HoverHandler { id: favoritesHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: appRoot.downloadFavoritesOnly = !appRoot.downloadFavoritesOnly }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: appRoot.tr("Favorites")
+                        GlassHint { target: favoritesButton; text: appRoot.downloadFavoritesOnly ? appRoot.tr("Show All") : appRoot.tr("Favorites"); wanted: favoritesHover.hovered && favoritesButton.visible }
+                    }
+                }
+
+                RowLayout {
+                    visible: !appRoot.sidebarDownloadTools && !appRoot.sidebarDownloadCategories && !appRoot.spotlightDownloadSearch && !appRoot.downloadCategoryMenuShown
+                    opacity: macWindowMetrics.nativeGlassDock ? 0 : 1
+                    enabled: !macWindowMetrics.nativeGlassDock
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: macWindowMetrics.nativeGlassDock ? 44 : 64
+                    Flickable {
+                        Layout.fillWidth: true; Layout.minimumWidth: 0
+                        // The bar insets its capsules by 8 (room for the press
+                        // lens); pull it back so they line up with the row above.
+                        Layout.leftMargin: -8
+                        Layout.preferredHeight: macWindowMetrics.nativeGlassDock ? 44 : 64
+                        contentWidth: categoryRow.width+16; contentHeight: height
+                        clip: true; boundsBehavior: Flickable.StopAtBounds
+                        GlassCategoryBar {
+                            id: categoryRow
+                            x: 8; y: 4; width: implicitWidth; height: 56
+                            options: appRoot.downloadCategories; selected: appRoot.downloadCategory
+                            foreground: appRoot.ink; accent: appRoot.accentLabel
+                            // Selected like the Download button: accent tint, bold accent label.
+                            selectedFill: Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, 0.3)
+                            reducedMotion: glassTuning.reducedMotion
+                            fusionEnabled: glassTuning.fusionEnabled
+                            onChosen: function(value) { appRoot.openDownloadCategory(value) }
+                            material: appRoot.liquidGlass && glassTuning.materialVisible ? categoryMaterial : null
+                            Component {
+                                id: categoryMaterial
+                                TunedLiquidGlass {
+                                    lite: appRoot.performanceMode
+                                    surface: categoryRow; viewport: contentScene
+                                    sharpTexture: sceneSharpTexture
+                                    blurredTexture: glassTuning.needsBlur ? sceneFrostTexture : sceneSharpTexture
+                                    radius: 20; capsuleCount: categoryRow.options.length
+                                    capsuleOne: categoryRow.shape(0); capsuleTwo: categoryRow.shape(1)
+                                    capsuleThree: categoryRow.shape(2); capsuleFour: categoryRow.shape(3); capsuleFive: categoryRow.shape(4)
+                                    pressedCapsule: categoryRow.lastPressedIndex
+                                    capsuleFusionProgress: categoryRow.fusionProgress
+                                    fusionDistance: glassTuning.fusionDistance
+                                }
                             }
                         }
                     }
+                    DownloadFilters {}
                 }
-                DownloadFilters {}
+                RowLayout {
+                    visible: downloadData.catalogueError.length > 0
+                    Layout.fillWidth: true
+                    GlassText { text: downloadData.catalogueError; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: appRoot.muted }
+                    GlassPane {
+                        objectName: "editorGlassControl"
+                        property string materialRole:"button"
+                        color: macWindowMetrics.nativeGlassDock ? "transparent" : prominent ? Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,0.24) : (appRoot.darkMode ? "#0CFFFFFF" : "#35FFFFFF")
+                        border.width: macWindowMetrics.nativeGlassDock ? 0 : 1
+                        edgeGlow: !macWindowMetrics.nativeGlassDock
+                        visible: true
+                        Layout.preferredWidth: 72; Layout.preferredHeight: 34; radius: 17
+                        GlassText { anchors.centerIn: parent; text: appRoot.tr("Retry"); color: appRoot.ink }
+                        TapHandler { onTapped: downloadData.retryCatalogue() }
+                    }
+                }
             }
-            RowLayout {
-                visible: downloadData.catalogueError.length > 0
-                Layout.fillWidth: true
-                GlassText { text: downloadData.catalogueError; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: appRoot.muted }
+            // One project: a card (grid, browse rows) or a list row.
+            Component {
+                id: downloadCardComponent
                 GlassPane {
-                    objectName: "editorGlassControl"
-                    property string materialRole:"button"
-                    color: macWindowMetrics.nativeGlassDock ? "transparent" : prominent ? Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,0.24) : (appRoot.darkMode ? "#0CFFFFFF" : "#35FFFFFF")
-                    border.width: macWindowMetrics.nativeGlassDock ? 0 : 1
-                    edgeGlow: !macWindowMetrics.nativeGlassDock
-                    visible: true
-                    Layout.preferredWidth: 72; Layout.preferredHeight: 34; radius: 17
-                    GlassText { anchors.centerIn: parent; text: appRoot.tr("Retry"); color: appRoot.ink }
-                    TapHandler { onTapped: downloadData.retryCatalogue() }
-                }
-            }
-        }
-        ColumnLayout {
-            anchors.fill: parent; spacing: 12
-            Item { Layout.fillWidth: true; Layout.preferredHeight: downloadToolbar.implicitHeight }
-            ListView {
-                id: downloadList
-                header: Item {
-                    width:downloadList.width; height:38
-                    BackdropText { anchors.left:parent.left; anchors.right:parent.right; anchors.verticalCenter:parent.verticalCenter
-                        text:appRoot.tr("Target · ") + appRoot.selectedLabel() + " · " + appRoot.selectedVersion();color:appRoot.muted;font.pixelSize:12;elide:Text.ElideRight }
-                }
-                objectName: "downloadList"
-                Layout.fillWidth: true; Layout.fillHeight: true
-                // Rows continue behind the floating toolbar to the window edge.
-                // The toolbar is outside contentScene, so its glass samples these rows.
-                clip: false; spacing: 12
-                displayMarginBeginning: appRoot.height
-                displayMarginEnd: appRoot.height
-                model: downloadRows
-                boundsBehavior: Flickable.StopAtBounds
-                // Append preserves scroll position. New queries reset below via the query key.
-                property string displayedQuery: ""
-                function maybeFetchMore() {
-                    if (appRoot.activePage !== "Download" || appRoot.downloadSelection || downloadData.catalogueBusy || downloadData.catalogueError || !downloadData.hasMore) return
-                    if (contentY + height >= contentHeight - 2 * 142)
-                        downloadData.loadCatalogue(appRoot.downloadCategory, appRoot.downloadSearch, appRoot.downloadSort, true, appRoot.downloadLoaderFilter, appRoot.downloadProvider)
-                }
-                onContentYChanged: autoPage.restart()
-                onHeightChanged: autoPage.restart()
-                onContentHeightChanged: autoPage.restart()
-                Connections {
-                    target: downloadData
-                    function onCatalogueBusyChanged() { autoPage.restart() }
-                    function onCatalogueKeyChanged() {
-                        if (downloadList.displayedQuery !== downloadData.catalogueKey) {
-                            downloadList.displayedQuery = downloadData.catalogueKey
-                            downloadList.positionViewAtBeginning()
-                        }
-                    }
-                }
-                Timer { id: autoPage; interval: 80; onTriggered: downloadList.maybeFetchMore() }
-                footer: Item {
-                    width: downloadList.width
-                    height: bottomDock.height + 32
-                    GlassText {
-                        anchors.horizontalCenter: parent.horizontalCenter; y: 8
-                        text: downloadData.catalogueBusy ? appRoot.tr("Loading…") : ""
-                        color: appRoot.muted; font.pixelSize: 12
-                    }
-                }
-                ScrollBar.vertical: ScrollBar { }
-                delegate: GlassPane {
                     objectName: "editorGlassControl"
                     property string materialRole:"downloadRow"
                     // The cards' frost, soft blur and dimming (Settings › Layout › Card glass).
                     cardStyle: appRoot.panelGlassStyle
                     readonly property var nativeRow: modelData
                     readonly property url nativeIconSource: modelData.category === "Versions" ? Qt.resolvedUrl("assets/version-grass.png") : modelData.icon || ""
-                    color: macWindowMetrics.nativeGlassDock ? "transparent" : prominent ? Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,0.24) : (appRoot.darkMode ? "#0CFFFFFF" : "#35FFFFFF")
+                    // A card's face is opaque: the glass under it was never seen, and cost a
+                    // pass and a position update per card per frame.
+                    liquidGlass: !cards
+                    color: macWindowMetrics.nativeGlassDock || cards ? "transparent" : prominent ? Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,0.24) : (appRoot.darkMode ? "#0CFFFFFF" : "#35FFFFFF")
                     border.width: 0
                     edgeGlow: false
                     id: downloadCard
+                    // The grid, or one browse row: its cell size, gap and density.
+                    readonly property var host: GridView.view || downloadList
                     required property var entry
                     readonly property var modelData: entry
-                    width: downloadList.width
-                    readonly property bool narrow: width < 650
-                    height: narrow ? 142 : 118
-                    radius: Math.max(appRoot.macOSWindowCornerRadius, downloadCard.padding + 12)
+                    readonly property bool cards: host.cards
+                    readonly property bool compact: host.listStyle === "Compact"
+                    width: cards ? host.cellWidth - host.gapX : host.pageWidth
+                    readonly property bool narrow: !cards && host.narrow
+                    height: host.rowHeight
+                    radius: cards ? appRoot.downloadCardRadius : Math.max(appRoot.macOSWindowCornerRadius, downloadCard.padding + 12)
+                    readonly property bool previewShown: (modelData.category === "Resource packs" || modelData.category === "Shaders") && !!modelData.preview
+                    readonly property url rowIconSource: modelData.category === "Versions" ? Qt.resolvedUrl("assets/version-grass.png") : previewShown ? modelData.preview : modelData.icon || ""
+                    readonly property bool installed: appRoot.isInstalled(modelData) || (!!job && job.state === "done")
+                    readonly property var job: appRoot.quickJob(modelData)
+                    readonly property bool favorite: appRoot.isFavorite(modelData)
+                    // Icon plate (dockover's Dock icon mask): an icon that is not a full
+                    // square tile sits at 86 % on a plate of its own alpha-weighted mean
+                    // colour, half local (top/bottom half) half overall, scaled 0.37
+                    // toward black (dark) or white (light), 5.5 % lighter at the top.
+                    property bool sampled: false
+                    property bool squareIcon: true
+                    property color meanTop: "#808080"
+                    property color meanBottom: "#808080"
+                    // How bright the icon is where the installed mark lies over its edge.
+                    property real cornerLuma: 0
+                    readonly property bool plated: sampled && !squareIcon
+                    function maskTone(c, sheen) {
+                        function f(v) { v = appRoot.darkMode ? v * 0.37 : 1 - (1 - v) * 0.37; return v + sheen * (1 - v) }
+                        return Qt.rgba(f(c.r), f(c.g), f(c.b), 1)
+                    }
+                    readonly property color fallbackFill: appRoot.darkMode ? "#355B7890" : "#A3DEECF8"
+                    readonly property color plateTop: sampled ? maskTone(meanTop, 0.055) : fallbackFill
+                    readonly property color plateBottom: sampled ? maskTone(meanBottom, 0) : fallbackFill
+                    function analyseIcon(d, n) {
+                        function a(x, y) { return d[(y * n + x) * 4 + 3] }
+                        var lo = Math.floor(n * 0.13), hi = n - 1 - lo, e = Math.floor(n * 0.02), ef = n - 1 - e, m = Math.floor(n / 2)
+                        var inset = (a(lo, lo) >= 220) + (a(hi, lo) >= 220) + (a(lo, hi) >= 220) + (a(hi, hi) >= 220)
+                        var edges = (a(m, e) >= 220) + (a(m, ef) >= 220) + (a(e, m) >= 220) + (a(ef, m) >= 220)
+                        var s = [[0, 0, 0, 0], [0, 0, 0, 0]]
+                        for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+                            var i = (y * n + x) * 4, al = d[i + 3]
+                            if (al < 8) continue
+                            var h = y < n / 2 ? 0 : 1
+                            s[h][0] += d[i] * al; s[h][1] += d[i + 1] * al; s[h][2] += d[i + 2] * al; s[h][3] += al
+                        }
+                        var t = [s[0][0] + s[1][0], s[0][1] + s[1][1], s[0][2] + s[1][2], s[0][3] + s[1][3]]
+                        function mean(p) {
+                            if (t[3] <= 0) return Qt.rgba(0.42, 0.42, 0.42, 1)
+                            var k = []
+                            for (var c = 0; c < 3; c++) k.push((p[3] > 0 ? 0.5 * p[c] / p[3] + 0.5 * t[c] / t[3] : t[c] / t[3]) / 255)
+                            return Qt.rgba(k[0], k[1], k[2], 1)
+                        }
+                        meanTop = mean(s[0]); meanBottom = mean(s[1])
+                        squareIcon = inset >= 3 && edges >= 3
+                        palette = cards ? iconPalette(d, n, squareIcon ? null : [maskTone(meanTop, 0), maskTone(meanBottom, 0)]) : []
+                        var under = squareIcon ? Qt.rgba(0, 0, 0, 1) : maskTone(meanBottom, 0), luma = 0, count = 0
+                        for (y = Math.floor(n * 0.7); y < n; y++) for (x = Math.floor(n * 0.75); x < n; x++) {
+                            i = (y * n + x) * 4; al = d[i + 3] / 255
+                            luma += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255 * al + (0.2126 * under.r + 0.7152 * under.g + 0.0722 * under.b) * (1 - al); count++
+                        }
+                        cornerLuma = luma / count
+                        sampled = true
+                        // Copies: a colour property read in JS is a reference to this
+                        // delegate's property and turns invalid once the card is destroyed.
+                        appRoot.iconAnalysis[iconSampler.src] = { meanTop: Qt.rgba(meanTop.r, meanTop.g, meanTop.b, meanTop.a),
+                                                                  meanBottom: Qt.rgba(meanBottom.r, meanBottom.g, meanBottom.b, meanBottom.a), squareIcon: squareIcon,
+                                                                  cornerLuma: cornerLuma, palette: cards ? palette : null, dark: appRoot.darkMode }
+                    }
+                    // An icon already analysed (this card scrolled out and back, or another
+                    // list showed it): no second sample. The palette is kept per appearance.
+                    function useCachedAnalysis(src) {
+                        var e = appRoot.iconAnalysis[src]
+                        if (!e || (cards && (!e.palette || e.dark !== appRoot.darkMode))) return false
+                        meanTop = e.meanTop; meanBottom = e.meanBottom; squareIcon = e.squareIcon; cornerLuma = e.cornerLuma
+                        palette = cards ? e.palette : []
+                        sampled = true
+                        return true
+                    }
+                    // Brightness (0..1) of a card w x h with the icon edge wide, at (x, y) near the
+                    // bottom: the three steps of shaders/cardseam.frag (keep them alike), with the
+                    // icon's bottom-right corner standing for the blurred picture. The check takes
+                    // its colour from it: at every card size it lies elsewhere on the fade.
+                    function faceLuma(x, y, w, h, edge) {
+                        function ramp(a, b) { return Math.max(0, Math.min(1, (x - a) / Math.max(b - a, 0.0001))) }
+                        function luma(c) { return 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z } // Pools are vector4d: rgb, share.
+                        var side = 0, total = 0, black = 0, i
+                        for (i = 0; i < palette.length; i++) {
+                            var share = Math.max(0.02, palette[i].w)
+                            total += share
+                            if (Math.max(palette[i].x, palette[i].y, palette[i].z) < 0.06) black += share
+                        }
+                        if (palette.length) side = luma(palette[0]) * 0.18
+                        for (i = 0; i < palette.length; i++) {
+                            var phase = i * 2.39996
+                            var dx = (x / w - 0.48 - 0.31 * Math.cos(phase)) / (0.65 + 0.12 * Math.sin(phase * 0.73))
+                            var dy = (y / h - 0.5 - 0.31 * Math.sin(phase * 0.91)) / (0.72 + 0.11 * Math.cos(phase))
+                            var d = Math.sqrt(dx * dx + dy * dy), t = d < 0.48 ? d / 0.48 : Math.min(1, (d - 0.48) / 0.52)
+                            var k = d < 0.48 ? 0.66 - 0.11 * t : 0.55 - 0.13 * t
+                            var al = (i < 2 ? 0.92 : 0.75) * (1 - black / total) * (d < 0.48 ? 1 - 0.41 * t : 0.59 * (1 - t))
+                            side += (luma(palette[i]) * k - side) * al
+                        }
+                        var f = ramp(edge - 0.1 * w, edge + 0.3 * w), g = ramp(edge, edge + 0.13 * w)
+                        var l = cornerLuma + (side - cornerLuma) * f * f * f * (f * (f * 6 - 15) + 10)
+                        return l * (1 - Math.max(0, Math.min(0.65, 1 - 0.3 / Math.max(l, 0.01))) * g * g * (3 - 2 * g))
+                    }
+                    // The card's colour pools (dockover music, artwork_match.h Palette): k-means
+                    // (k = 6, 10 rounds, seeds spread over brightness) on the icon as shown (over
+                    // its plate, or over black), ranked by size x (.55 + saturation) x (.35 + max);
+                    // each colour's alpha is its share of the pixels.
+                    property var palette: []
+                    function iconPalette(d, n, plate) {
+                        // Once per icon (appRoot.iconAnalysis keeps it; list items are reused).
+                        var px = []
+                        for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+                            var i = (y * n + x) * 4, al = d[i + 3] / 255, b = plate ? plate[y < n / 2 ? 0 : 1] : Qt.rgba(0, 0, 0, 1)
+                            px.push([d[i] / 255 * al + b.r * (1 - al), d[i + 1] / 255 * al + b.g * (1 - al), d[i + 2] / 255 * al + b.b * (1 - al)])
+                        }
+                        var K = 6, sorted = px.slice().sort(function(p, q) { return p[0] + p[1] + p[2] - q[0] - q[1] - q[2] })
+                        var c = [], cnt = []
+                        for (var k = 0; k < K; k++) c.push(sorted[Math.floor((sorted.length - 1) * (2 * k + 1) / (2 * K))].slice())
+                        for (var it = 0; it < 10; it++) {
+                            var sum = []; cnt = []
+                            for (k = 0; k < K; k++) { sum.push([0, 0, 0]); cnt.push(0) }
+                            for (var j = 0; j < px.length; j++) {
+                                var p = px[j], best = 0, bd = 1e9
+                                for (k = 0; k < K; k++) { var dd = (p[0] - c[k][0]) * (p[0] - c[k][0]) + (p[1] - c[k][1]) * (p[1] - c[k][1]) + (p[2] - c[k][2]) * (p[2] - c[k][2]); if (dd < bd) { bd = dd; best = k } }
+                                sum[best][0] += p[0]; sum[best][1] += p[1]; sum[best][2] += p[2]; cnt[best]++
+                            }
+                            for (k = 0; k < K; k++) if (cnt[k]) c[k] = [sum[k][0] / cnt[k], sum[k][1] / cnt[k], sum[k][2] / cnt[k]]
+                        }
+                        var ranked = []
+                        for (k = 0; k < K; k++) {
+                            if (!cnt[k]) continue
+                            var mx = Math.max(c[k][0], c[k][1], c[k][2]), mn = Math.min(c[k][0], c[k][1], c[k][2])
+                            ranked.push({ w: cnt[k] * (0.55 + (mx > 0 ? (mx - mn) / mx : 0)) * (0.35 + mx), c: c[k], share: cnt[k] / px.length })
+                        }
+                        ranked.sort(function(p, q) { return q.w - p.w })
+                        return ranked.map(function(r) { return Qt.vector4d(r.c[0], r.c[1], r.c[2], r.share) })
+                    }
+                    Canvas {
+                        id: iconSampler
+                        width: 32; height: 32; opacity: 0
+                        visible: !macWindowMetrics.nativeGlassDock
+                        property string src: String(downloadCard.rowIconSource)
+                        function sample() {
+                            if (!src.length || downloadCard.useCachedAnalysis(src)) return
+                            if (isImageLoaded(src)) requestPaint(); else loadImage(src)
+                        }
+                        onSrcChanged: { downloadCard.sampled = false; sample() }
+                        Component.onCompleted: sample()
+                        onImageLoaded: requestPaint()
+                        // The palette is only made for Cards: switching to it samples again.
+                        Connections { target: downloadCard; function onCardsChanged() { if (downloadCard.cards) iconSampler.sample() } }
+                        onPaint: {
+                            if (!src.length || !isImageLoaded(src)) return
+                            var ctx = getContext("2d")
+                            ctx.clearRect(0, 0, 32, 32)
+                            ctx.drawImage(src, 0, 0, 32, 32)
+                            downloadCard.analyseIcon(ctx.getImageData(0, 0, 32, 32).data, 32)
+                        }
+                    }
                     // Windows: every row is the same material (an accent-tinted
                     // "quick version" row and a hairline in the gaps read as
                     // stray colours); AppKit keeps its selected row.
                     selectedGlass: macWindowMetrics.nativeGlassDock && modelData.category === "Versions" && modelData.version === appRoot.sidebarQuickVersion
-                    readonly property real padding: 16
+                    readonly property real padding: compact ? 12 : 16
                     MouseArea {
+                        id: cardArea
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: appRoot.openProject(downloadCard.modelData)
                     }
-                    // Fill, picture and outline share one antialiased continuous
-                    // clip: a thresholded mask left jagged picture corners with
-                    // the dark fill showing through them.
+                    // Answers the press at once, as a button does; not while a button on it is pressed.
+                    HoverHandler { id: cardHover }
+                    readonly property bool held: cardArea.pressed && !cardGet.pressed && !cardStarTap.pressed
+                    scale: cards && held && !glassTuning.reducedMotion ? 0.98 : 1
+                    Behavior on scale { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    // Cards: the icon full height on the left, joined to the text side the
+                    // way dockover's music wallpaper joins the cover to the lyrics side
+                    // (shaders/cardseam.frag); white text (title 96 %, text 62 %).
                     Item {
-                        id: iconTile
-                        visible: !macWindowMetrics.nativeGlassDock
-                        objectName: "downloadIconTile"
-                        x: downloadCard.padding; y: downloadCard.padding
-                        width: downloadCard.height - 2 * downloadCard.padding; height: width
-                        readonly property real radius: Math.max(0, downloadCard.radius - downloadCard.padding)
-                        layer.enabled: true; layer.smooth: true
-                        layer.textureSize: Qt.size(Math.ceil(width * appRoot.glassPixelRatio), Math.ceil(height * appRoot.glassPixelRatio))
-                        layer.effect: ContinuousClip { radius: iconTile.radius; rimWidth: 1; rimColor: appRoot.outline }
-                        Rectangle { anchors.fill: parent; color: appRoot.darkMode ? "#355B7890" : "#A3DEECF8" }
-                        Image {
-                            id: projectIcon
-                            anchors.fill: parent
-                            source: downloadCard.modelData.category === "Versions" ? Qt.resolvedUrl("assets/version-grass.png") : downloadCard.modelData.icon || ""
-                            asynchronous: true; fillMode: Image.PreserveAspectCrop; smooth: true; mipmap: true
+                        id: cardFace
+                        visible: downloadCard.cards && !macWindowMetrics.nativeGlassDock
+                        anchors.fill: parent
+                        // No layer: the continuous corners are drawn by the face's shader, without
+                        // an outline (user, 2026-12-12); the text and button sit 18 px inside.
+                        // A layer per card was one more offscreen pass per card per frame.
+                        readonly property real edge: height
+                        // Text and button inset, and their sizes: Compact cards are smaller.
+                        readonly property bool small: host.compactCards
+                        readonly property real inset: small ? 14 : 18
+                        // The side's tint (SideTint): the icon's colour scaled to luma 0.058,
+                        // 55 % back toward grey, each channel at most 0.24; darker icons darker.
+                        readonly property color sideTint: {
+                            var a = downloadCard.meanTop, b = downloadCard.meanBottom
+                            var r = (a.r + b.r) / 2, g = (a.g + b.g) / 2, bl = (a.b + b.b) / 2
+                            var luma = 0.2126 * r + 0.7152 * g + 0.0722 * bl
+                            var dim = Math.max(0, Math.min(1, luma / 0.12)), k = 0.058 * dim / Math.max(0.02, luma)
+                            function tone(v) { return Math.max(0, Math.min(0.24, v * k * 0.45 + 0.058 * dim * 0.55)) }
+                            return Qt.rgba(tone(r), tone(g), tone(bl), 1)
                         }
-                        GlassText { visible: projectIcon.status !== Image.Ready; anchors.centerIn: parent; text: appRoot.tr(downloadCard.modelData.badge); textFormat: Text.PlainText; color: appRoot.accent; font.pixelSize: 12; font.bold: true }
-                    }
-                    Column {
-                        visible: !macWindowMetrics.nativeGlassDock
-                        x: iconTile.x + iconTile.width + 16
-                        y: downloadCard.narrow ? downloadCard.padding : (downloadCard.height - height) / 2
-                        width: Math.max(0, downloadCard.width - x - downloadCard.padding - (downloadCard.narrow ? 0 : 128))
-                        spacing: 8
-                        GlassText { width: parent.width; text: downloadCard.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: appRoot.ink; font.pixelSize: 18; font.bold: true }
-                        GlassText { width: parent.width; text: appRoot.shownSummary(downloadCard.modelData.detail); textFormat: Text.PlainText; color: appRoot.darkMode ? "#DEFFFFFF" : "#D51C1C1E"; font.pixelSize: 13; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
-                    }
-                    Row {
-                        anchors.right: parent.right; anchors.rightMargin: 16
-                        y: downloadCard.narrow ? downloadCard.height - height - downloadCard.padding : (downloadCard.height - height) / 2
-                        spacing: 10
-                        // Same "Get" capsule as the version list: accent tint,
-                        // bright accent label, no outline.
+                        // The icon's texture keeps its size while the sidebar slides (the page
+                        // narrows every frame): re-making ~16 mipmapped textures a frame held
+                        // the slide to ~50 fps. The shader samples it normalised, so a texture
+                        // a few px off the card's size for those 300 ms only scales it.
+                        property real iconEdge: cardFace.edge
+                        Binding on iconEdge { value: cardFace.edge; when: !appRoot.sidebarMorphRunning; restoreMode: Binding.RestoreNone }
+                        // Kept off the screen by cardIconTex.hideSource, not visible: false: inside a
+                        // hidden item Qt neither redraws a child that becomes visible nor draws a
+                        // child's layer at all, so small icons (cardIconSharp) that loaded after
+                        // their card stayed blank (user, 2026-12-12).
+                        Item {
+                            id: cardIcon
+                            width: cardFace.iconEdge; height: cardFace.iconEdge
+                            Rectangle { anchors.fill: parent; gradient: Gradient { GradientStop { position: 0; color: downloadCard.plateTop } GradientStop { position: 1; color: downloadCard.plateBottom } } }
+                            Image {
+                                id: cardIconImage
+                                anchors.centerIn: parent
+                                width: parent.width * (downloadCard.plated ? 0.86 : 1); height: width
+                                // Kept while the Download page is open, also under a project: dropping it
+                                // when the list hid made every icon load again on the way back.
+                                source: downloadCard.cards && downloadCard.host.pictures && !macWindowMetrics.nativeGlassDock && appRoot.activePage === "Download" ? downloadCard.rowIconSource : ""
+                                asynchronous: true; smooth: true; mipmap: true
+                                fillMode: downloadCard.plated ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                                // A small icon (mostly pixel art) shown 2x or more: bilinear scaling
+                                // smeared every pixel edge. Sharp-bilinear instead (cardIconSharp):
+                                // nearest-neighbour by the whole factor k, then smooth for the rest
+                                // (under 1 + 1/k), so the pixels stay square and even (user, 2026-12-11).
+                                readonly property real basePx: downloadCard.plated ? Math.max(implicitWidth, implicitHeight) : Math.min(implicitWidth, implicitHeight)
+                                readonly property int pixelK: status === Image.Ready && basePx > 0 ? Math.floor(width * appRoot.glassPixelRatio / basePx) : 0
+                                readonly property bool blocky: pixelK >= 2
+                                opacity: blocky ? 0 : 1
+                            }
+                            Item {
+                                id: cardIconSharp
+                                visible: cardIconImage.blocky
+                                anchors.centerIn: parent
+                                width: cardIconImage.basePx * cardIconImage.pixelK / appRoot.glassPixelRatio; height: width
+                                scale: width > 0 ? cardIconImage.width / width : 1
+                                layer.enabled: visible; layer.smooth: true
+                                Image {
+                                    anchors.fill: parent
+                                    source: cardIconImage.blocky ? cardIconImage.source : ""
+                                    smooth: false; mipmap: false
+                                    fillMode: cardIconImage.fillMode
+                                }
+                            }
+                            GlassText { visible: cardIconImage.status !== Image.Ready; anchors.centerIn: parent; text: appRoot.tr(downloadCard.modelData.badge); textFormat: Text.PlainText; color: appRoot.darkMode ? "#F5FFFFFF" : "#8C000000"; font.pixelSize: 14; font.bold: true }
+                        }
+                        ShaderEffectSource { id: cardIconTex; sourceItem: cardIcon; hideSource: true; visible: false; smooth: true; mipmap: true; textureSize: Qt.size(Math.ceil(cardIcon.width * appRoot.glassPixelRatio), Math.ceil(cardIcon.height * appRoot.glassPixelRatio)) }
+                        ShaderEffect {
+                            anchors.fill: parent
+                            property size cardSize: Qt.size(width, height)
+                            property real edge: cardFace.edge
+                            property color tint: cardFace.sideTint
+                            // Up to six pools (rgb, share); share 0 = none.
+                            readonly property var pal: downloadCard.palette
+                            property vector4d pal0: pal.length > 0 ? pal[0] : Qt.vector4d(0, 0, 0, 0)
+                            property vector4d pal1: pal.length > 1 ? pal[1] : Qt.vector4d(0, 0, 0, 0)
+                            property vector4d pal2: pal.length > 2 ? pal[2] : Qt.vector4d(0, 0, 0, 0)
+                            property vector4d pal3: pal.length > 3 ? pal[3] : Qt.vector4d(0, 0, 0, 0)
+                            property vector4d pal4: pal.length > 4 ? pal[4] : Qt.vector4d(0, 0, 0, 0)
+                            property vector4d pal5: pal.length > 5 ? pal[5] : Qt.vector4d(0, 0, 0, 0)
+                            property real palCount: pal.length
+                            property real texScale: appRoot.glassPixelRatio
+                            property real radius: downloadCard.radius
+                            property var iconTex: cardIconTex
+                            fragmentShader: "qrc:/pgshaders/cardseam.frag.qsb"
+                            // Kept as a picture while the card is near the window. It does not
+                            // change, yet its blur (25 samples a pixel) was worked out again every
+                            // frame: half the GPU time of a scroll on a Radeon 610M (2026-12-12).
+                            // Only at 100 %, 200 %…: at 125 or 150 % cards can lie between pixels and the
+                            // picture came out a little softer than drawing it; performance mode takes that.
+                            layer.enabled: downloadCard.host.close && (appRoot.performanceMode || Screen.devicePixelRatio % 1 === 0)
+                            layer.smooth: true; layer.format: appRoot.bufferFormat
+                        }
+                        Column {
+                            id: cardText
+                            // Past the brightest part of the edge glow; a 1 px dark relief (no
+                            // offscreen layer) so the white text holds over a light icon's glow.
+                            x: cardFace.edge + Math.round(cardFace.width * 0.07); y: cardFace.inset
+                            width: cardFace.visible ? Math.max(0, parent.width - x - cardFace.inset) : 0
+                            spacing: cardFace.small ? 4 : 6
+                            GlassText { id: cardTitle; width: parent.width; text: DownloadLogic.softBreaks(downloadCard.modelData.name); textFormat: Text.PlainText; color: "#F5FFFFFF"; style: Text.Raised; styleColor: "#8C000000"; font.pixelSize: appRoot.cardTitleSize(text, width, cardFace.small ? 15 : 18); font.bold: true; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; maximumLineCount: 2; elide: Text.ElideRight }
+                            GlassText {
+                                visible: appRoot.downloadCardSummary
+                                width: parent.width
+                                text: appRoot.shownSummary(downloadCard.modelData.detail); textFormat: Text.PlainText
+                                color: "#9EFFFFFF"; style: Text.Raised; styleColor: "#8C000000"; font.pixelSize: cardFace.small ? 12 : 13; wrapMode: Text.WordWrap; elide: Text.ElideRight
+                                // Lines that fit above the button (and a 12 px gap).
+                                maximumLineCount: Math.max(1, Math.floor((cardFace.height - 2 * cardFace.inset - cardTitle.height - parent.spacing - cardGet.height - 12) / (cardFace.small ? 16 : 18)))
+                            }
+                        }
+                        // Installed in the target instance, left of the Download button: a thick
+                        // round-ended check, nothing around it (user, 2026-12-12). White like the
+                        // text; black where the card is light under it (faceLuma).
+                        Item {
+                            id: cardInstalled
+                            visible: downloadCard.installed
+                            height: cardGet.height; width: 2 * Math.round(height * 0.34)
+                            x: cardGet.x - width - 10; y: cardGet.y
+                            SymbolImage {
+                                anchors.centerIn: parent
+                                width: parent.width; height: width
+                                symbol: "checkmark.round"
+                                readonly property real under: downloadCard.faceLuma(cardInstalled.x + cardInstalled.width / 2, cardInstalled.y + cardInstalled.height / 2,
+                                                                                   cardFace.width, cardFace.height, cardFace.edge)
+                                tint: under > 0.55 ? "#E6000000" : "#F5FFFFFF"
+                            }
+                            HoverHandler { id: cardInstalledHover }
+                            Loader {
+                                id: installedHint; property bool used: false
+                                active: used
+                                Connections { target: cardInstalledHover; function onHoveredChanged() { installedHint.used = true } }
+                                sourceComponent: GlassHint { target: cardInstalled; text: appRoot.tr("Installed"); wanted: cardInstalledHover.hovered && cardInstalled.visible }
+                            }
+                        }
+                        // Top left, on the picture: keep for later. The same dark pill as
+                        // Download, so the title keeps the text column's full width.
                         GlassPane {
-                            objectName: macWindowMetrics.nativeGlassDock ? "" : "editorGlassControl"
-                            property string materialRole:"button"
-                            liquidGlass: false
-                            color: macWindowMetrics.nativeGlassDock ? "transparent" : Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,catalogueGetTap.pressed?0.5:catalogueGetHover.hovered?0.4:0.3)
-                            border.width: 0
-                            edgeGlow: false
-                            width: 104; height: 32; radius: 16
-                            GlassText { visible: !macWindowMetrics.nativeGlassDock; anchors.centerIn: parent; text: appRoot.tr("Download"); color: appRoot.accentLabel; font.pixelSize: 13; font.bold: true }
-                            HoverHandler { id: catalogueGetHover; cursorShape: Qt.PointingHandCursor }
-                            TapHandler {
-                                id: catalogueGetTap
-                                onTapped: {
-                                    if (downloadCard.modelData.category === "Versions") appRoot.sidebarQuickVersion = downloadCard.modelData.version
-                                    appRoot.beginDownload(downloadCard.modelData)
+                            id: cardStar
+                            // Only where it is wanted: a favorite, or the card under the pointer.
+                            visible: downloadCard.modelData.category !== "Versions" && opacity > 0
+                            opacity: downloadCard.favorite || cardHover.hovered ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 120 } }
+                            x: cardFace.inset - 4; y: cardFace.inset - 4
+                            liquidGlass: false; border.width: 0; edgeGlow: false
+                            color: Qt.rgba(0, 0, 0, cardStarTap.pressed ? 0.46 : cardStarHover.hovered ? 0.38 : 0.3)
+                            width: cardFace.small ? 26 : 30; height: width; radius: width / 2
+                            SymbolImage { anchors.centerIn: parent; width: parent.width * 0.55; height: width; symbol: downloadCard.favorite ? "star.fill" : "star"; tint: downloadCard.favorite ? "#FFD60A" : "#C8FFFFFF" }
+                            HoverHandler { id: cardStarHover; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { id: cardStarTap; onTapped: appRoot.toggleFavorite(downloadCard.modelData) }
+                        }
+                        // Bottom-right corner, inset as the text is (18 pt from the right and
+                        // bottom; 14 on Compact cards).
+                        DownloadGet {
+                            id: cardGet
+                            entry: downloadCard.modelData; installed: downloadCard.installed
+                            x: parent.width - width - cardFace.inset; y: parent.height - height - cardFace.inset
+                            color: Qt.rgba(0, 0, 0, pressed ? 0.46 : hovered ? 0.38 : 0.3)
+                            labelColor: "#F5FFFFFF"; fontSize: cardFace.small ? 12 : 13
+                            width: cardFace.small ? 84 : 96; height: cardFace.small ? 26 : 30
+                        }
+                        // Under the pointer a card is a little lighter, pressed a little darker.
+                        RoundedPanel {
+                            anchors.fill: parent; radius: downloadCard.radius
+                            color: downloadCard.held ? "#24000000" : "#0FFFFFFF"
+                            visible: opacity > 0
+                            opacity: downloadCard.held || cardHover.hovered ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 120 } }
+                        }
+                    }
+                    // The list row's parts, built for rows only: every card made a hidden
+                    // set too (half of what a card cost as it scrolled in).
+                    Loader {
+                        anchors.fill: parent
+                        active: !downloadCard.cards
+                        sourceComponent: Item {
+                            // Fill, picture and outline share one antialiased continuous
+                            // clip: a thresholded mask left jagged picture corners with
+                            // the dark fill showing through them.
+                            Item {
+                                id: iconTile
+                                visible: !macWindowMetrics.nativeGlassDock && !downloadCard.cards
+                                objectName: "downloadIconTile"
+                                x: downloadCard.padding; y: downloadCard.padding
+                                width: downloadCard.height - 2 * downloadCard.padding; height: width
+                                readonly property real radius: Math.max(0, downloadCard.radius - downloadCard.padding)
+                                layer.enabled: true; layer.smooth: true
+                                layer.textureSize: Qt.size(Math.ceil(width * appRoot.glassPixelRatio), Math.ceil(height * appRoot.glassPixelRatio))
+                                layer.effect: ContinuousClip { radius: iconTile.radius; rimWidth: 1; rimColor: appRoot.outline }
+                                Rectangle { anchors.fill: parent; gradient: Gradient { GradientStop { position: 0; color: downloadCard.plateTop } GradientStop { position: 1; color: downloadCard.plateBottom } } }
+                                Image {
+                                    id: projectIcon
+                                    anchors.centerIn: parent
+                                    width: parent.width * (downloadCard.plated ? 0.86 : 1); height: width
+                                    source: !macWindowMetrics.nativeGlassDock && appRoot.activePage === "Download" ? downloadCard.rowIconSource : ""
+                                    asynchronous: true; smooth: true; mipmap: true
+                                    fillMode: downloadCard.plated ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                                }
+                                GlassText { visible: projectIcon.status !== Image.Ready; anchors.centerIn: parent; text: appRoot.tr(downloadCard.modelData.badge); textFormat: Text.PlainText; color: appRoot.accent; font.pixelSize: 12; font.bold: true }
+                            }
+                            Column {
+                                visible: !macWindowMetrics.nativeGlassDock && !downloadCard.cards
+                                x: iconTile.x + iconTile.width + (downloadCard.compact ? 14 : 16)
+                                y: downloadCard.narrow ? downloadCard.padding : (downloadCard.height - height) / 2
+                                // 0 while hidden (Cards): its texts were wrapped again every frame the page resized.
+                                width: downloadCard.cards ? 0 : Math.max(0, downloadCard.width - x - downloadCard.padding - (downloadCard.narrow ? 0 : 128 + 42 + (downloadCard.installed ? 84 : 0)))
+                                spacing: downloadCard.compact ? 4 : 8
+                                GlassText { width: parent.width; text: downloadCard.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: appRoot.ink; font.pixelSize: downloadCard.compact ? 16 : 18; font.bold: true }
+                                GlassText { width: parent.width; text: appRoot.shownSummary(downloadCard.modelData.detail); textFormat: Text.PlainText; color: appRoot.darkMode ? "#DEFFFFFF" : "#D51C1C1E"; font.pixelSize: 13; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
+                            }
+                            Row {
+                                visible: !downloadCard.cards
+                                anchors.right: parent.right; anchors.rightMargin: 16
+                                y: downloadCard.narrow ? downloadCard.height - height - downloadCard.padding : (downloadCard.height - height) / 2
+                                spacing: 10
+                                Row {
+                                    visible: downloadCard.installed && !macWindowMetrics.nativeGlassDock
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 4
+                                    SymbolImage { width: 14; height: 14; anchors.verticalCenter: parent.verticalCenter; symbol: "checkmark.round"; tint: appRoot.ink }
+                                    GlassText { text: appRoot.tr("Installed"); color: appRoot.muted; font.pixelSize: 12; font.bold: true }
+                                }
+                                GlassPane {
+                                    id: rowStar
+                                    visible: downloadCard.modelData.category !== "Versions" && !macWindowMetrics.nativeGlassDock
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    liquidGlass: false; border.width: 0; edgeGlow: false
+                                    color: rowStarTap.pressed ? (appRoot.darkMode ? "#33FFFFFF" : "#26000000") : rowStarHover.hovered ? (appRoot.darkMode ? "#1FFFFFFF" : "#14000000") : "transparent"
+                                    width: 32; height: 32; radius: 16
+                                    SymbolImage { anchors.centerIn: parent; width: 18; height: 18; symbol: downloadCard.favorite ? "star.fill" : "star"; tint: downloadCard.favorite ? "#FFB800" : appRoot.muted }
+                                    HoverHandler { id: rowStarHover; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { id: rowStarTap; onTapped: appRoot.toggleFavorite(downloadCard.modelData) }
+                                }
+                                // Same "Get" capsule as the version list: accent tint,
+                                // bright accent label, no outline.
+                                DownloadGet {
+                                    objectName: macWindowMetrics.nativeGlassDock ? "" : "editorGlassControl"
+                                    property string materialRole:"button"
+                                    entry: downloadCard.modelData; installed: downloadCard.installed
+                                    color: macWindowMetrics.nativeGlassDock ? "transparent" : Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,pressed?0.5:hovered?0.4:0.3)
+                                    labelColor: macWindowMetrics.nativeGlassDock ? "transparent" : appRoot.accentLabel
+                                    fill: Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,0.45)
+                                    width: 104; height: 32
                                 }
                             }
                         }
                     }
                 }
-                GlassText {
-                    anchors.centerIn: parent
-                    visible: downloadList.count === 0 && !downloadData.catalogueError
-                    text: downloadData.catalogueBusy ? appRoot.tr("Loading catalogue…") : appRoot.tr("No matches · Try another search")
-                    color: appRoot.muted
-                }
             }
+            ColumnLayout {
+                anchors.fill: parent; spacing: 12
+                Item { Layout.fillWidth: true; Layout.preferredHeight: downloadToolbar.implicitHeight }
+                // Browse: one sideways row per subcategory. The cards keep their size, so
+                // the sidebar slide only moves them.
+                ListView {
+                    id: shelfList
+                    objectName: "downloadShelves"
+                    visible: appRoot.downloadShelvesShown
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    clip: false; boundsBehavior: Flickable.StopAtBounds
+                    // Nothing is asked for before the page is first opened.
+                    property bool opened: false
+                    readonly property bool wanted: appRoot.activePage === "Download" && appRoot.downloadShelvesShown
+                    onWantedChanged: if (wanted) opened = true
+                    Component.onCompleted: if (wanted) opened = true
+                    model: opened ? downloadData.shelves(appRoot.downloadCategory, appRoot.downloadProvider,
+                                                      { loader: appRoot.downloadFitting && appRoot.downloadCategory === "Mods" ? appRoot.targetLoader : "", game: appRoot.queryGame }) : []
+                    displayMarginBeginning: Math.max(appRoot.compactPageTop, appRoot.sidebarPageTop + appRoot.contentItem.y) + y + 8
+                    displayMarginEnd: 8
+                    // Rows being filled, a few ms of every frame: first the topmost row in the
+                    // window, the others only while nothing scrolls (all rows at once held the
+                    // window ~60 ms a turn; a card every 4 ms left a slow computer no time to
+                    // draw, 2026-12-12).
+                    property var feeding: []
+                    property double scrolledAt: 0
+                    onContentYChanged: scrolledAt = Date.now()
+                    function inWindow(row) { return row.y + row.height > contentY - displayMarginBeginning && row.y < contentY + height }
+                    function feedSome() {
+                        var started = Date.now()
+                        do {
+                            var row = feeding.reduce(function(a, b) {
+                                var seenA = inWindow(a), seenB = inWindow(b)
+                                return seenA !== seenB ? (seenB ? b : a) : b.y < a.y ? b : a
+                            })
+                            var seen = inWindow(row)
+                            if (!seen && started - scrolledAt < 200) return
+                            if (row.feed()) feedLater(row, false)
+                        } while (seen && feeding.length && Date.now() - started < 4)
+                    }
+                    function feedLater(row, on) {
+                        var rest = feeding.filter(function(r) { return r !== row })
+                        if (on) rest.push(row)
+                        feeding = rest
+                    }
+                    FrameAnimation {
+                        running: shelfList.wanted && shelfList.feeding.length > 0
+                        onTriggered: shelfList.feedSome()
+                    }
+                    // Every row stays once it is built, and the next ones are built in the
+                    // background: 9-11 of the ~14 were kept anyway, and building the others
+                    // again on each way up and down the page took up to 100 ms a frame on a
+                    // slow computer (2026-12-12). Rows out of the window are not drawn.
+                    cacheBuffer: 20000
+                    header: Item {
+                        width: shelfList.width; height: 38
+                        DownloadTarget { maxWidth: downloadPage.width }
+                    }
+                    footer: Item { width: 1; height: bottomDock.height + 32 }
+                    ScrollBar.vertical: ScrollBar { }
+                    delegate: Item {
+                        id: shelf
+                        required property var modelData
+                        readonly property string sort: appRoot.shelfSort(modelData)
+                        readonly property string stateKey: downloadData.shelfKey(modelData, sort)
+                        readonly property var rowState: downloadData.shelfStates[stateKey] || null
+                        readonly property bool busy: !rowState || rowState.busy
+                        readonly property string error: rowState ? rowState.error : ""
+                        // A category the provider does not have takes no room.
+                        readonly property bool empty: !busy && !error && rowState.rows.length === 0
+                        function fetch() { if (shelfList.wanted && !rowState) downloadData.loadShelf(modelData, sort) }
+                        function fill() {
+                            shelfRows.clear()
+                            strip.positionViewAtBeginning()
+                            shelfList.feedLater(shelf, !!rowState && rowState.rows.length > 0)
+                            translate()
+                        }
+                        // Summaries in the launcher language, as in the grid; for rows far down the
+                        // page not before they are near the window (every row is built ahead).
+                        readonly property bool near: y < shelfList.contentY + shelfList.height + 700
+                        onNearChanged: if (near) translate()
+                        // Its pictures are loaded as it comes near the window and kept until the page
+                        // closes: every row's at once made coming back to the page slow.
+                        readonly property bool close: shelfList.wanted && near && y + height > shelfList.contentY - 700
+                        property bool pictures: false
+                        onCloseChanged: if (close) pictures = true
+                        Connections { target: shelfList; function onWantedChanged() { if (!shelfList.wanted) shelf.pictures = false } }
+                        function translate() { if (rowState && near) appRoot.prefetchSummaries(rowState.rows) }
+                        Connections {
+                            target: appRoot
+                            function onContentLanguageChanged() { shelf.translate() }
+                            function onAutoTranslatingChanged() { shelf.translate() }
+                        }
+                        // One more card; true once the row is full. Cards past the
+                        // window's edge are only data, so the rest goes in at once.
+                        function feed() {
+                            var rows = rowState ? rowState.rows : [], n = shelfRows.count
+                            var seen = strip.lines * Math.ceil(strip.width / strip.cellWidth)
+                            do { if (n < rows.length) shelfRows.append({ entry: rows[n] }) } while (++n > seen && n < rows.length)
+                            // Makes the card now, so that feedSome() counts its time; left to the next
+                            // layout, a whole window of cards came in one frame.
+                            strip.forceLayout()
+                            return shelfRows.count >= rows.length
+                        }
+                        Component.onDestruction: shelfList.feedLater(shelf, false)
+                        onRowStateChanged: { fill(); if (!rowState) fetchSoon.restart() }
+                        Component.onCompleted: { if (close) pictures = true; fill(); fetchSoon.restart() }
+                        // A timer goes with its row: the rows are made again when the target changes
+                        // (at startup too, as the instances load), and must not ask for the old one.
+                        Timer { id: fetchSoon; interval: 1; onTriggered: shelf.fetch() }
+                        Connections { target: shelfList; function onWantedChanged() { shelf.fetch() } }
+                        ListModel { id: shelfRows; dynamicRoles: true }
+                        width: shelfList.width
+                        height: empty ? 0 : shelfHead.height + strip.height + 14
+                        visible: !empty
+                        HoverHandler { id: shelfHover }
+                        Item {
+                            id: shelfHead
+                            // The page's layout width: laid out once per slide, like the cards.
+                            width: downloadPage.width; height: 46
+                            Row {
+                                id: shelfTitle
+                                height: parent.height; spacing: 6
+                                BackdropText { anchors.verticalCenter: parent.verticalCenter; text: appRoot.tr(shelf.modelData.name); color: appRoot.ink; font.pixelSize: 22; font.bold: true }
+                                SymbolImage { width: 14; height: 14; anchors.verticalCenter: parent.verticalCenter; symbol: "chevron.right"; tint: appRoot.muted }
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                TapHandler { onTapped: appRoot.openShelf(shelf.modelData) }
+                            }
+                            Row {
+                                anchors.right: parent.right; height: parent.height; spacing: 14
+                                GlassSelect {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 158; controlHeight: 30; cornerRadius: 15; overArtwork: true
+                                    options: ["Featured", "Most Downloaded", "Newest", "Updated"]
+                                    selected: shelf.sort
+                                    onChosen: function(value) { appRoot.setShelfSort(shelf.modelData, value) }
+                                }
+                                GlassText {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: appRoot.tr("See All"); color: appRoot.accentLabel; font.pixelSize: 14; font.bold: true
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { onTapped: appRoot.openShelf(shelf.modelData) }
+                                    Accessible.role: Accessible.Button; Accessible.name: text
+                                }
+                            }
+                        }
+                        // The rows run on to the window's edges, past the page's margins.
+                        GridView {
+                            id: strip
+                            objectName: "downloadShelf"
+                            readonly property bool pictures: shelf.pictures
+                            readonly property bool close: shelf.close
+                            readonly property bool cards: true
+                            readonly property bool compactCards: !shelf.modelData.large || appRoot.downloadListStyle === "Compact"
+                            readonly property string listStyle: compactCards ? "Compact" : "Comfortable"
+                            readonly property real gapX: Math.round(appRoot.downloadCardGap * (compactCards ? 0.75 : 1))
+                            readonly property real cardWidth: Math.round((shelf.modelData.large ? (compactCards ? 304 : 352) : 280) * appRoot.downloadCardScale)
+                            readonly property real rowHeight: Math.round(cardWidth * 9 / 16)
+                            readonly property real pageWidth: cardWidth
+                            readonly property bool narrow: false
+                            readonly property int lines: appRoot.downloadShelfRows > 0 ? appRoot.downloadShelfRows : shelf.modelData.rows === 2 ? 2 : 1
+                            cellWidth: cardWidth + gapX; cellHeight: rowHeight + gapX
+                            x: -28; y: shelfHead.height
+                            width: downloadPage.width + 56; height: lines * cellHeight
+                            // Not margins: the view starts at its first card, past a left margin.
+                            header: Item { width: 28; height: 1 }
+                            footer: Item { width: 28 - strip.gapX; height: 1 }
+                            flow: GridView.FlowTopToBottom
+                            flickableDirection: Flickable.HorizontalFlick
+                            boundsBehavior: Flickable.StopAtBounds
+                            reuseItems: true; cacheBuffer: 0
+                            model: shelfRows
+                            delegate: downloadCardComponent
+                            NumberAnimation { id: stripPage; target: strip; property: "contentX"; duration: glassTuning.reducedMotion ? 0 : 320; easing.type: Easing.OutCubic }
+                            readonly property real firstX: originX
+                            readonly property real lastX: Math.max(firstX, originX + contentWidth - width)
+                            // A screen of whole cards on (or back).
+                            function turn(way) {
+                                var step = Math.max(1, Math.floor((downloadPage.width + gapX) / cellWidth)) * cellWidth
+                                stripPage.stop(); stripPage.from = contentX
+                                stripPage.to = Math.max(firstX, Math.min(lastX, contentX + way * step)); stripPage.start()
+                            }
+                        }
+                        // While it loads: where the cards will be.
+                        Grid {
+                            visible: shelf.busy
+                            y: strip.y; rows: strip.lines; spacing: strip.gapX; flow: Grid.TopToBottom
+                            Repeater {
+                                model: shelf.busy ? strip.lines * 10 : 0
+                                Rectangle { width: strip.cardWidth; height: strip.rowHeight; radius: appRoot.downloadCardRadius; color: appRoot.darkMode ? "#12FFFFFF" : "#14000000" }
+                            }
+                        }
+                        Row {
+                            visible: !!shelf.error
+                            y: strip.y + 24; spacing: 14
+                            GlassText { text: shelf.error; color: appRoot.muted; font.pixelSize: 13 }
+                            GlassText {
+                                text: appRoot.tr("Retry"); color: appRoot.accentLabel; font.pixelSize: 13; font.bold: true
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                TapHandler { onTapped: downloadData.loadShelf(shelf.modelData, shelf.sort) }
+                            }
+                        }
+                        Repeater {
+                            model: [-1, 1]
+                            GlassPane {
+                                id: turnButton
+                                required property int modelData
+                                readonly property bool can: modelData < 0 ? strip.contentX > strip.firstX + 1 : strip.contentX < strip.lastX - 1
+                                liquidGlass: false; border.width: 0; edgeGlow: false
+                                color: Qt.rgba(0, 0, 0, turnTap.pressed ? 0.75 : turnHover.hovered ? 0.66 : 0.55)
+                                width: 40; height: 40; radius: 20
+                                x: modelData < 0 ? 8 : downloadPage.width - width - 8
+                                y: strip.y + (strip.height - strip.gapX - height) / 2
+                                opacity: can && shelfHover.hovered && !shelf.busy ? 1 : 0
+                                visible: opacity > 0
+                                Behavior on opacity { NumberAnimation { duration: 140 } }
+                                SymbolImage { anchors.centerIn: parent; width: 18; height: 18; symbol: turnButton.modelData < 0 ? "chevron.left" : "chevron.right"; tint: "#F5FFFFFF" }
+                                HoverHandler { id: turnHover; cursorShape: Qt.PointingHandCursor }
+                                TapHandler { id: turnTap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: strip.turn(turnButton.modelData) }
+                            }
+                        }
+                    }
+                }
+                // A grid: one column of rows (Comfortable, Compact) or 16:10 cards. It
+                // reaches one gap past the right edge so the columns divide evenly.
+                GridView {
+                    id: downloadList
+                    visible: !appRoot.downloadShelvesShown
+                    readonly property bool pictures: true
+                    readonly property bool close: true
+                    // Rows scrolled out are reused for the ones scrolling in instead of being
+                    // destroyed and built again (each card: icon sample, palette, its layers).
+                    reuseItems: true
+                    readonly property string listStyle: macWindowMetrics.nativeGlassDock ? "Comfortable" : appRoot.downloadListStyle
+                    readonly property bool cards: !macWindowMetrics.nativeGlassDock && appRoot.downloadCards
+                    readonly property bool compactCards: cards && listStyle === "Compact"
+                    // Gap between cards: 16 (Comfortable) or 12 (Compact).
+                    readonly property real gapX: cards ? Math.round(appRoot.downloadCardGap * (compactCards ? 0.75 : 1)) : 0
+                    readonly property real pageWidth: width - gapX
+                    readonly property bool narrow: pageWidth < 650
+                    // Cards at least 340 wide and 16:9 (user: smaller, so the icon is sharper;
+                    // 300 at 16:10 left the text ~90 px beside the square icon); Compact
+                    // cards at least 270, so a row holds one or two more.
+                    readonly property int columns: cards ? Math.max(1, Math.floor((pageWidth + gapX) / ((compactCards ? 270 : 340) * appRoot.downloadCardScale + gapX))) : 1
+                    readonly property real rowHeight: cards ? Math.round((cellWidth - gapX) * 9 / 16)
+                                                    : listStyle === "Compact" ? (narrow ? 112 : 84) : (narrow ? 142 : 118)
+                    cellWidth: cards ? Math.floor((pageWidth + gapX) / columns) : pageWidth
+                    cellHeight: rowHeight + (cards ? gapX : listStyle === "Compact" ? 10 : 12)
+                    header: Item {
+                        width:downloadList.pageWidth; height: appRoot.downloadShelf ? 84 : 38
+                        // See All: back to the rows, and the row's name.
+                        Item {
+                            visible: !!appRoot.downloadShelf
+                            width: shelfBackRow.width; height: 46
+                            Row {
+                                id: shelfBackRow
+                                height: parent.height; spacing: 8
+                                SymbolImage { width: 20; height: 20; anchors.verticalCenter: parent.verticalCenter; symbol: "chevron.left"; tint: appRoot.ink }
+                                BackdropText { anchors.verticalCenter: parent.verticalCenter; text: appRoot.downloadShelf ? appRoot.tr(appRoot.downloadShelf.name) : ""; color: appRoot.ink; font.pixelSize: 22; font.bold: true }
+                            }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: appRoot.downloadShelf = null }
+                            Accessible.role: Accessible.Button; Accessible.name: appRoot.tr("Back")
+                        }
+                        DownloadTarget { anchors.bottom: parent.bottom; maxWidth: downloadList.pageWidth }
+                    }
+                    objectName: "downloadList"
+                    Layout.preferredWidth: downloadPage.width + gapX; Layout.fillHeight: true
+                    // Rows continue behind the floating toolbar to the window edge.
+                    // The toolbar is outside contentScene, so its glass samples these rows.
+                    clip: false
+                    // Rows are drawn out to the window's edges (behind the toolbar above, to the
+                    // bottom edge) and no further. A whole window height each way kept three
+                    // screens of cards alive far down the page, and the sidebar slide re-lays
+                    // every one of them each frame (~60 fps there; user, 2026-12-11).
+                    // The larger of the page's two places (with and without the sidebar), so
+                    // the slide between them changes nothing here.
+                    displayMarginBeginning: Math.max(appRoot.compactPageTop, appRoot.sidebarPageTop + appRoot.contentItem.y) + y + 8
+                    displayMarginEnd: 8
+                    readonly property bool favoritesShown: appRoot.downloadFavoritesOnly && appRoot.downloadCategory !== "Versions"
+                    model: favoritesShown ? favoriteRows : downloadRows
+                    boundsBehavior: Flickable.StopAtBounds
+                    // Append preserves scroll position. New queries reset below via the query key.
+                    property string displayedQuery: ""
+                    function maybeFetchMore() {
+                        if (favoritesShown || appRoot.downloadShelvesShown || appRoot.activePage !== "Download" || appRoot.downloadSelection || downloadData.catalogueBusy || downloadData.catalogueError || !downloadData.hasMore) return
+                        // A screen ahead, so the end is seldom seen.
+                        if (contentY + height >= contentHeight - Math.max(284, height) && appRoot.catalogueCurrent()) appRoot.catalogueQuery(true)
+                    }
+                    onContentYChanged: autoPage.restart()
+                    onHeightChanged: autoPage.restart()
+                    onContentHeightChanged: autoPage.restart()
+                    // The row at the top stays put while the cells change size (the sidebar
+                    // slide narrows the page every frame; a window resize). The view keeps
+                    // contentY, so every row above shrank under it: 60 rows down the page the
+                    // slide carried you ~600 px away, and the column change (7 -> 6) jumped
+                    // dozens of rows (2026-12-11).
+                    property real heldCellHeight: 0
+                    property int heldColumns: 0
+                    function holdTopRow() {
+                        var head = headerItem ? headerItem.height : 0
+                        var top = contentY - originY - head
+                        if (heldCellHeight > 0 && heldColumns > 0 && top > 0 && (cellHeight !== heldCellHeight || columns !== heldColumns)) {
+                            var r = top / heldCellHeight, first = Math.floor(r)
+                            var row = Math.floor(first * heldColumns / columns)
+                            heldCellHeight = cellHeight; heldColumns = columns
+                            contentY = originY + head + (row + r - first) * cellHeight
+                        } else {
+                            heldCellHeight = cellHeight; heldColumns = columns
+                        }
+                    }
+                    onCellHeightChanged: holdTopRow()
+                    onColumnsChanged: holdTopRow()
+                    Component.onCompleted: { heldCellHeight = cellHeight; heldColumns = columns }
+                    Connections {
+                        target: downloadData
+                        function onCatalogueBusyChanged() { autoPage.restart() }
+                        function onShownKeyChanged() {
+                            if (downloadList.displayedQuery !== downloadData.shownKey) {
+                                downloadList.displayedQuery = downloadData.shownKey
+                                downloadList.positionViewAtBeginning()
+                            }
+                        }
+                    }
+                    Timer { id: autoPage; interval: 80; onTriggered: downloadList.maybeFetchMore() }
+                    footer: Item {
+                        width: downloadList.pageWidth
+                        height: bottomDock.height + 32
+                        GlassText {
+                            anchors.horizontalCenter: parent.horizontalCenter; y: 8
+                            text: downloadData.catalogueBusy && downloadList.count > 0 && !downloadData.stale && !downloadList.favoritesShown ? appRoot.tr("Loading…") : ""
+                            color: appRoot.muted; font.pixelSize: 12
+                        }
+                    }
+                    ScrollBar.vertical: ScrollBar { }
+                    delegate: downloadCardComponent
+                    // The last results while the next ones load: there, but on their way out.
+                    opacity: downloadData.stale && !favoritesShown ? 0.5 : 1
+                    Behavior on opacity { NumberAnimation { duration: 140 } }
+                    readonly property bool waiting: !favoritesShown && count === 0 && !downloadData.catalogueError && (downloadData.catalogueBusy || catalogueRefresh.running)
+                    // While the first page loads: where the cards or rows will be.
+                    Grid {
+                        visible: downloadList.waiting
+                        y: downloadList.headerItem ? downloadList.headerItem.height : 38
+                        columns: downloadList.columns; columnSpacing: downloadList.gapX; rowSpacing: downloadList.cellHeight - downloadList.rowHeight
+                        Repeater {
+                            model: downloadList.waiting ? downloadList.columns * Math.ceil(downloadList.height / Math.max(1, downloadList.cellHeight)) : 0
+                            Rectangle {
+                                width: downloadList.cellWidth - downloadList.gapX; height: downloadList.rowHeight
+                                radius: downloadList.cards ? appRoot.downloadCardRadius : 28
+                                color: appRoot.darkMode ? "#12FFFFFF" : "#14000000"
+                            }
+                        }
+                    }
+                    Column {
+                        x: (downloadList.pageWidth - width) / 2; y: Math.max(60, (downloadList.height - bottomDock.height) / 2 - height)
+                        visible: downloadList.count === 0 && !downloadList.waiting && (downloadList.favoritesShown || !downloadData.catalogueError)
+                        spacing: 14
+                        GlassText {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: downloadList.favoritesShown ? appRoot.tr("No favorites here yet · Star a project to keep it for later")
+                                  : appRoot.downloadFitting ? appRoot.tr("Nothing here works with %1").replace("%1", appRoot.fittingText)
+                                  : appRoot.tr("No matches · Try another search")
+                            color: appRoot.muted; font.pixelSize: 15
+                        }
+                        // The ways out of it.
+                        Row {
+                            visible: !downloadList.favoritesShown
+                            anchors.horizontalCenter: parent.horizontalCenter; spacing: 10
+                            GroupButton { visible: appRoot.downloadFitting; text: appRoot.tr("Show All"); onClicked: appRoot.downloadFitsOnly = false }
+                            GroupButton { visible: appRoot.downloadSearch.length > 0; text: appRoot.tr("Clear Search"); onClicked: appRoot.downloadSearch = "" }
+                        }
+                    }
+                }
 
+            }
         }
     }
 
 
-    Item {
-        id: releasePage
-        parent: contentScene
-        z: 12
-        visible: appRoot.activePage === "Download" && appRoot.downloadSelection !== null
-        // Compact mode: the header shares the navigation bar's row (centred on
-        // it, 14 + 56 / 2 = 42); with the sidebar it is the sidebar's top.
-        x: appRoot.contentLeft + 28
-        y: macWindowMetrics.nativeGlassDock ? appRoot.pageTop()
-           : (appRoot.navigationTopInset + (appRoot.navigationBarHeight - 36) / 2 - appRoot.contentItem.y) * (1 - appRoot.sidebarProgress) + appRoot.sidebarPageTop * appRoot.sidebarProgress
-        width: Math.max(0, appRoot.width - appRoot.contentLeft - 56)
-        // To the window bottom, like the catalogue; lists keep a dock-sized footer.
-        height: Math.max(0, appRoot.height - y)
-        readonly property bool game: appRoot.downloadSelection !== null && appRoot.downloadSelection.category === "Versions"
-        // Compact mode: back, title and actions sit in the navigation bar's row,
-        // clear of the window buttons and the account button, under one bar.
-        readonly property bool inlineBar: !appRoot.sidebarMode && !macWindowMetrics.nativeGlassDock
-        readonly property bool barMode: navigationBar || inlineBar
-        readonly property real leftReserve: !inlineBar ? 0 : appRoot.trafficLights ? 53 : appRoot.captionWidth > 0 ? 46 : 0
-        readonly property real rightReserve: !inlineBar ? 0 : appRoot.captionWidth > 0 ? appRoot.captionWidth - 16 : 46
-        // Safari / iOS 26: scrolling down hides the navigation bar, scrolling
-        // up (or reaching the top) brings it back. Back and the actions stay.
-        property real scrollAnchor: 0
-        function trackScroll(view) {
-            if (!inlineBar || !visible || !view.visible) return
-            var y = view.contentY
-            if (view.atYBeginning) { appRoot.navigationCollapsed = false; scrollAnchor = y; return }
-            if (appRoot.navigationCollapsed) {
-                if (y > scrollAnchor) scrollAnchor = y
-                else if (scrollAnchor - y > 24) { appRoot.navigationCollapsed = false; scrollAnchor = y }
-            } else {
-                if (y < scrollAnchor) scrollAnchor = y
-                else if (y - scrollAnchor > 24) { appRoot.navigationCollapsed = true; scrollAnchor = y }
+    // Created on first use, or while idle once the window is up (startup cost).
+    Loader {
+        id: releasePageLoader
+        readonly property bool wanted: appRoot.activePage === "Download" && appRoot.downloadSelection !== null
+        active: appRoot.eagerPages || appRoot.pagesWarm || wanted
+        asynchronous: !appRoot.eagerPages && !wanted
+        sourceComponent: Item {
+            id: releasePage
+            property alias introduction: introductionFlick
+            // What can be pressed in the window's bar row (windowDragStrip lies over it).
+            readonly property var barControls: visible && inlineBar ? Array.prototype.filter.call(releaseBarRow.children, function(c) { return c !== releaseTitleColumn }) : []
+            parent: contentScene
+            z: 12
+            visible: appRoot.activePage === "Download" && appRoot.downloadSelection !== null
+            // Compact mode: the header shares the navigation bar's row (centred on
+            // it, 14 + 56 / 2 = 42); with the sidebar it is the sidebar's top.
+            x: appRoot.contentLeft + 28
+            y: macWindowMetrics.nativeGlassDock ? appRoot.pageTop()
+               : (appRoot.navigationTopInset + (appRoot.navigationBarHeight - 36) / 2 - appRoot.contentItem.y) * (1 - appRoot.sidebarProgress)
+                 // the sidebar's first row is 42 high: on the centre line of its button
+                 + (appRoot.sidebarPageTop + (42 - 36) / 2) * appRoot.sidebarProgress
+            // Hidden, a page keeps its width: its layouts were re-arranged every frame of a sidebar slide.
+            Binding on width { value: Math.max(0, appRoot.width - appRoot.contentLeft - 56); when: releasePage.visible; restoreMode: Binding.RestoreNone }
+            // To the window bottom, like the catalogue; lists keep a dock-sized footer.
+            height: Math.max(0, appRoot.height - y)
+            readonly property bool game: appRoot.downloadSelection !== null && appRoot.downloadSelection.category === "Versions"
+            // Compact mode: back, title and actions sit in the navigation bar's row,
+            // clear of the window buttons and the account button, under one bar.
+            readonly property bool inlineBar: !appRoot.sidebarMode && !macWindowMetrics.nativeGlassDock
+            readonly property bool barMode: navigationBar || inlineBar
+            readonly property real leftReserve: !inlineBar ? 0 : appRoot.trafficLights ? 53 : appRoot.captionWidth > 0 ? 46 : 0
+            readonly property real rightReserve: !inlineBar ? 0 : appRoot.captionWidth > 0 ? appRoot.captionWidth - 16 : 46
+            // Safari / iOS 26: scrolling down hides the navigation bar, scrolling
+            // up (or reaching the top) brings it back. Back and the actions stay.
+            property real scrollAnchor: 0
+            function trackScroll(view) {
+                if (!inlineBar || !visible || !view.visible) return
+                var y = view.contentY
+                if (view.atYBeginning) { appRoot.navigationCollapsed = false; scrollAnchor = y; return }
+                if (appRoot.navigationCollapsed) {
+                    if (y > scrollAnchor) scrollAnchor = y
+                    else if (scrollAnchor - y > 24) { appRoot.navigationCollapsed = false; scrollAnchor = y }
+                } else {
+                    if (y < scrollAnchor) scrollAnchor = y
+                    else if (y - scrollAnchor > 24) { appRoot.navigationCollapsed = true; scrollAnchor = y }
+                }
             }
-        }
-        onVisibleChanged: appRoot.navigationCollapsed = false
-        Connections { target: appRoot; function onProjectIntroductionChanged() { appRoot.navigationCollapsed = false } }
-        Connections { target: introductionFlick; function onContentYChanged() { releasePage.trackScroll(introductionFlick) } }
-        Connections { target: releaseList; function onContentYChanged() { releasePage.trackScroll(releaseList) } }
-        // With the sidebar, an iPadOS Settings navigation bar: back button and a
-        // compact title centred on the page; the large title is for compact mode.
-        readonly property bool navigationBar: appRoot.sidebarMode
-        readonly property string targetText: game ? "Choose a loader, then choose its version" : "Target: " + appRoot.selectedLabel() + " · " + appRoot.selectedVersion()
-        // Like the Minecraft Log header: the release list runs under the bar,
-        // which shows it blurred above a hairline; the sharp rows fade out at it.
-        readonly property bool barScroll: barMode && !appRoot.projectIntroduction && !game && !macWindowMetrics.nativeGlassDock
-        // The project introduction scrolls up to the window top the same way.
-        readonly property bool introScroll: barMode && appRoot.projectIntroduction && !macWindowMetrics.nativeGlassDock
-        readonly property bool underBar: barScroll || introScroll
-        readonly property Flickable barView: introScroll ? introductionFlick : releaseList
-        readonly property real barHeight: releaseHeader.height + 12
-        // Where the list and introduction would start without the bar.
-        readonly property real naturalTop: windowTop + barHeight
-        // Rows scroll up to the window top: the list and the blurred bar
-        // start there, above this page's own top.
-        readonly property real windowTop: y + appRoot.contentItem.y
-        readonly property real barReach: inlineBar ? Math.max(naturalTop, appRoot.compactPageTop * (1 - appRoot.sidebarProgress) + naturalTop * appRoot.sidebarProgress) : naturalTop
-        Rectangle {
-            id: releaseFadeMask
-            width: releasePage.barView.width; height: releasePage.barView.height
-            visible: false; layer.enabled: releasePage.underBar
-            gradient: Gradient {
-                GradientStop { position: 0; color: "transparent" }
-                GradientStop { position: Math.max(0, (releasePage.barReach - 10) / Math.max(1, releasePage.barView.height)); color: "transparent" }
-                GradientStop { position: Math.min(1, (releasePage.barReach + 6) / Math.max(1, releasePage.barView.height)); color: "white" }
-                GradientStop { position: 1; color: "white" }
+            onVisibleChanged: appRoot.navigationCollapsed = false
+            Connections { target: appRoot; function onProjectIntroductionChanged() { appRoot.navigationCollapsed = false } }
+            Connections { target: introductionFlick; function onContentYChanged() { releasePage.trackScroll(introductionFlick) } }
+            Connections { target: releaseList; function onContentYChanged() { releasePage.trackScroll(releaseList) } }
+            // With the sidebar, an iPadOS Settings navigation bar: back button and a
+            // compact title centred on the page; the large title is for compact mode.
+            readonly property bool navigationBar: appRoot.sidebarMode
+            readonly property string targetText: game ? appRoot.tr("Choose a loader, then choose its version") : appRoot.tr("Target: ") + appRoot.targetText
+            // As the Download page: the release list runs under the bar up to the window top,
+            // blurred progressively toward it (releaseEdgeBlur), with no line.
+            readonly property bool barScroll: barMode && !appRoot.projectIntroduction && !game && !macWindowMetrics.nativeGlassDock
+            // The project introduction scrolls up to the window top the same way.
+            readonly property bool introScroll: barMode && appRoot.projectIntroduction && !macWindowMetrics.nativeGlassDock
+            readonly property bool underBar: barScroll || introScroll
+            readonly property Flickable barView: introScroll ? introductionFlick : releaseList
+            readonly property real barHeight: releaseHeader.height + 12
+            // Where the list and introduction would start without the bar.
+            readonly property real naturalTop: windowTop + barHeight
+            // Rows scroll up to the window top: the list and its blur start there,
+            // above this page's own top.
+            readonly property real windowTop: y + appRoot.contentItem.y
+            readonly property real barReach: inlineBar ? Math.max(naturalTop, appRoot.compactPageTop * (1 - appRoot.sidebarProgress) + naturalTop * appRoot.sidebarProgress) : naturalTop
+            // The bar floats over the scene (as downloadToolbar), so that its glass shows
+            // the page scrolled under it; only AppKit's header stays inside the page.
+            readonly property bool barFloats: barMode && !macWindowMetrics.nativeGlassDock
+            ScrollEdgeBlur {
+                id: releaseEdgeBlur
+                parent: contentScene
+                pageItem: releasePage
+                pageRect: Qt.rect(x - releasePage.x, y - releasePage.y, width, height)
+                // Fades in over the first 40 pt of scrolling, as on the Download page.
+                readonly property var view: releasePage.barView
+                opacity: Math.max(0, Math.min(1, (view.contentY - view.originY + view.topMargin) / 40))
+                visible: releasePage.visible && releasePage.underBar && opacity > 0
+                x: appRoot.contentLeft; y: -appRoot.contentItem.y
+                width: appRoot.width - appRoot.contentLeft
+                solidHeight: 0
+                fadeHeight: releasePage.barReach + 14
+                height: fadeHeight
             }
-        }
-        ColumnLayout {
-            anchors.fill: parent; spacing: 12
-            Item {
-                id: releaseHeader
-                z: 2
-                // A bar row is the back button's height, so every control in it
-                // shares one centre line.
-                Layout.preferredHeight: releasePage.barMode ? 36 : Math.max(44,releaseTitleColumn.implicitHeight)+6*appRoot.sidebarProgress
-                Layout.fillWidth: true
-                // The bar spans the whole content area, sidebar edge to window
-                // edge, past the page's 28 pt side insets (sampled as empty).
+            ColumnLayout {
+                anchors.fill: parent; spacing: 12
                 Item {
-                    visible: releasePage.underBar
-                    x: -28; y: -releasePage.windowTop
-                    width: appRoot.width - appRoot.contentLeft; height: releasePage.barReach; clip: true
-                    ShaderEffectSource {
-                        id: releaseBarSource
-                        width: parent.width; height: parent.height
-                        sourceItem: releasePage.underBar ? releasePage.barView.contentItem : null
-                        sourceRect: Qt.rect(-28, releasePage.barView.contentY, parent.width, parent.height)
-                        live: true; hideSource: false; visible: false
-                    }
-                    MultiEffect {
-                        anchors.fill: parent
-                        source: releaseBarSource
-                        blurEnabled: true; blur: 1.0; blurMax: 40
-                        autoPaddingEnabled: false
-                        opacity: 0.85
-                    }
-                    Rectangle {
-                        anchors.bottom: parent.bottom; width: parent.width; height: 1
-                        color: appRoot.darkMode ? "#2EFFFFFF" : "#1F000000"
-                    }
-                }
-                // Centred title: always with the sidebar; in compact mode it takes
-                // the navigation bar's place while that is hidden.
-                GlassText {
-                    visible: releasePage.navigationBar || (releasePage.inlineBar && appRoot.navigationCollapse > 0.01)
-                    opacity: releasePage.navigationBar ? 1 : appRoot.navigationCollapse
-                    transform: Translate { y: releasePage.navigationBar ? 0 : 8 * (1 - appRoot.navigationCollapse) }
-                    width: parent.width; height: 36
-                    leftPadding: 150 + Math.max(releasePage.leftReserve, releasePage.rightReserve)
-                    rightPadding: leftPadding
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                    text: appRoot.downloadSelection ? appRoot.downloadSelection.name : ""
-                    textFormat: Text.PlainText; elide: Text.ElideRight
-                    color: appRoot.ink; font.pixelSize: 17; font.bold: true
-                }
-            // macOS toolbar header: round back button, large title with its
-            // subtitle, and an App Store style Install button that turns into a
-            // progress ring while installing.
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: releasePage.leftReserve; anchors.rightMargin: releasePage.rightReserve
-                spacing: 14
-                GlassPane {
-                    id: releaseBackButton
-                    objectName: "editorGlassControl"
-                    property string materialRole:"button"
-                    Layout.alignment: Qt.AlignTop
-                    color: macWindowMetrics.nativeGlassDock ? "transparent" : (releaseBackTap.pressed ? (appRoot.darkMode ? "#33FFFFFF" : "#30000000") : releaseBackHover.hovered ? (appRoot.darkMode ? "#20FFFFFF" : "#18000000") : (appRoot.darkMode ? "#12FFFFFF" : "#0D000000"))
-                    border.width: 0
-                    // Navigation bar buttons are blurred, not Liquid Glass.
-                    forcePlainBlur: true
-                    edgeGlow: false
-                    Layout.preferredWidth: 36; Layout.preferredHeight: 36; radius: 18
-                    Accessible.role: Accessible.Button; Accessible.name: appRoot.tr("Back")
-                    // Press grows the glass, as the dock's Launch button.
-                    scale: glassTuning.reducedMotion ? 1 : releaseBackTap.pressed ? 1.1 : releaseBackHover.hovered ? 1.03 : 1
-                    Behavior on scale { enabled: !glassTuning.reducedMotion; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.002 } }
-                    SymbolImage { id: releaseBackSymbol; anchors.centerIn: parent; anchors.horizontalCenterOffset: -1; width: 20; height: 20; symbol: "chevron.left" }
-                    GlassText { anchors.centerIn: parent; visible: releaseBackSymbol.status !== Image.Ready; text: "‹"; color: appRoot.ink; font.pixelSize: 22 }
-                    HoverHandler { id: releaseBackHover }
-                    TapHandler { id: releaseBackTap; onTapped: appRoot.downloadBack() }
-                }
-                Column {
-                    id: releaseTitleColumn
+                    id: releaseHeader
+                    z: 2
+                    // A bar row is the back button's height, so every control in it
+                    // shares one centre line.
+                    Layout.preferredHeight: releasePage.barMode ? 36 : Math.max(44,releaseTitleColumn.implicitHeight)+6*appRoot.sidebarProgress
                     Layout.fillWidth: true
-                    Layout.alignment: releasePage.inlineBar ? Qt.AlignVCenter : Qt.AlignTop
-                    spacing: 3
-                    // Compact bar: an inline title beside Back, kept clear of the
-                    // centred navigation bar; it moves to the centre as that hides.
+                    Item {
+                    id: releaseBar
+                    objectName: "releaseBar"
+                    parent: releasePage.barFloats ? appRoot.contentItem : releaseHeader
+                    x: releasePage.barFloats ? releasePage.x : 0; y: releasePage.barFloats ? releasePage.y : 0
+                    width: releasePage.width; height: releaseHeader.height
+                    visible: releasePage.visible
+                    z: 72
+                    // Centred title: always with the sidebar; in compact mode it takes
+                    // the navigation bar's place while that is hidden.
                     GlassText {
-                        visible: !releasePage.navigationBar
-                        width: releasePage.inlineBar ? Math.min(parent.width, Math.max(0, topBar.x - releasePage.x - releasePage.leftReserve - 50 - 16)) : parent.width
-                        elide: Text.ElideRight
-                        opacity: releasePage.inlineBar ? 1 - appRoot.navigationCollapse : 1
-                        transform: Translate { x: releasePage.inlineBar ? -10 * appRoot.navigationCollapse : 0 }
+                        visible: releasePage.navigationBar || (releasePage.inlineBar && appRoot.navigationCollapse > 0.01)
+                        opacity: releasePage.navigationBar ? 1 : appRoot.navigationCollapse
+                        transform: Translate { y: releasePage.navigationBar ? 0 : 8 * (1 - appRoot.navigationCollapse) }
+                        width: parent.width; height: 36
+                        leftPadding: 150 + Math.max(releasePage.leftReserve, releasePage.rightReserve)
+                        rightPadding: leftPadding
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                         text: appRoot.downloadSelection ? appRoot.downloadSelection.name : ""
-                        textFormat: Text.PlainText
-                        color: appRoot.ink; font.pixelSize: releasePage.inlineBar ? 17 : 24; font.bold: true
+                        textFormat: Text.PlainText; elide: Text.ElideRight
+                        color: appRoot.ink; font.pixelSize: 17; font.bold: true
                     }
-                    BackdropText {
-                        visible: !appRoot.projectIntroduction && !releasePage.barMode
-                        width: parent.width; elide: Text.ElideRight
-                        text: releasePage.targetText
-                        color: appRoot.muted; font.pixelSize: 13
+                // macOS toolbar header: round back button, large title with its
+                // subtitle, and an App Store style Install button that turns into a
+                // progress ring while installing.
+                RowLayout {
+                    id: releaseBarRow
+                    anchors.fill: parent
+                    anchors.leftMargin: releasePage.leftReserve; anchors.rightMargin: releasePage.rightReserve
+                    spacing: 14
+                    GlassPane {
+                        id: releaseBackButton
+                        objectName: "editorGlassControl"
+                        property string materialRole:"button"
+                        Layout.alignment: Qt.AlignTop
+                        color: macWindowMetrics.nativeGlassDock ? "transparent" : (releaseBackTap.pressed ? (appRoot.darkMode ? "#33FFFFFF" : "#30000000") : releaseBackHover.hovered ? (appRoot.darkMode ? "#20FFFFFF" : "#18000000") : (appRoot.darkMode ? "#12FFFFFF" : "#0D000000"))
+                        border.width: 0
+                        edgeGlow: false
+                        Layout.preferredWidth: 36; Layout.preferredHeight: 36; radius: 18
+                        Accessible.role: Accessible.Button; Accessible.name: appRoot.tr("Back")
+                        // Press grows the glass, as the dock's Launch button.
+                        scale: glassTuning.reducedMotion ? 1 : releaseBackTap.pressed ? 1.1 : releaseBackHover.hovered ? 1.03 : 1
+                        Behavior on scale { enabled: !glassTuning.reducedMotion; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.002 } }
+                        SymbolImage { id: releaseBackSymbol; anchors.centerIn: parent; anchors.horizontalCenterOffset: -1; width: 20; height: 20; symbol: "chevron.left"; tint: appRoot.barInk }
+                        GlassText { anchors.centerIn: parent; visible: releaseBackSymbol.status !== Image.Ready; text: "‹"; color: appRoot.ink; font.pixelSize: 22 }
+                        HoverHandler { id: releaseBackHover }
+                        TapHandler { id: releaseBackTap; onTapped: appRoot.downloadBack() }
                     }
-                }
-                GlassText {
-                    // Current step ("Executing task 3 out of 5") beside the ring.
-                    visible: prismBridge.installing && !appRoot.projectIntroduction
-                    Layout.maximumWidth: 260; Layout.alignment: Qt.AlignVCenter
-                    text: prismBridge.status; elide: Text.ElideRight
-                    color: appRoot.muted; font.pixelSize: 12
-                }
-                // Project page primary action, trailing in the header like the
-                // App Store's Get button.
-                // Translate the description: a language menu, then Show Original.
-                GroupButton {
-                    id: translateButton
-                    visible: appRoot.projectIntroduction && !appRoot.projectBodyBusy && !appRoot.projectBodyError
-                    Layout.alignment: Qt.AlignVCenter
-                    glass: true; plainBlur: true
-                    text: appRoot.projectTranslating ? appRoot.tr("Translating…") : appRoot.projectTranslation ? appRoot.tr("Show Original") : appRoot.tr("Translate")
-                    enabled: !appRoot.projectTranslating
-                    onClicked: if (appRoot.projectTranslation) appRoot.resetProjectTranslation(); else translateMenu.popup(translateButton, 0, translateButton.height + 4)
-                    GlassMenu {
-                        id: translateMenu
-                        Instantiator {
-                            model: appRoot.translationLanguages
-                            delegate: GlassMenuItem {
-                                required property var modelData
-                                text: modelData.name
-                                onTriggered: appRoot.translateProject(modelData.code)
-                            }
-                            onObjectAdded: function(index, object) { translateMenu.insertItem(index, object) }
-                            onObjectRemoved: function(index, object) { translateMenu.removeItem(object) }
+                    Column {
+                        id: releaseTitleColumn
+                        Layout.fillWidth: true
+                        Layout.alignment: releasePage.inlineBar ? Qt.AlignVCenter : Qt.AlignTop
+                        spacing: 3
+                        // Compact bar: an inline title beside Back, kept clear of the
+                        // centred navigation bar; it moves to the centre as that hides.
+                        GlassText {
+                            visible: !releasePage.navigationBar
+                            width: releasePage.inlineBar ? Math.min(parent.width, Math.max(0, topBar.x - releasePage.x - releasePage.leftReserve - 50 - 16)) : parent.width
+                            elide: Text.ElideRight
+                            opacity: releasePage.inlineBar ? 1 - appRoot.navigationCollapse : 1
+                            transform: Translate { x: releasePage.inlineBar ? -10 * appRoot.navigationCollapse : 0 }
+                            text: appRoot.downloadSelection ? appRoot.downloadSelection.name : ""
+                            textFormat: Text.PlainText
+                            color: appRoot.ink; font.pixelSize: releasePage.inlineBar ? 17 : 24; font.bold: true
+                        }
+                        BackdropText {
+                            visible: !appRoot.projectIntroduction && !releasePage.barMode
+                            width: parent.width; elide: Text.ElideRight
+                            text: releasePage.targetText
+                            color: appRoot.muted; font.pixelSize: 13
                         }
                     }
-                }
-                GroupButton {
-                    visible: appRoot.projectIntroduction
-                    Layout.alignment: Qt.AlignVCenter
-                    glass: true; plainBlur: true
-                    text: appRoot.tr("Choose a Version…")
-                    onClicked: appRoot.projectIntroduction=false
-                }
-                InstallButton {
-                    visible: !appRoot.projectIntroduction && (prismBridge.installing || (releasePage.game && appRoot.selectedLoader === "Vanilla"))
-                    Layout.alignment: Qt.AlignVCenter
-                    ready: !prismBridge.installing && !downloadData.releaseBusy && !downloadData.releaseError && ((releasePage.game && appRoot.selectedLoader === "Vanilla" && downloadData.vanillaValid) || (appRoot.selectedReleaseDetails !== null && appRoot.selectedReleaseDetails.eligible && (releasePage.game || appRoot.downloadSelection.category === "Modpacks" || appRoot.selectedId.indexOf("prism:") === 0)))
-                    onInstall: appRoot.installSelectedRelease()
-                }
-            }
-            }
-
-            Flickable {
-                id: introductionFlick
-                visible: appRoot.projectIntroduction
-                Layout.fillWidth: true; Layout.fillHeight: true
-                // Runs under the navigation bar up to the window top (introScroll).
-                Layout.topMargin: releasePage.introScroll ? -releasePage.naturalTop : 0
-                // 16 pt between the bar's hairline and the description panel.
-                topMargin: releasePage.introScroll ? releasePage.barReach + 16 : 0
-                onTopMarginChanged: contentY = -topMargin
-                layer.enabled: releasePage.introScroll
-                layer.effect: MultiEffect { maskEnabled: true; maskSource: releaseFadeMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
-                clip: true; contentWidth: width; contentHeight: introductionColumn.implicitHeight + bottomDock.height + 32
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { }
-                // The description sits in the same Liquid Glass panel as a
-                // Settings group, so it stays legible over any project artwork.
-                Column {
-                    id: introductionColumn; width: parent.width; spacing: 20
-                    SettingsSection {
-                        width: parent.width
-                        // The sidebar's frostier material: long text over busy artwork.
-                        frosted: true
-                        Item {
-                            width: parent.width; height: introductionBody.implicitHeight + 40
-                            Column {
-                                id: introductionBody
-                                x: 22; y: 20; width: parent.width - 44; spacing: 16
-                                // Translation status (the Translate button is in the header).
-                                GlassText {
-                                    width: parent.width; elide: Text.ElideRight; color: appRoot.muted; font.pixelSize: 12
-                                    visible: !!text
-                                    text: appRoot.projectTranslating ? appRoot.tr("Translating…")
-                                        : appRoot.projectTranslateError ? appRoot.projectTranslateError
-                                        : appRoot.projectTranslation ? appRoot.tr("Translated by %1").replace("%1", translationService.providerName) : ""
+                    GlassText {
+                        // Current step ("Executing task 3 out of 5") beside the ring.
+                        visible: prismBridge.installing && !appRoot.projectIntroduction
+                        Layout.maximumWidth: 260; Layout.alignment: Qt.AlignVCenter
+                        text: prismBridge.status; elide: Text.ElideRight
+                        color: appRoot.muted; font.pixelSize: 12
+                    }
+                    // Project page primary action, trailing in the header like the
+                    // App Store's Get button.
+                    Row {
+                        visible: appRoot.isInstalled(appRoot.downloadSelection) && !appRoot.projectIntroduction
+                        Layout.alignment: Qt.AlignVCenter; Layout.leftMargin: 10; Layout.rightMargin: 4
+                        spacing: 4
+                        SymbolImage { width: 14; height: 14; anchors.verticalCenter: parent.verticalCenter; symbol: "checkmark.round"; tint: appRoot.ink }
+                        GlassText { text: appRoot.tr("Installed"); color: appRoot.muted; font.pixelSize: 13; font.bold: true }
+                    }
+                    // Round, symbol only: the centred title needs the room.
+                    GroupButton {
+                        id: projectFavorite
+                        readonly property bool on: appRoot.isFavorite(appRoot.downloadSelection)
+                        visible: !!appRoot.downloadSelection && appRoot.downloadSelection.category !== "Versions"
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: implicitHeight
+                        glass: true
+                        symbol: on ? "star.fill" : "star"; symbolTint: on ? "#FFD60A" : "transparent"
+                        onClicked: appRoot.toggleFavorite(appRoot.downloadSelection)
+                        GlassHint { target: projectFavorite; text: projectFavorite.on ? appRoot.tr("Remove from Favorites") : appRoot.tr("Add to Favorites"); wanted: projectFavorite.hovered }
+                    }
+                    // Translate the description: a language menu, then Show Original.
+                    GroupButton {
+                        id: translateButton
+                        visible: appRoot.projectIntroduction && !appRoot.projectBodyBusy && !appRoot.projectBodyError
+                        Layout.alignment: Qt.AlignVCenter
+                        glass: true
+                        text: appRoot.projectTranslating ? appRoot.tr("Translating…") : appRoot.projectTranslation ? appRoot.tr("Show Original") : appRoot.tr("Translate")
+                        enabled: !appRoot.projectTranslating
+                        onClicked: if (appRoot.projectTranslation) appRoot.resetProjectTranslation(); else translateMenu.popup(translateButton, 0, translateButton.height + 4)
+                        GlassMenu {
+                            id: translateMenu
+                            Instantiator {
+                                model: appRoot.translationLanguages
+                                delegate: GlassMenuItem {
+                                    required property var modelData
+                                    text: modelData.name
+                                    onTriggered: appRoot.translateProject(modelData.code)
                                 }
-                                GlassText { width: parent.width; text: appRoot.projectTranslation && appRoot.projectTranslatedDetail ? appRoot.projectTranslatedDetail : appRoot.downloadSelection ? (appRoot.downloadSelection.detail || "") : ""; textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: appRoot.ink; font.pixelSize: 17 }
-                                // Long inline code (paths, presets) breaks anywhere rather than overflow.
-                                GlassText { width: parent.width; visible: !!text; text: appRoot.projectBodyBusy ? appRoot.tr("Loading introduction…") : appRoot.projectBodyError || (appRoot.projectTranslation && !appRoot.projectSegments.length ? "" : appRoot.projectBody); textFormat: appRoot.projectBodyBusy || appRoot.projectBodyError ? Text.PlainText : appRoot.projectBodyHtml ? Text.RichText : Text.MarkdownText; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; color: appRoot.ink; linkColor: appRoot.accent; onLinkActivated: function(link) { Qt.openUrlExternally(link) } }
-                                // Text blocks and the pictures between them.
-                                Repeater {
-                                    model: appRoot.projectBodyBusy || appRoot.projectBodyError ? [] : appRoot.projectTranslation ? appRoot.projectTranslatedSegments : appRoot.projectSegments
-                                    delegate: Item {
-                                        id: introSegment
-                                        required property var modelData
-                                        readonly property bool picture: modelData.kind === "image"
-                                        width: introductionBody.width
-                                        // Decided from the image itself, never from `visible`:
-                                        // a hidden delegate makes its children report hidden.
-                                        readonly property bool pictureShown: picture && introImage.status === Image.Ready && introImage.sourceSize.width >= 48
-                                        readonly property bool pictureLoading: picture && introImage.status === Image.Loading
-                                        height: picture ? (pictureShown ? Math.round(Math.min(width, introImage.sourceSize.width) * introImage.sourceSize.height / introImage.sourceSize.width) : pictureLoading ? 120 : 0) : introText.implicitHeight
-                                        visible: height > 0
-                                        GlassText {
-                                            id: introText
-                                            visible: !introSegment.picture
-                                            width: parent.width; text: introSegment.picture ? "" : introSegment.modelData.text
-                                            textFormat: appRoot.projectBodyHtml && !introSegment.modelData.markdown ? Text.RichText : Text.MarkdownText
-                                            wrapMode: Text.WrapAtWordBoundaryOrAnywhere; color: appRoot.ink; linkColor: appRoot.accent
-                                            onLinkActivated: function(link) { Qt.openUrlExternally(link) }
+                                onObjectAdded: function(index, object) { translateMenu.insertItem(index, object) }
+                                onObjectRemoved: function(index, object) { translateMenu.removeItem(object) }
+                            }
+                        }
+                    }
+                    GroupButton {
+                        visible: appRoot.projectIntroduction
+                        Layout.alignment: Qt.AlignVCenter
+                        glass: true
+                        text: appRoot.tr("Choose a Version…")
+                        onClicked: appRoot.projectIntroduction=false
+                    }
+                    InstallButton {
+                        visible: !appRoot.projectIntroduction && (prismBridge.installing || (releasePage.game && appRoot.selectedLoader === "Vanilla"))
+                        Layout.alignment: Qt.AlignVCenter
+                        ready: !prismBridge.installing && !downloadData.releaseBusy && !downloadData.releaseError && ((releasePage.game && appRoot.selectedLoader === "Vanilla" && downloadData.vanillaValid) || (appRoot.selectedReleaseDetails !== null && appRoot.selectedReleaseDetails.eligible && (releasePage.game || appRoot.downloadSelection.category === "Modpacks" || appRoot.selectedId.indexOf("prism:") === 0)))
+                        onInstall: appRoot.installSelectedRelease()
+                    }
+                }
+                }
+                }
+
+                Flickable {
+                    id: introductionFlick
+                    visible: appRoot.projectIntroduction
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    // Runs under the navigation bar up to the window top (introScroll).
+                    Layout.topMargin: releasePage.introScroll ? -releasePage.naturalTop : 0
+                    // 16 pt between the bar and the description panel.
+                    topMargin: releasePage.introScroll ? releasePage.barReach + 16 : 0
+                    onTopMarginChanged: contentY = -topMargin
+                    clip: true; contentWidth: width; contentHeight: introductionColumn.implicitHeight + bottomDock.height + 32
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { }
+                    // The description sits in the same Liquid Glass panel as a
+                    // Settings group, so it stays legible over any project artwork.
+                    Column {
+                        // Lines stay short enough to read on a wide window.
+                        id: introductionColumn; width: Math.min(parent.width, 1080); x: (parent.width - width) / 2; spacing: 20
+                        SettingsSection {
+                            width: parent.width
+                            // The sidebar's frostier material: long text over busy artwork.
+                            frosted: true
+                            Item {
+                                width: parent.width; height: introductionBody.implicitHeight + 40
+                                Column {
+                                    id: introductionBody
+                                    x: 22; y: 20; width: parent.width - 44; spacing: 16
+                                    // Translation status (the Translate button is in the header).
+                                    GlassText {
+                                        width: parent.width; elide: Text.ElideRight; color: appRoot.muted; font.pixelSize: 12
+                                        visible: !!text
+                                        text: appRoot.projectTranslating ? appRoot.tr("Translating…")
+                                            : appRoot.projectTranslateError ? appRoot.projectTranslateError
+                                            : appRoot.projectTranslation ? appRoot.tr("Translated by %1").replace("%1", translationService.providerName) : ""
+                                    }
+                                    // App Store's header: the picture, what it is, and Get.
+                                    Item {
+                                        id: introHead
+                                        readonly property var project: appRoot.downloadSelection || ({})
+                                        width: parent.width; height: Math.max(72, introSummary.height)
+                                        Item {
+                                            id: introIcon
+                                            width: visible ? 72 : 0; height: 72
+                                            visible: introIconImage.status === Image.Ready
+                                            layer.enabled: visible; layer.smooth: true
+                                            layer.textureSize: Qt.size(Math.ceil(72 * appRoot.glassPixelRatio), Math.ceil(72 * appRoot.glassPixelRatio))
+                                            layer.effect: ContinuousClip { radius: 16 }
+                                            Image {
+                                                id: introIconImage
+                                                anchors.fill: parent
+                                                source: introHead.project.icon || ""; asynchronous: true
+                                                // Pixel art stays square-edged; pictures are smoothed.
+                                                smooth: implicitWidth > 72; mipmap: smooth
+                                                fillMode: Image.PreserveAspectCrop
+                                            }
                                         }
-                                        // Natural size up to the column width, centred; tiny
-                                        // pictures (icons, spacers) are left out.
-                                        Image {
-                                            id: introImage
-                                            visible: introSegment.pictureShown
-                                            source: introSegment.picture ? introSegment.modelData.url : ""
-                                            asynchronous: true; cache: true; smooth: true; mipmap: true
-                                            fillMode: Image.PreserveAspectFit
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            width: introSegment.pictureShown ? Math.min(parent.width, sourceSize.width) : 0
-                                            height: introSegment.pictureShown ? parent.height : 0
-                                            layer.enabled: introSegment.pictureShown
-                                            layer.effect: ContinuousClip { radius: 12 }
+                                        Column {
+                                            id: introSummary
+                                            x: introIcon.visible ? 88 : 0; width: Math.max(0, parent.width - x - introGet.width - 20)
+                                            anchors.verticalCenter: parent.verticalCenter; spacing: 6
+                                            GlassText { width: parent.width; text: appRoot.projectTranslation && appRoot.projectTranslatedDetail ? appRoot.projectTranslatedDetail : appRoot.downloadSelection ? (appRoot.downloadSelection.detail || "") : ""; textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: appRoot.ink; font.pixelSize: 17 }
+                                            GlassText {
+                                                width: parent.width; visible: text.length > 0; textFormat: Text.PlainText; elide: Text.ElideRight
+                                                color: appRoot.muted; font.pixelSize: 13
+                                                text: [introHead.project.author || "", introHead.project.downloads > 0 ? appRoot.tr("%1 downloads").replace("%1", Number(introHead.project.downloads).toLocaleString(Qt.locale(), "f", 0)) : "",
+                                                       introHead.project.updated ? appRoot.tr("Updated %1").replace("%1", String(introHead.project.updated).slice(0, 10)) : ""].filter(function(t) { return t.length }).join(" · ")
+                                            }
                                         }
-                                        Rectangle {
-                                            visible: introSegment.pictureLoading
-                                            anchors.fill: parent; radius: 12
-                                            color: appRoot.darkMode ? "#14FFFFFF" : "#0F000000"
+                                        Row {
+                                            id: introGet
+                                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                            Row {
+                                                visible: introDownload.installed; spacing: 6
+                                                SymbolImage { width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter; symbol: "checkmark.round"; tint: appRoot.ink }
+                                                GlassText { text: appRoot.tr("Installed"); color: appRoot.ink; font.pixelSize: 13; font.bold: true }
+                                            }
+                                            DownloadGet {
+                                                id: introDownload
+                                                visible: !installed && !!appRoot.downloadSelection && (appRoot.canQuickDownload(appRoot.downloadSelection) || !!job)
+                                                entry: appRoot.downloadSelection; installed: appRoot.isInstalled(appRoot.downloadSelection) || (!!job && job.state === "done")
+                                                width: 112; height: 36
+                                                color: Qt.darker(appRoot.accent, pressed ? 1.18 : hovered ? 1.08 : 1)
+                                            }
                                         }
                                     }
+                                    ListView {
+                                        visible: appRoot.projectGallery.length > 0
+                                        width: parent.width; height: visible ? 200 : 0
+                                        orientation: ListView.Horizontal; spacing: 12; clip: true
+                                        boundsBehavior: Flickable.StopAtBounds
+                                        model: appRoot.projectGallery
+                                        ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                                        delegate: Item {
+                                            required property var modelData
+                                            width: 356; height: 200
+                                            Rectangle { anchors.fill: parent; radius: 12; color: appRoot.darkMode ? "#14FFFFFF" : "#0F000000" }
+                                            Image {
+                                                anchors.fill: parent
+                                                source: modelData; asynchronous: true; cache: true; smooth: true; mipmap: true
+                                                fillMode: Image.PreserveAspectCrop
+                                                sourceSize.width: 712
+                                                layer.enabled: status === Image.Ready
+                                                layer.effect: ContinuousClip { radius: 12 }
+                                            }
+                                            TapHandler { onTapped: Qt.openUrlExternally(modelData) }
+                                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                        }
+                                    }
+                                    // Long inline code (paths, presets) breaks anywhere rather than overflow.
+                                    GlassText { width: parent.width; visible: !!text; text: appRoot.projectBodyBusy ? appRoot.tr("Loading introduction…") : appRoot.projectBodyError || (appRoot.projectTranslation && !appRoot.projectSegments.length ? "" : appRoot.projectBody); textFormat: appRoot.projectBodyBusy || appRoot.projectBodyError ? Text.PlainText : appRoot.projectBodyHtml ? Text.RichText : Text.MarkdownText; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; color: appRoot.ink; linkColor: appRoot.accent; onLinkActivated: function(link) { Qt.openUrlExternally(link) } }
+                                    // Text blocks and the pictures between them.
+                                    Repeater {
+                                        model: appRoot.projectBodyBusy || appRoot.projectBodyError ? [] : appRoot.projectTranslation ? appRoot.projectTranslatedSegments : appRoot.projectSegments
+                                        delegate: Item {
+                                            id: introSegment
+                                            required property var modelData
+                                            readonly property bool picture: modelData.kind === "image"
+                                            width: introductionBody.width
+                                            // Decided from the image itself, never from `visible`:
+                                            // a hidden delegate makes its children report hidden.
+                                            readonly property bool pictureShown: picture && introImage.status === Image.Ready && introImage.sourceSize.width >= 48
+                                            readonly property bool pictureLoading: picture && introImage.status === Image.Loading
+                                            height: picture ? (pictureShown ? Math.round(Math.min(width, introImage.sourceSize.width) * introImage.sourceSize.height / introImage.sourceSize.width) : pictureLoading ? 120 : 0) : introText.implicitHeight
+                                            visible: height > 0
+                                            GlassText {
+                                                id: introText
+                                                visible: !introSegment.picture
+                                                width: parent.width; text: introSegment.picture ? "" : introSegment.modelData.text
+                                                textFormat: appRoot.projectBodyHtml && !introSegment.modelData.markdown ? Text.RichText : Text.MarkdownText
+                                                wrapMode: Text.WrapAtWordBoundaryOrAnywhere; color: appRoot.ink; linkColor: appRoot.accent
+                                                onLinkActivated: function(link) { Qt.openUrlExternally(link) }
+                                            }
+                                            // Natural size up to the column width, centred; tiny
+                                            // pictures (icons, spacers) are left out.
+                                            Image {
+                                                id: introImage
+                                                visible: introSegment.pictureShown
+                                                source: introSegment.picture ? introSegment.modelData.url : ""
+                                                asynchronous: true; cache: true; smooth: true; mipmap: true
+                                                fillMode: Image.PreserveAspectFit
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                width: introSegment.pictureShown ? Math.min(parent.width, sourceSize.width) : 0
+                                                height: introSegment.pictureShown ? parent.height : 0
+                                                layer.enabled: introSegment.pictureShown
+                                                layer.effect: ContinuousClip { radius: 12 }
+                                            }
+                                            Rectangle {
+                                                visible: introSegment.pictureLoading
+                                                anchors.fill: parent; radius: 12
+                                                color: appRoot.darkMode ? "#14FFFFFF" : "#0F000000"
+                                            }
+                                        }
+                                    }
+                                    GroupButton { visible: !!appRoot.projectBodyError; text: appRoot.tr("Retry"); onClicked: appRoot.openProject(appRoot.downloadSelection) }
                                 }
-                                GroupButton { visible: !!appRoot.projectBodyError; text: appRoot.tr("Retry"); onClicked: appRoot.openProject(appRoot.downloadSelection) }
                             }
                         }
                     }
                 }
-            }
-            // System Settings style inset group; the explanation is its footnote.
-            SettingsSection {
-                visible: !appRoot.projectIntroduction && releasePage.game
-                Layout.fillWidth: true; Layout.preferredHeight: 54; Layout.topMargin: 6
-                SettingsRow {
-                    symbol: "square.grid.2x2"; tileColor: "#0A84FF"; title: appRoot.tr("Mod loader"); last: true
-                    GlassSelect {
-                        nativeDownloadMaterial: true
-                        width: 170
-                        options: ["Vanilla", "Fabric", "Forge", "NeoForge", "Quilt"]
-                        selected: appRoot.selectedLoader
-                        onChosen: function(value) { appRoot.selectedLoader = value; appRoot.selectedRelease = "" }
-                    }
-                }
-            }
-            SettingsCaption {
-                visible: !appRoot.projectIntroduction && releasePage.game && appRoot.selectedLoader === "Vanilla"
-                Layout.fillWidth: true
-                text: appRoot.tr("Vanilla uses the selected Minecraft version; no loader version is needed.")
-            }
-            RowLayout {
-                // Under the scrolling bar this is the list header's first row instead.
-                visible: !releasePage.barScroll && appRoot.releaseNotice
-                Layout.fillWidth: true
-                GlassText {
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap; color: appRoot.muted
-                    text: downloadData.releaseBusy ? appRoot.tr("Loading versions…") : downloadData.releaseError || appRoot.tr("No versions listed for this selection. Try another loader or project.")
-                }
-                GlassPane {
-                    objectName: "editorGlassControl"
-                    property string materialRole:"button"
-                    color: macWindowMetrics.nativeGlassDock ? "transparent" : prominent ? Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,0.24) : (appRoot.darkMode ? "#0CFFFFFF" : "#35FFFFFF")
-                    border.width: macWindowMetrics.nativeGlassDock ? 0 : 1
-                    edgeGlow: !macWindowMetrics.nativeGlassDock
-                    visible: !downloadData.releaseBusy
-                    Layout.preferredWidth: 72; Layout.preferredHeight: 34; radius: 17
-                    GlassText { anchors.centerIn: parent; text: appRoot.tr("Retry"); color: appRoot.ink }
-                    TapHandler { onTapped: downloadData.retryReleases() }
-                }
-            }
-            // List header: the install outcome, then required dependencies, each
-            // with its own Download, as one inset block like a release group.
-            // In the header so they scroll with the releases.
-            Component {
-                id: releaseListHeader
-                Column {
-                width: releaseList.width
-                spacing: 0
-                // Says so before any row does: nothing here fits this instance.
-                Item {
-                    visible: appRoot.releasesAllIncompatible
-                    width: parent.width; height: visible ? incompatibleNotice.height + 16 : 0
-                    // The cards' Liquid Glass (frost, soft blur, dimming), tinted amber.
-                    GlassPane {
-                        id: incompatibleNotice
-                        objectName: "editorGlassControl"
-                        width: parent.width; height: incompatibleText.implicitHeight + 24; radius: 16
-                        edgeGlow: false
-                        cardStyle: appRoot.panelGlassStyle
-                        glassTint: Qt.rgba(1, 0.62, 0.04, 1)
-                        // Without Liquid Glass: the amber fill and outline as before.
-                        color: Qt.rgba(1, 0.62, 0.04, 0.16)
-                        border.width: liquidActive ? 0 : 1; border.color: Qt.rgba(1, 0.62, 0.04, 0.4)
-                        Rectangle { anchors.fill: parent; radius: parent.radius; visible: parent.liquidActive; color: Qt.rgba(1, 0.62, 0.04, 0.10) }
-                        SymbolImage { x: 16; y: 14; width: 22; height: 22; symbol: "exclamationmark.triangle.fill"; tint: appRoot.warningColor }
-                        Column {
-                            id: incompatibleText
-                            x: 50; y: 12; width: parent.width - 66; spacing: 2
-                            GlassText { width: parent.width; text: appRoot.tr("Not compatible with this instance"); color: appRoot.ink; font.pixelSize: 14; font.bold: true; wrapMode: Text.WordWrap }
-                            GlassText {
-                                width: parent.width; color: appRoot.muted; font.pixelSize: 12; wrapMode: Text.WordWrap
-                                text: appRoot.tr("No version of %1 works with %2. Choose another instance or project.").replace("%1", appRoot.downloadSelection ? appRoot.downloadSelection.name : "").replace("%2", appRoot.selectedVersion())
-                            }
+                // System Settings style inset group; the explanation is its footnote.
+                SettingsSection {
+                    visible: !appRoot.projectIntroduction && releasePage.game
+                    Layout.fillWidth: true; Layout.preferredHeight: 54; Layout.topMargin: 6
+                    SettingsRow {
+                        symbol: "square.grid.2x2"; tileColor: "#0A84FF"; title: appRoot.tr("Mod loader"); last: true
+                        GlassSelect {
+                            nativeDownloadMaterial: true
+                            width: 170
+                            options: ["Vanilla", "Fabric", "Forge", "NeoForge", "Quilt"]
+                            selected: appRoot.selectedLoader
+                            onChosen: function(value) { appRoot.selectedLoader = value; appRoot.selectedRelease = "" }
                         }
                     }
                 }
-                // The navigation bar has no subtitle; the target leads the list.
-                BackdropText {
-                    visible: releasePage.barMode && !releasePage.game
-                    width: parent.width; leftPadding: 18; rightPadding: 18; bottomPadding: 6
-                    text: releasePage.targetText; elide: Text.ElideRight
-                    color: appRoot.muted; font.pixelSize: 13
+                SettingsCaption {
+                    visible: !appRoot.projectIntroduction && releasePage.game && appRoot.selectedLoader === "Vanilla"
+                    Layout.fillWidth: true
+                    text: appRoot.tr("Vanilla uses the selected Minecraft version; no loader version is needed.")
                 }
-                Row {
-                    visible: releasePage.barScroll && appRoot.releaseNotice
-                    x: 18; spacing: 12; topPadding: 8; bottomPadding: 8
+                RowLayout {
+                    // Under the scrolling bar this is the list header's first row instead.
+                    visible: !releasePage.barScroll && appRoot.releaseNotice
+                    Layout.fillWidth: true
                     GlassText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, releaseList.width - 130); wrapMode: Text.WordWrap; color: appRoot.muted
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap; color: appRoot.muted
                         text: downloadData.releaseBusy ? appRoot.tr("Loading versions…") : downloadData.releaseError || appRoot.tr("No versions listed for this selection. Try another loader or project.")
                     }
-                    GroupButton { visible: !downloadData.releaseBusy; text: appRoot.tr("Retry"); onClicked: downloadData.retryReleases() }
+                    GlassPane {
+                        objectName: "editorGlassControl"
+                        property string materialRole:"button"
+                        color: macWindowMetrics.nativeGlassDock ? "transparent" : prominent ? Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,0.24) : (appRoot.darkMode ? "#0CFFFFFF" : "#35FFFFFF")
+                        border.width: macWindowMetrics.nativeGlassDock ? 0 : 1
+                        edgeGlow: !macWindowMetrics.nativeGlassDock
+                        visible: !downloadData.releaseBusy
+                        Layout.preferredWidth: 72; Layout.preferredHeight: 34; radius: 17
+                        GlassText { anchors.centerIn: parent; text: appRoot.tr("Retry"); color: appRoot.ink }
+                        TapHandler { onTapped: downloadData.retryReleases() }
+                    }
                 }
+                // List header: the install outcome, then required dependencies, each
+                // with its own Download, as one inset block like a release group.
+                // In the header so they scroll with the releases.
+                Component {
+                    id: releaseListHeader
+                    Column {
+                    width: releaseList.width
+                    spacing: 0
+                    // Says so before any row does: nothing here fits this instance.
+                    Item {
+                        visible: appRoot.releasesAllIncompatible
+                        width: parent.width; height: visible ? incompatibleNotice.height + 16 : 0
+                        // The cards' Liquid Glass (frost, soft blur, dimming), tinted amber.
+                        GlassPane {
+                            id: incompatibleNotice
+                            objectName: "editorGlassControl"
+                            width: parent.width; height: incompatibleText.implicitHeight + 24; radius: 16
+                            edgeGlow: false
+                            cardStyle: appRoot.panelGlassStyle
+                            glassTint: Qt.rgba(1, 0.62, 0.04, 1)
+                            // Without Liquid Glass: the amber fill and outline as before.
+                            color: Qt.rgba(1, 0.62, 0.04, 0.16)
+                            border.width: liquidActive ? 0 : 1; border.color: Qt.rgba(1, 0.62, 0.04, 0.4)
+                            Rectangle { anchors.fill: parent; radius: parent.radius; visible: parent.liquidActive; color: Qt.rgba(1, 0.62, 0.04, 0.10) }
+                            SymbolImage { x: 16; y: 14; width: 22; height: 22; symbol: "exclamationmark.triangle.fill"; tint: appRoot.warningColor }
+                            Column {
+                                id: incompatibleText
+                                x: 50; y: 12; width: parent.width - 66; spacing: 2
+                                GlassText { width: parent.width; text: appRoot.tr("Not compatible with this instance"); color: appRoot.ink; font.pixelSize: 14; font.bold: true; wrapMode: Text.WordWrap }
+                                GlassText {
+                                    width: parent.width; color: appRoot.muted; font.pixelSize: 12; wrapMode: Text.WordWrap
+                                    text: appRoot.tr("No version of %1 works with %2. Choose another instance or project.").replace("%1", appRoot.downloadSelection ? appRoot.downloadSelection.name : "").replace("%2", appRoot.selectedVersion())
+                                }
+                            }
+                        }
+                    }
+                    // The navigation bar has no subtitle; the target leads the list.
+                    BackdropText {
+                        visible: releasePage.barMode && !releasePage.game
+                        width: parent.width; leftPadding: 18; rightPadding: 18; bottomPadding: 6
+                        text: releasePage.targetText; elide: Text.ElideRight
+                        color: appRoot.muted; font.pixelSize: 13
+                    }
+                    Row {
+                        visible: releasePage.barScroll && appRoot.releaseNotice
+                        x: 18; spacing: 12; topPadding: 8; bottomPadding: 8
+                        GlassText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, releaseList.width - 130); wrapMode: Text.WordWrap; color: appRoot.muted
+                            text: downloadData.releaseBusy ? appRoot.tr("Loading versions…") : downloadData.releaseError || appRoot.tr("No versions listed for this selection. Try another loader or project.")
+                        }
+                        GroupButton { visible: !downloadData.releaseBusy; text: appRoot.tr("Retry"); onClicked: downloadData.retryReleases() }
+                    }
+                    GlassText {
+                        visible: appRoot.releaseOutcomeVisible
+                        width: parent.width; bottomPadding: 10
+                        text: prismBridge.status
+                        color: appRoot.muted; font.pixelSize: 12; wrapMode: Text.WordWrap
+                        Accessible.role: Accessible.StaticText
+                    }
+                    Row {
+                        visible: !releasePage.game && (downloadData.dependencyBusy || downloadData.dependencies.length > 0)
+                        x: 18; height: 32; spacing: 6
+                        GlassText { anchors.bottom: parent.bottom; anchors.bottomMargin: 8; text: appRoot.tr("Required Dependencies"); color: appRoot.muted; font.pixelSize: 13 }
+                        GlassText {
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 8; color: appRoot.muted; font.pixelSize: 12; opacity: 0.7
+                            text: downloadData.dependencyBusy ? appRoot.tr("Loading…") : appRoot.downloadSelection && appRoot.downloadSelection.category === "Mods" ? appRoot.tr("Also installed automatically with this mod") : ""
+                        }
+                    }
+                    Rectangle {
+                        visible: downloadData.dependencies.length > 0
+                        width: parent.width; height: dependencyRows.implicitHeight; radius: 24
+                        color: appRoot.darkMode ? "#D91C1C1F" : "#E6FFFFFF"
+                        Column {
+                            id: dependencyRows
+                            width: parent.width
+                            Repeater {
+                                model: downloadData.dependencies
+                                delegate: Item {
+                                    id: dependencyRow
+                                    readonly property bool installed: appRoot.isInstalled(modelData)
+                                    required property var modelData
+                                    required property int index
+                                    width: dependencyRows.width; height: 58
+                                    Rectangle {
+                                        anchors.fill: parent; anchors.margins: 4; radius: 20
+                                        color: dependencyRowHover.hovered ? (appRoot.darkMode ? "#0FFFFFFF" : "#0A000000") : "transparent"
+                                    }
+                                    HoverHandler { id: dependencyRowHover }
+                                    // Rounded like the catalogue's icon tiles.
+                                    Item {
+                                        id: dependencyIcon
+                                        x: 18; anchors.verticalCenter: parent.verticalCenter; width: 30; height: 30
+                                        layer.enabled: true; layer.smooth: true
+                                        layer.textureSize: Qt.size(Math.ceil(width * appRoot.glassPixelRatio), Math.ceil(height * appRoot.glassPixelRatio))
+                                        layer.effect: ContinuousClip { radius: 8 }
+                                        Rectangle { anchors.fill: parent; color: appRoot.darkMode ? "#355B7890" : "#A3DEECF8" }
+                                        Image {
+                                            id: dependencyImage
+                                            anchors.fill: parent
+                                            source: dependencyRow.modelData.icon || ""; asynchronous: true
+                                            fillMode: Image.PreserveAspectCrop; sourceSize.width: 68; sourceSize.height: 68; smooth: true
+                                        }
+                                        GlassText { visible: dependencyImage.status !== Image.Ready; anchors.centerIn: parent; text: appRoot.tr("MOD"); color: appRoot.accent; font.pixelSize: 10; font.bold: true }
+                                    }
+                                    Column {
+                                        x: 62; anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.max(0, parent.width - 194 - (dependencyRow.installed ? 24 : 0)); spacing: 3
+                                        GlassText { width: parent.width; text: dependencyRow.modelData.name; elide: Text.ElideRight; color: appRoot.ink; font.pixelSize: 15 }
+                                        GlassText { width: parent.width; text: appRoot.shownSummary(dependencyRow.modelData.detail || ""); elide: Text.ElideRight; color: appRoot.muted; font.pixelSize: 12 }
+                                    }
+                                    SymbolImage {
+                                        visible: dependencyRow.installed
+                                        x: parent.width - 96 - 16 - width - 12; anchors.verticalCenter: parent.verticalCenter
+                                        width: 16; height: 16; symbol: "checkmark.round"; tint: appRoot.ink
+                                    }
+                                    // Opens the dependency's own version list; Back returns here.
+                                    Rectangle {
+                                        x: parent.width - width - 16; anchors.verticalCenter: parent.verticalCenter
+                                        width: 96; height: 28; radius: 14
+                                        color: Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, dependencyGetTap.pressed ? 0.5 : dependencyGetHover.hovered ? 0.4 : 0.3)
+                                        GlassText { anchors.centerIn: parent; text: dependencyRow.installed ? appRoot.tr("Version…") : appRoot.tr("Download"); color: appRoot.accentLabel; font.pixelSize: 13; font.bold: true }
+                                        HoverHandler { id: dependencyGetHover }
+                                        MouseArea { id: dependencyGetTap; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: appRoot.openDependency(dependencyRow.modelData) }
+                                    }
+                                    Rectangle {
+                                        visible: dependencyRow.index < downloadData.dependencies.length - 1
+                                        anchors.left: parent.left; anchors.leftMargin: 62; anchors.right: parent.right; anchors.rightMargin: 16; anchors.bottom: parent.bottom
+                                        height: 1; color: appRoot.darkMode ? "#33FFFFFF" : "#26000000"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    }
+                }
+                ListView {
+                    id: releaseList
+                    header: releaseListHeader
+                    // The very top: the header (notice, target) just below the bar.
+                    // originY alone left it under the bar (topMargin is room for the bar).
+                    function toTop() { Qt.callLater(function() { releaseList.contentY = releaseList.originY - releaseList.topMargin; releaseList.restingTop = releaseList.contentY }) }
+                    // Versions load after the list appears; the header (notice, target)
+                    // then grows upward and ListView keeps the first row in place,
+                    // which pushed the header under the bar. While the list rests at
+                    // its top, it stays there as the header changes; once scrolled,
+                    // it is left alone.
+                    property real restingTop: NaN
+                    onOriginYChanged: {
+                        var top = originY - topMargin
+                        if (!isNaN(restingTop) && Math.abs(contentY - restingTop) < 2 && !moving) contentY = top
+                        restingTop = Math.abs(contentY - top) < 2 ? top : NaN
+                    }                // A new project or loader, the list coming into view, or the notice
+                    // growing the header: start from the top.
+                    onVisibleChanged: if (visible) toTop()
+                    onTopMarginChanged: toTop()
+                    Connections {
+                        target: appRoot
+                        function onReleasesAllIncompatibleChanged() { if (appRoot.releasesAllIncompatible) releaseList.toTop() }
+                        function onDownloadSelectionChanged() { releaseList.toTop() }
+                        function onSelectedLoaderChanged() { releaseList.toTop() }
+                    }
+                    Layout.topMargin: releasePage.barScroll ? -releasePage.naturalTop : 0
+                    // 16 pt between the bar and the first block, as on the introduction.
+                    topMargin: releasePage.barScroll ? releasePage.barReach + 16 : 0
+                    // Rows run to the window bottom and scroll clear of the dock.
+                    footer: Item { width: releaseList.width; height: bottomDock.height + 32 }
+                    // AppKit rows need off-screen delegates; elsewhere a toggle that
+                    // rebuilds the model should only create what is on screen.
+                    displayMarginBeginning: macWindowMetrics.nativeGlassDock ? appRoot.height : 0
+                    displayMarginEnd: macWindowMetrics.nativeGlassDock ? appRoot.height : 120
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    visible: !appRoot.projectIntroduction && (!releasePage.game || appRoot.selectedLoader !== "Vanilla")
+                    clip: !macWindowMetrics.nativeGlassDock; spacing: macWindowMetrics.nativeGlassDock ? 8 : 0
+                    model: appRoot.releaseRows()
+                    ScrollBar.vertical: ScrollBar { }
+                    // Non-native: App Store "Version History" look. Each group is one
+                    // inset rounded block of rows with hairline separators, under a
+                    // small collapsible section header. macOS AppKit rows keep their
+                    // own card geometry.
+                    delegate: GlassPane {
+                        id:releaseCard
+                        required property var modelData
+                        required property int index
+                        objectName: !modelData.heading && macWindowMetrics.nativeGlassDock ? "editorGlassControl" : ""
+                        liquidGlass: false
+                        materialRole:"releaseRow"
+                        readonly property bool nativeReleaseRow:true
+                        readonly property var nativeRow:({name:modelData.label || "",detail:modelData.detail || "",badge:""})
+                        readonly property bool downloadEnabled:appRoot.canInstallRelease(modelData)
+                        readonly property bool grouped: !macWindowMetrics.nativeGlassDock
+                        readonly property bool firstInGroup: !!modelData.groupFirst
+                        readonly property bool lastInGroup: !!modelData.groupLast
+                        readonly property bool chosen: !modelData.heading && appRoot.selectedRelease===modelData.id
+                        color:"transparent"
+                        border.width:0;edgeGlow:false
+                        width:releaseList.width
+                        // The chosen release opens to its changelog (grouped list).
+                        readonly property real baseHeight: modelData.heading ? (grouped ? (index === 0 ? 32 : 46) : 36) : (grouped ? 58 : 82)
+                        readonly property string changelog: chosen && grouped ? appRoot.releaseChangelog(modelData) : ""
+                        height: baseHeight + (changelog.length ? changelogText.implicitHeight + 16 : 0)
+                        radius:20
+                        selectedGlass:!grouped && chosen
+                        // Group block slice: only the group's outer corners are round.
+                        Item {
+                            visible: releaseCard.grouped && !releaseCard.modelData.heading
+                            anchors.fill: parent; clip: true
+                            // The group block (Settings section radius) in the cards' Liquid
+                            // Glass. Each row draws the whole block's shape, extended 24 pt
+                            // past its own top and bottom unless it starts or ends the
+                            // group, and is clipped to itself: the rounded corners and the
+                            // top and bottom rims fall outside the middle rows, so the rows
+                            // join into one seamless pane with refracting side edges.
+                            GlassPane {
+                                id: releaseBlock
+                                readonly property real r: 24
+                                x: 0; width: parent.width
+                                y: releaseCard.firstInGroup ? 0 : -r
+                                height: parent.height + (releaseCard.firstInGroup ? 0 : r) + (releaseCard.lastInGroup ? 0 : r)
+                                radius: r
+                                liquidGlass: true
+                                edgeGlow: false
+                                border.width: 0
+                                cardStyle: appRoot.panelGlassStyle
+                                // Without Liquid Glass: the near-solid fill as before.
+                                color: appRoot.darkMode ? "#D91C1C1F" : "#E6FFFFFF"
+                            }
+                            // Inset rounded selection, as in macOS inset lists.
+                            Rectangle {
+                                anchors.fill: parent; anchors.margins: 4
+                                radius: 20 // concentric: section 24 − 4 inset
+                                color: releaseCard.chosen ? Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, 0.28)
+                                       : releaseRowHover.hovered ? (appRoot.darkMode ? "#0FFFFFFF" : "#0A000000") : "transparent"
+                            }
+                            // Separator starts at the title, as in Settings.
+                            Rectangle {
+                                visible: !releaseCard.lastInGroup
+                                anchors.left: parent.left; anchors.leftMargin: 62; anchors.right: parent.right; anchors.rightMargin: 16; anchors.bottom: parent.bottom
+                                height: 1; color: appRoot.darkMode ? "#33FFFFFF" : "#26000000"
+                            }
+                            // Settings symbol tile: green release, orange beta, red alpha; blue loader builds.
+                            Rectangle {
+                                readonly property string kind: releaseCard.modelData.versionType || ""
+                                readonly property bool blocked: !!releaseCard.modelData.issue
+                                x: 18; y: (releaseCard.baseHeight - height) / 2
+                                width: 30; height: 30; radius: 8
+                                color: blocked ? "#FF9F0A" : kind === "beta" ? "#FF9F0A" : kind === "alpha" ? "#FF453A" : kind === "release" ? "#34C759" : "#0A84FF"
+                                SymbolImage {
+                                    anchors.centerIn: parent; width: 17; height: 17; tint: "white"
+                                    symbol: parent.blocked ? "exclamationmark.triangle.fill" : parent.kind === "beta" ? "bolt.fill" : parent.kind === "alpha" ? "sparkles" : parent.kind === "release" ? "checkmark" : "square.grid.2x2"
+                                }
+                            }
+                        }
+                        HoverHandler { id: releaseRowHover; enabled: releaseCard.grouped && !releaseCard.modelData.heading }
+                        GlassText {
+                            id: changelogText
+                            visible: releaseCard.changelog.length > 0
+                            x: 62; y: releaseCard.baseHeight - 6; width: Math.max(0, parent.width - 62 - 20)
+                            text: releaseCard.changelog; textFormat: releaseCard.modelData.provider === "CurseForge" ? Text.RichText : Text.MarkdownText
+                            wrapMode: Text.WrapAtWordBoundaryOrAnywhere; maximumLineCount: 16; elide: Text.ElideRight
+                            color: appRoot.muted; linkColor: appRoot.accent; font.pixelSize: 12
+                            onLinkActivated: function(link) { Qt.openUrlExternally(link) }
+                        }
+                        MouseArea {
+                            anchors.fill:parent
+                            onClicked:if(modelData.heading)appRoot.toggleReleaseGroup(modelData.group);else appRoot.selectedRelease=modelData.id
+                        }
+                        NativeChevron {visible:!!modelData.heading && !releaseCard.grouped;anchors.verticalCenter:parent.verticalCenter;symbol:appRoot.collapsedReleaseGroups[modelData.group]?"chevron.right":"chevron.down"}
+                        BackdropText {
+                            visible:!!modelData.heading && !releaseCard.grouped;anchors.fill:parent;leftPadding:24;verticalAlignment:Text.AlignVCenter
+                            text:modelData.group + appRoot.tr(" · Newest first");color:appRoot.muted;font.pixelSize:12
+                        }
+                        // Settings section header: muted title, then a disclosure chevron.
+                        Row {
+                            visible: !!modelData.heading && releaseCard.grouped
+                            x: 18; anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+                            spacing: 6
+                            BackdropText { text: modelData.group || ""; color: modelData.issue ? appRoot.warningColor : appRoot.muted; font.pixelSize: 13; font.bold: !!modelData.issue; anchors.verticalCenter: parent.verticalCenter }
+                            SymbolImage {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 11; height: 11; tint: appRoot.muted
+                                symbol: appRoot.collapsedReleaseGroups[modelData.group] ? "chevron.right" : "chevron.down"
+                            }
+                        }
+                        Column {
+                            visible:!modelData.heading && !macWindowMetrics.nativeGlassDock
+                            x:62;y:(releaseCard.baseHeight-height)/2;width:Math.max(0,parent.width-194);spacing:3
+                            GlassText {width:parent.width;text:modelData.label || "";elide:Text.ElideRight;color:modelData.issue?appRoot.muted:appRoot.ink;font.pixelSize:15}
+                            GlassText {width:parent.width;text:modelData.issue || modelData.detail || "";elide:Text.ElideRight;color:modelData.issue?appRoot.warningColor:appRoot.muted;font.pixelSize:12}
+                        }
+                        // App Store "Get" capsule: grey fill, bold accent label.
+                        GlassPane {
+                            objectName:"releaseDownloadButton"
+                            visible:!modelData.heading
+                            readonly property real w: releaseCard.grouped && !releaseCard.modelData.issue ? 96 : 112
+                            x:parent.width-w-16;y:(releaseCard.baseHeight-height)/2;width:w;height:releaseCard.grouped?28:36;radius:height/2
+                            // Disabled stays legible: a fainter fill and grey label
+                            // instead of fading the whole button.
+                            // Theme accent: tinted fill, bright accent label. Disabled
+                            // stays legible: grey fill and label, not a faded button.
+                            readonly property color label: appRoot.accentLabel
+                            liquidGlass:false
+                            color:macWindowMetrics.nativeGlassDock?"transparent":releaseCard.grouped
+                                  ?(!releaseCard.downloadEnabled?(appRoot.darkMode?"#14FFFFFF":"#0A000000")
+                                    :Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,releaseGetTap.pressed?0.5:releaseGetHover.hovered?0.4:0.3))
+                                  :appRoot.glassSoft
+                            edgeGlow:false;border.width:0
+                            opacity:releaseCard.grouped||releaseCard.downloadEnabled?1:0.4
+                            GlassText {
+                                visible:!macWindowMetrics.nativeGlassDock;anchors.centerIn:parent
+                                text:releaseCard.modelData.issue?appRoot.tr("Incompatible"):releaseCard.grouped?appRoot.tr("Download"):appRoot.tr("↓  Download")
+                                color:!releaseCard.grouped?appRoot.ink:releaseCard.downloadEnabled?parent.label:appRoot.muted
+                                font.pixelSize:13;font.bold:true
+                            }
+                            HoverHandler { id: releaseGetHover }
+                            // A MouseArea, not a TapHandler: the row's MouseArea below
+                            // took the exclusive grab and the tap never fired.
+                            MouseArea {
+                                id: releaseGetTap
+                                anchors.fill:parent;preventStealing:true
+                                cursorShape:releaseCard.downloadEnabled?Qt.PointingHandCursor:Qt.ArrowCursor
+                                onClicked:appRoot.downloadRelease(releaseCard.modelData)
+                            }
+                        }
+                    }
+                }
+                Item { visible: !appRoot.projectIntroduction && releasePage.game && appRoot.selectedLoader === "Vanilla"; Layout.fillHeight: true }
+                // Install outcome only ("Installation complete/failed/cancelled");
+                // progress lives in the header, and other bridge messages (sign-in,
+                // core status) do not belong on this page.
+                // With the release list shown, the outcome is its header instead.
                 GlassText {
-                    visible: appRoot.releaseOutcomeVisible
-                    width: parent.width; bottomPadding: 10
+                    visible: appRoot.releaseOutcomeVisible && !releaseList.visible
+                    Layout.fillWidth: true; Layout.bottomMargin: bottomDock.height + 36
                     text: prismBridge.status
                     color: appRoot.muted; font.pixelSize: 12; wrapMode: Text.WordWrap
                     Accessible.role: Accessible.StaticText
                 }
-                Row {
-                    visible: !releasePage.game && (downloadData.dependencyBusy || downloadData.dependencies.length > 0)
-                    x: 18; height: 32; spacing: 6
-                    GlassText { anchors.bottom: parent.bottom; anchors.bottomMargin: 8; text: appRoot.tr("Required Dependencies"); color: appRoot.muted; font.pixelSize: 13 }
-                    GlassText {
-                        anchors.bottom: parent.bottom; anchors.bottomMargin: 8; color: appRoot.muted; font.pixelSize: 12; opacity: 0.7
-                        text: downloadData.dependencyBusy ? appRoot.tr("Loading…") : appRoot.downloadSelection && appRoot.downloadSelection.category === "Mods" ? appRoot.tr("Also installed automatically with this mod") : ""
-                    }
-                }
-                Rectangle {
-                    visible: downloadData.dependencies.length > 0
-                    width: parent.width; height: dependencyRows.implicitHeight; radius: 24
-                    color: appRoot.darkMode ? "#D91C1C1F" : "#E6FFFFFF"
-                    Column {
-                        id: dependencyRows
-                        width: parent.width
-                        Repeater {
-                            model: downloadData.dependencies
-                            delegate: Item {
-                                id: dependencyRow
-                                required property var modelData
-                                required property int index
-                                width: dependencyRows.width; height: 58
-                                Rectangle {
-                                    anchors.fill: parent; anchors.margins: 4; radius: 20
-                                    color: dependencyRowHover.hovered ? (appRoot.darkMode ? "#0FFFFFFF" : "#0A000000") : "transparent"
-                                }
-                                HoverHandler { id: dependencyRowHover }
-                                // Rounded like the catalogue's icon tiles.
-                                Item {
-                                    id: dependencyIcon
-                                    x: 18; anchors.verticalCenter: parent.verticalCenter; width: 30; height: 30
-                                    layer.enabled: true; layer.smooth: true
-                                    layer.textureSize: Qt.size(Math.ceil(width * appRoot.glassPixelRatio), Math.ceil(height * appRoot.glassPixelRatio))
-                                    layer.effect: ContinuousClip { radius: 8 }
-                                    Rectangle { anchors.fill: parent; color: appRoot.darkMode ? "#355B7890" : "#A3DEECF8" }
-                                    Image {
-                                        id: dependencyImage
-                                        anchors.fill: parent
-                                        source: dependencyRow.modelData.icon || ""; asynchronous: true
-                                        fillMode: Image.PreserveAspectCrop; sourceSize.width: 68; sourceSize.height: 68; smooth: true
-                                    }
-                                    GlassText { visible: dependencyImage.status !== Image.Ready; anchors.centerIn: parent; text: appRoot.tr("MOD"); color: appRoot.accent; font.pixelSize: 10; font.bold: true }
-                                }
-                                Column {
-                                    x: 62; anchors.verticalCenter: parent.verticalCenter
-                                    width: Math.max(0, parent.width - 194); spacing: 3
-                                    GlassText { width: parent.width; text: dependencyRow.modelData.name; elide: Text.ElideRight; color: appRoot.ink; font.pixelSize: 15 }
-                                    GlassText { width: parent.width; text: appRoot.shownSummary(dependencyRow.modelData.detail || ""); elide: Text.ElideRight; color: appRoot.muted; font.pixelSize: 12 }
-                                }
-                                // Opens the dependency's own version list; Back returns here.
-                                Rectangle {
-                                    x: parent.width - width - 16; anchors.verticalCenter: parent.verticalCenter
-                                    width: 96; height: 28; radius: 14
-                                    color: Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, dependencyGetTap.pressed ? 0.5 : dependencyGetHover.hovered ? 0.4 : 0.3)
-                                    GlassText { anchors.centerIn: parent; text: appRoot.tr("Download"); color: appRoot.accentLabel; font.pixelSize: 13; font.bold: true }
-                                    HoverHandler { id: dependencyGetHover }
-                                    MouseArea { id: dependencyGetTap; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: appRoot.openDependency(dependencyRow.modelData) }
-                                }
-                                Rectangle {
-                                    visible: dependencyRow.index < downloadData.dependencies.length - 1
-                                    anchors.left: parent.left; anchors.leftMargin: 62; anchors.right: parent.right; anchors.rightMargin: 16; anchors.bottom: parent.bottom
-                                    height: 1; color: appRoot.darkMode ? "#33FFFFFF" : "#26000000"
-                                }
-                            }
-                        }
-                    }
-                }
-                }
-            }
-            ListView {
-                id: releaseList
-                header: releaseListHeader
-                // The very top: the header (notice, target) just below the bar.
-                // originY alone left it under the bar (topMargin is room for the bar).
-                function toTop() { Qt.callLater(function() { releaseList.contentY = releaseList.originY - releaseList.topMargin; releaseList.restingTop = releaseList.contentY }) }
-                // Versions load after the list appears; the header (notice, target)
-                // then grows upward and ListView keeps the first row in place,
-                // which pushed the header under the bar. While the list rests at
-                // its top, it stays there as the header changes; once scrolled,
-                // it is left alone.
-                property real restingTop: NaN
-                onOriginYChanged: {
-                    var top = originY - topMargin
-                    if (!isNaN(restingTop) && Math.abs(contentY - restingTop) < 2 && !moving) contentY = top
-                    restingTop = Math.abs(contentY - top) < 2 ? top : NaN
-                }                // A new project or loader, the list coming into view, or the notice
-                // growing the header: start from the top.
-                onVisibleChanged: if (visible) toTop()
-                onTopMarginChanged: toTop()
-                Connections {
-                    target: appRoot
-                    function onReleasesAllIncompatibleChanged() { if (appRoot.releasesAllIncompatible) releaseList.toTop() }
-                    function onDownloadSelectionChanged() { releaseList.toTop() }
-                    function onSelectedLoaderChanged() { releaseList.toTop() }
-                }
-                Layout.topMargin: releasePage.barScroll ? -releasePage.naturalTop : 0
-                // 16 pt between the bar's hairline and the first block, as on the introduction.
-                topMargin: releasePage.barScroll ? releasePage.barReach + 16 : 0
-                layer.enabled: releasePage.barScroll
-                layer.effect: MultiEffect { maskEnabled: true; maskSource: releaseFadeMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
-                // Rows run to the window bottom and scroll clear of the dock.
-                footer: Item { width: releaseList.width; height: bottomDock.height + 32 }
-                // AppKit rows need off-screen delegates; elsewhere a toggle that
-                // rebuilds the model should only create what is on screen.
-                displayMarginBeginning: macWindowMetrics.nativeGlassDock ? appRoot.height : 0
-                displayMarginEnd: macWindowMetrics.nativeGlassDock ? appRoot.height : 120
-                Layout.fillWidth: true; Layout.fillHeight: true
-                visible: !appRoot.projectIntroduction && (!releasePage.game || appRoot.selectedLoader !== "Vanilla")
-                clip: !macWindowMetrics.nativeGlassDock; spacing: macWindowMetrics.nativeGlassDock ? 8 : 0
-                model: appRoot.releaseRows()
-                ScrollBar.vertical: ScrollBar { }
-                // Non-native: App Store "Version History" look. Each group is one
-                // inset rounded block of rows with hairline separators, under a
-                // small collapsible section header. macOS AppKit rows keep their
-                // own card geometry.
-                delegate: GlassPane {
-                    id:releaseCard
-                    required property var modelData
-                    required property int index
-                    objectName: !modelData.heading && macWindowMetrics.nativeGlassDock ? "editorGlassControl" : ""
-                    liquidGlass: false
-                    materialRole:"releaseRow"
-                    readonly property bool nativeReleaseRow:true
-                    readonly property var nativeRow:({name:modelData.label || "",detail:modelData.detail || "",badge:""})
-                    readonly property bool downloadEnabled:appRoot.canInstallRelease(modelData)
-                    readonly property bool grouped: !macWindowMetrics.nativeGlassDock
-                    readonly property bool firstInGroup: !!modelData.groupFirst
-                    readonly property bool lastInGroup: !!modelData.groupLast
-                    readonly property bool chosen: !modelData.heading && appRoot.selectedRelease===modelData.id
-                    color:"transparent"
-                    border.width:0;edgeGlow:false
-                    width:releaseList.width
-                    height:modelData.heading ? (grouped ? (index === 0 ? 32 : 46) : 36) : (grouped ? 58 : 82)
-                    radius:20
-                    selectedGlass:!grouped && chosen
-                    // Group block slice: only the group's outer corners are round.
-                    Item {
-                        visible: releaseCard.grouped && !releaseCard.modelData.heading
-                        anchors.fill: parent; clip: true
-                        // The group block (Settings section radius) in the cards' Liquid
-                        // Glass. Each row draws the whole block's shape, extended 24 pt
-                        // past its own top and bottom unless it starts or ends the
-                        // group, and is clipped to itself: the rounded corners and the
-                        // top and bottom rims fall outside the middle rows, so the rows
-                        // join into one seamless pane with refracting side edges.
-                        GlassPane {
-                            id: releaseBlock
-                            readonly property real r: 24
-                            x: 0; width: parent.width
-                            y: releaseCard.firstInGroup ? 0 : -r
-                            height: parent.height + (releaseCard.firstInGroup ? 0 : r) + (releaseCard.lastInGroup ? 0 : r)
-                            radius: r
-                            liquidGlass: true
-                            edgeGlow: false
-                            border.width: 0
-                            cardStyle: appRoot.panelGlassStyle
-                            // Without Liquid Glass: the near-solid fill as before.
-                            color: appRoot.darkMode ? "#D91C1C1F" : "#E6FFFFFF"
-                        }
-                        // Inset rounded selection, as in macOS inset lists.
-                        Rectangle {
-                            anchors.fill: parent; anchors.margins: 4
-                            radius: 20 // concentric: section 24 − 4 inset
-                            color: releaseCard.chosen ? Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, 0.28)
-                                   : releaseRowHover.hovered ? (appRoot.darkMode ? "#0FFFFFFF" : "#0A000000") : "transparent"
-                        }
-                        // Separator starts at the title, as in Settings.
-                        Rectangle {
-                            visible: !releaseCard.lastInGroup
-                            anchors.left: parent.left; anchors.leftMargin: 62; anchors.right: parent.right; anchors.rightMargin: 16; anchors.bottom: parent.bottom
-                            height: 1; color: appRoot.darkMode ? "#33FFFFFF" : "#26000000"
-                        }
-                        // Settings symbol tile: green release, orange beta, red alpha; blue loader builds.
-                        Rectangle {
-                            readonly property string kind: releaseCard.modelData.versionType || ""
-                            readonly property bool blocked: !!releaseCard.modelData.issue
-                            x: 18; anchors.verticalCenter: parent.verticalCenter
-                            width: 30; height: 30; radius: 8
-                            color: blocked ? "#FF9F0A" : kind === "beta" ? "#FF9F0A" : kind === "alpha" ? "#FF453A" : kind === "release" ? "#34C759" : "#0A84FF"
-                            SymbolImage {
-                                anchors.centerIn: parent; width: 17; height: 17; tint: "white"
-                                symbol: parent.blocked ? "exclamationmark.triangle.fill" : parent.kind === "beta" ? "bolt.fill" : parent.kind === "alpha" ? "sparkles" : parent.kind === "release" ? "checkmark" : "square.grid.2x2"
-                            }
-                        }
-                    }
-                    HoverHandler { id: releaseRowHover; enabled: releaseCard.grouped && !releaseCard.modelData.heading }
-                    MouseArea {
-                        anchors.fill:parent
-                        onClicked:if(modelData.heading)appRoot.toggleReleaseGroup(modelData.group);else appRoot.selectedRelease=modelData.id
-                    }
-                    NativeChevron {visible:!!modelData.heading && !releaseCard.grouped;anchors.verticalCenter:parent.verticalCenter;symbol:appRoot.collapsedReleaseGroups[modelData.group]?"chevron.right":"chevron.down"}
-                    BackdropText {
-                        visible:!!modelData.heading && !releaseCard.grouped;anchors.fill:parent;leftPadding:24;verticalAlignment:Text.AlignVCenter
-                        text:modelData.group + appRoot.tr(" · Newest first");color:appRoot.muted;font.pixelSize:12
-                    }
-                    // Settings section header: muted title, then a disclosure chevron.
-                    Row {
-                        visible: !!modelData.heading && releaseCard.grouped
-                        x: 18; anchors.bottom: parent.bottom; anchors.bottomMargin: 8
-                        spacing: 6
-                        BackdropText { text: modelData.group || ""; color: modelData.issue ? appRoot.warningColor : appRoot.muted; font.pixelSize: 13; font.bold: !!modelData.issue; anchors.verticalCenter: parent.verticalCenter }
-                        SymbolImage {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 11; height: 11; tint: appRoot.muted
-                            symbol: appRoot.collapsedReleaseGroups[modelData.group] ? "chevron.right" : "chevron.down"
-                        }
-                    }
-                    Column {
-                        visible:!modelData.heading && !macWindowMetrics.nativeGlassDock
-                        x:62;anchors.verticalCenter:parent.verticalCenter;width:Math.max(0,parent.width-194);spacing:3
-                        GlassText {width:parent.width;text:modelData.label || "";elide:Text.ElideRight;color:modelData.issue?appRoot.muted:appRoot.ink;font.pixelSize:15}
-                        GlassText {width:parent.width;text:modelData.issue || modelData.detail || "";elide:Text.ElideRight;color:modelData.issue?appRoot.warningColor:appRoot.muted;font.pixelSize:12}
-                    }
-                    // App Store "Get" capsule: grey fill, bold accent label.
-                    GlassPane {
-                        objectName:"releaseDownloadButton"
-                        visible:!modelData.heading
-                        readonly property real w: releaseCard.grouped && !releaseCard.modelData.issue ? 96 : 112
-                        x:parent.width-w-16;y:(parent.height-height)/2;width:w;height:releaseCard.grouped?28:36;radius:height/2
-                        // Disabled stays legible: a fainter fill and grey label
-                        // instead of fading the whole button.
-                        // Theme accent: tinted fill, bright accent label. Disabled
-                        // stays legible: grey fill and label, not a faded button.
-                        readonly property color label: appRoot.accentLabel
-                        liquidGlass:false
-                        color:macWindowMetrics.nativeGlassDock?"transparent":releaseCard.grouped
-                              ?(!releaseCard.downloadEnabled?(appRoot.darkMode?"#14FFFFFF":"#0A000000")
-                                :Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,releaseGetTap.pressed?0.5:releaseGetHover.hovered?0.4:0.3))
-                              :appRoot.glassSoft
-                        edgeGlow:false;border.width:0
-                        opacity:releaseCard.grouped||releaseCard.downloadEnabled?1:0.4
-                        GlassText {
-                            visible:!macWindowMetrics.nativeGlassDock;anchors.centerIn:parent
-                            text:releaseCard.modelData.issue?appRoot.tr("Incompatible"):releaseCard.grouped?appRoot.tr("Download"):appRoot.tr("↓  Download")
-                            color:!releaseCard.grouped?appRoot.ink:releaseCard.downloadEnabled?parent.label:appRoot.muted
-                            font.pixelSize:13;font.bold:true
-                        }
-                        HoverHandler { id: releaseGetHover }
-                        // A MouseArea, not a TapHandler: the row's MouseArea below
-                        // took the exclusive grab and the tap never fired.
-                        MouseArea {
-                            id: releaseGetTap
-                            anchors.fill:parent;preventStealing:true
-                            cursorShape:releaseCard.downloadEnabled?Qt.PointingHandCursor:Qt.ArrowCursor
-                            onClicked:appRoot.downloadRelease(releaseCard.modelData)
-                        }
-                    }
-                }
-            }
-            Item { visible: !appRoot.projectIntroduction && releasePage.game && appRoot.selectedLoader === "Vanilla"; Layout.fillHeight: true }
-            // Install outcome only ("Installation complete/failed/cancelled");
-            // progress lives in the header, and other bridge messages (sign-in,
-            // core status) do not belong on this page.
-            // With the release list shown, the outcome is its header instead.
-            GlassText {
-                visible: appRoot.releaseOutcomeVisible && !releaseList.visible
-                Layout.fillWidth: true; Layout.bottomMargin: bottomDock.height + 36
-                text: prismBridge.status
-                color: appRoot.muted; font.pixelSize: 12; wrapMode: Text.WordWrap
-                Accessible.role: Accessible.StaticText
             }
         }
     }
 
+    // Back on the Download page: Esc, Alt+Left, and the mouse's Back button.
+    readonly property bool downloadBackPossible: activePage === "Download" && (!!downloadSelection || !!downloadShelf || downloadFavoritesOnly)
+        && !accountMenuOpen && !instancePickerOpen && !searchExpanded && !Overlay.overlay.visible
+    function downloadGoBack() {
+        if (!downloadBackPossible) return
+        if (downloadSelection) downloadBack()
+        else if (downloadFavoritesOnly) downloadFavoritesOnly = false
+        else downloadShelf = null
+    }
+    Shortcut {
+        sequences: ["Escape", StandardKey.Back]
+        // A field with the cursor in it takes Esc for itself.
+        enabled: appRoot.downloadBackPossible && !(appRoot.activeFocusItem instanceof TextInput)
+        onActivated: appRoot.downloadGoBack()
+    }
+    MouseArea {
+        anchors.fill: parent; z: 73
+        enabled: appRoot.downloadBackPossible; visible: enabled
+        acceptedButtons: Qt.BackButton
+        onClicked: appRoot.downloadGoBack()
+    }
     // Search and zoom share a single expandable liquid-glass control.
     MouseArea {
         anchors.fill: parent
@@ -9400,6 +13845,7 @@ ApplicationWindow {
     GlassPane {
         id: searchDock
         objectName: "launcherSearch"
+        primaryGlass: true
         color: macWindowMetrics.nativeGlassDock ? "transparent" : appRoot.materialTint
         edgeGlow: false; border.width: 0; backdropBlur: false
         visible: appRoot.activePage === "Launch" && (appRoot.searchExpanded || appRoot.sidebarProgress > 0.55)
@@ -9551,25 +13997,40 @@ ApplicationWindow {
         property bool plate: false
         // Blurred backdrop only, no Liquid Glass (navigation bar actions).
         property bool plainBlur: false
-        implicitHeight: 36
-        implicitWidth: Math.max(88,groupButtonLabel.implicitWidth+32)
+        // Optional symbol before the label (assets/symbols), in the label's colour or symbolTint.
+        property string symbol: ""
+        property color symbolTint: "transparent"
+        implicitHeight: 34
+        implicitWidth: Math.max(80,groupButtonLabel.implicitWidth+28)
         // Glass page actions grow under the pointer like the dock's Launch button.
         scale: !glass || glassTuning.reducedMotion ? 1 : down ? 1.06 : hovered ? 1.02 : 1
         Behavior on scale { enabled: groupButton.glass && !glassTuning.reducedMotion; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.002 } }
         contentItem: GlassText {
             id: groupButtonLabel
-            text: groupButton.text; color: appRoot.customWindowChrome ? appRoot.buttonText : appRoot.ink
+            text: groupButton.text; font.pixelSize: 13; color: groupButton.background && groupButton.background.barTone === true ? appRoot.barInk : appRoot.customWindowChrome ? appRoot.buttonText : appRoot.ink
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
+            // Room for the symbol (and its 6 px gap); implicitWidth includes the padding.
+            // Without text the button is the symbol alone, centred.
+            leftPadding: groupButton.symbol ? (groupButton.text ? 20 : 14) : 0
+            SymbolImage {
+                visible: !!groupButton.symbol
+                width: 14; height: 14
+                x: (groupButtonLabel.width - groupButtonLabel.leftPadding - groupButtonLabel.paintedWidth) / 2
+                y: (groupButtonLabel.height - height) / 2
+                symbol: groupButton.symbol
+                tint: groupButton.symbolTint.a > 0 ? groupButton.symbolTint : groupButtonLabel.color
+            }
         }
         background: GlassSurface {
             objectName: "accountGlassControl"
             property bool glassHovered: groupButton.hovered
             radius: groupButton.cornerRadius
-            liquidGlass: !groupButton.plate || onLiquidPane
+            liquidGlass: !appRoot.customWindowChrome || groupButton.glass || groupButton.plainBlur
             forcePlainBlur: groupButton.plainBlur
             opacity: groupButton.enabled ? 1 : 0.45
             color: groupButton.plate ? appRoot.selectFill(groupButton.down, groupButton.hovered) : appRoot.customWindowChrome ? appRoot.buttonFill(groupButton.down, groupButton.hovered) : ((macWindowMetrics.nativeAccountGlass || (macWindowMetrics.nativeGlassDock && appRoot.activePage==="Instance")) ? "transparent" : appRoot.glass)
+            ButtonRim { visible: appRoot.customWindowChrome && !groupButton.glass && !groupButton.plainBlur; radius: groupButton.cornerRadius }
         }
     }
     // macOS search field (Downloads, Settings): a glass capsule with a leading
@@ -9579,12 +14040,13 @@ ApplicationWindow {
         id: searchField
         implicitHeight: appRoot.downloadControlHeight
         leftPadding: 38; rightPadding: 14; font.pixelSize: 13
-        color: appRoot.ink
-        placeholderTextColor: appRoot.muted
+        readonly property bool onBar: !!background && background.barTone === true
+        color: onBar ? appRoot.barInk : appRoot.ink
+        placeholderTextColor: onBar ? appRoot.barMuted : appRoot.glassMuted
         selectionColor: appRoot.accent; selectedTextColor: "white"
         SymbolImage {
             x: 14; anchors.verticalCenter: parent.verticalCenter
-            width: 15; height: 15; symbol: "magnifyingglass"; tint: appRoot.muted
+            width: 15; height: 15; symbol: "magnifyingglass"; tint: searchField.placeholderTextColor
         }
         background: GlassPane {
             objectName: "editorGlassControl"
@@ -9758,11 +14220,15 @@ ApplicationWindow {
     }
     GlassMenu {
         id: canvasAppearanceMenu
+        onAboutToShow: freeVisibilityMenu.used=true
         GlassMenuItem {text:appRoot.cardSizeEditing?appRoot.tr("Finish editing card sizes"):appRoot.tr("Edit card sizes…");checkable:true;checked:appRoot.cardSizeEditing;onTriggered:appRoot.toggleCardSizeEditing()}
         GlassMenuItem { text:appRoot.tr("Free mode");checkable:true;checked:appRoot.freeCanvasActive;enabled:!appRoot.hasInstanceGroups;onTriggered:appRoot.enableFreeCanvas() }
         GlassMenu {
             id:freeVisibilityMenu;title:appRoot.tr("Visible cards")
+            // Its items are made when the menu is first opened, not one per instance at startup.
+            property bool used:false
             Instantiator {
+                active:freeVisibilityMenu.used || appRoot.macNativeGlue
                 model:appRoot.sortedCards
                 delegate:GlassMenuItem { required property var modelData;text:modelData.label;checkable:true;checked:appRoot.freeHidden.indexOf(modelData.key)<0;onTriggered:appRoot.setFreeVisible(modelData.key,appRoot.freeHidden.indexOf(modelData.key)>=0) }
                 onObjectAdded:function(i,o){freeVisibilityMenu.insertItem(i,o)}
@@ -9787,6 +14253,7 @@ ApplicationWindow {
         GlassMenuItem { text:appRoot.tr("Quick Download…");onTriggered:canvasQuickDownload.open() }
         // Same import as dropping a pack on the window.
         GlassMenuItem { text:appRoot.tr("Import modpack from file…");enabled:!prismBridge.importingLocalPack;onTriggered:modpackFileDialog.open() }
+        GlassMenuItem { text:appRoot.tr("Import from launcher…");enabled:!prismBridge.installing;onTriggered:importSheet.begin() }
         GlassMenuItem { text:appRoot.tr("Sync from a code…");onTriggered:instanceSyncPopup.begin("receive","") }
         GlassMenuItem { text: appRoot.tr("Show Quick Download cards"); checkable: true; checked: appRoot.quickCards; onTriggered: appRoot.quickCards=!appRoot.quickCards }
         GlassMenuSeparator { }
@@ -9902,6 +14369,12 @@ ApplicationWindow {
             GlassMenuItem { text:appRoot.tr("Reset position and size");onTriggered:appRoot.setArtworkPlacementFor(cardBackgroundMenu.keys,{fit:"fill",scale:1,x:0,y:0,color:""}) }
             GlassMenuItem { text:appRoot.tr("Remove background");onTriggered:appRoot.removeBackgrounds(cardBackgroundMenu.keys.slice()) }
         }
+        // Undoes every picture and icon-background change on the selected cards.
+        GlassMenuItem {
+            text: appRoot.tr("Restore default icon")
+            enabled: cardContextMenu.visible && cardContextMenu.contextKeys.some(function(k){ return !appRoot.isDefaultCardArt(k) })
+            onTriggered: appRoot.restoreDefaultCardArt(cardContextMenu.contextKeys.slice())
+        }
         GlassMenuItem { text:appRoot.tr("Show on canvas");checkable:true;checked:cardContextMenu.contextKeys.every(function(k){return appRoot.freeHidden.indexOf(k)<0});onTriggered:{var show=cardContextMenu.contextKeys.some(function(k){return appRoot.freeHidden.indexOf(k)>=0});cardContextMenu.contextKeys.forEach(function(k){appRoot.setFreeVisible(k,show)})} }
         GlassMenuItem {
             text: appRoot.tr("Launch"); visible: !cardContextMenu.multiple
@@ -9990,17 +14463,18 @@ ApplicationWindow {
     }
     Popup {
         id:removeAccountPopup;property string accountId:"";parent:appRoot.contentItem;anchors.centerIn:parent
-        width:340;height:150;modal:true;focus:true;padding:20;popupType:appRoot.liquidGlass?Popup.Item:Popup.Window
+        width:Math.min(440,appRoot.width-48);modal:true;focus:true;padding:24;popupType:appRoot.liquidGlass?Popup.Item:Popup.Window
         Overlay.modal: SheetDim {}
         onOpened:macWindowMetrics.setAccountGlass(contentItem,true)
         onClosed:macWindowMetrics.setAccountGlass(contentItem,false)
         Timer {interval:32;repeat:true;running:removeAccountPopup.visible && macWindowMetrics.nativeGlassDock;onTriggered:macWindowMetrics.setAccountGlass(removeAccountPopup.contentItem,true)}
         background:SheetBackground {}
-        contentItem:Column {spacing:16
-            GlassText {text:appRoot.tr("Remove this saved account?");color:appRoot.ink}
-            Row {spacing:12
+        contentItem:ColumnLayout {spacing:18
+            GlassText {Layout.fillWidth:true;text:appRoot.tr("Remove this saved account?");color:appRoot.ink;font.pixelSize:20;font.bold:true;wrapMode:Text.Wrap}
+            RowLayout {Layout.fillWidth:true;spacing:10
+                Item {Layout.fillWidth:true}
                 ConnectionButton {text:appRoot.tr("Cancel");onClicked:removeAccountPopup.close()}
-                ConnectionButton {text:appRoot.tr("Remove");onClicked:{prismBridge.removeSavedAccount(removeAccountPopup.accountId);removeAccountPopup.close()}}
+                ConnectionButton {primary:true;text:appRoot.tr("Remove");onClicked:{prismBridge.removeSavedAccount(removeAccountPopup.accountId);removeAccountPopup.close()}}
             }
         }
     }
@@ -10114,7 +14588,7 @@ ApplicationWindow {
         background:SheetBackground {}
         contentItem:Column {
             spacing:12
-            GlassText {text:appRoot.tr("Microsoft sign-in");color:appRoot.ink;font.pixelSize:20}
+            GlassText {text:appRoot.tr("Microsoft sign-in");color:appRoot.ink;font.pixelSize:20;font.bold:true}
             GlassText {width:parent.width;text:appRoot.tr("Vitra Launcher needs its own registered Microsoft application. Enable personal Microsoft accounts and public client flows, then enter the Application (client) ID. Minecraft API access may also require approval. Never enter a password or client secret here.");wrapMode:Text.WordWrap;color:appRoot.muted}
             ConnectionField {id:clientIdField;width:parent.width;text:prismBridge.microsoftClientId();placeholderText:appRoot.tr("Microsoft client ID");activeFocusOnPress:true;readonly property bool validClientId:/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(text.trim())}
             Row {spacing:10
@@ -10151,7 +14625,7 @@ ApplicationWindow {
             id: themeSheet
             layer.enabled: true; layer.smooth: true
             layer.effect: ContinuousClip { radius: 24; rimWidth: appRoot.customWindowChrome ? 1 : 0; rimColor: appRoot.darkMode ? "#1FFFFFFF" : "#14000000" }
-            // What the bars blur and the buttons' glass refracts.
+            // What the bars blur.
             Item {
                 id: themeSheetBackdrop
                 anchors.fill: parent
@@ -10163,7 +14637,7 @@ ApplicationWindow {
                         id: themeLibraryScroll
                         anchors.fill: parent
                         // The gallery runs to the sheet's bottom edge, under the
-                // floating glass buttons; the last row can scroll clear of them.
+                        // button bar; the last row can scroll clear of it.
                 topMargin: themeSheetHeader.height + 16; bottomMargin: themeSheetFooter.height
                         contentHeight: themeGallery.implicitHeight; contentWidth: width
                         boundsBehavior: Flickable.StopAtBounds
@@ -10171,19 +14645,14 @@ ApplicationWindow {
                         ThemeGallery {
                             id: themeGallery; x: 24; width: themeLibraryScroll.width - 48; height: implicitHeight
                             themes: themeStore.themes; selectedId: themeLibraryPopup.selectedId
-                            ink: appRoot.ink; muted: appRoot.muted; accent: appRoot.accent; dark: appRoot.darkMode
+                            ink: appRoot.ink; muted: appRoot.muted; accent: appRoot.accent; accentInk: appRoot.accentButtonText; dark: appRoot.darkMode
                             catImageFor: function(id) { return themeStore.catImage(id) }
                             onSelected: function(themeId) { themeLibraryPopup.selectedId = themeId }
                         }
                     }
                 }
                 SheetBar { source: themeSheetScene; width: parent.width; height: themeSheetHeader.height; hairlineAtBottom: true }
-            }
-            ShaderEffectSource {
-                id: themeSheetTexture
-                sourceItem: themeLibraryPopup.visible ? themeSheetBackdrop : null
-                textureSize: Qt.size(Math.ceil(themeSheetBackdrop.width * appRoot.glassPixelRatio), Math.ceil(themeSheetBackdrop.height * appRoot.glassPixelRatio))
-                live: themeLibraryPopup.visible; hideSource: false; visible: false; smooth: true
+                SheetBar { source: themeSheetScene; y: parent.height - height; width: parent.width; height: themeSheetFooter.height; hairlineAtBottom: false }
             }
             // Title bar: 24 pt insets, everything on one centre line.
             Item {
@@ -10193,29 +14662,28 @@ ApplicationWindow {
                     anchors.fill: parent; anchors.leftMargin: 24; anchors.rightMargin: 24
                     spacing: 10
                     GlassText { text: appRoot.tr("Themes"); color: appRoot.ink; font.pixelSize: 22; font.bold: true; Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter }
-                    SheetButton { text: appRoot.tr("Create theme…"); onClicked: saveThemePopup.open() }
-                    SheetButton { text: appRoot.tr("Import…"); onClicked: themeImportDialog.open() }
+                    ConnectionButton { text: appRoot.tr("Create theme…"); onClicked: saveThemePopup.open() }
+                    ConnectionButton { text: appRoot.tr("Import…"); onClicked: themeImportDialog.open() }
                 }
             }
             // The buttons, 24 pt from the sheet's sides and bottom.
             Item {
                 id: themeSheetFooter
                 y: parent.height - height
-                width: parent.width; height: themeSheetFooterColumn.implicitHeight + 40
+                width: parent.width; height: themeSheetFooterColumn.implicitHeight + 32
                 Column {
                     id: themeSheetFooterColumn
                     x: 24; y: 16; width: parent.width - 48
                     RowLayout {
                         width: parent.width; spacing: 10
-                        SheetButton {
-                            scene: themeSheetBackdrop; texture: themeSheetTexture
+                        ConnectionButton {
                             text: appRoot.tr("Export…"); enabled: !!themeLibraryPopup.selectedTheme.id
                             onClicked: { themeExportDialog.themeId = themeLibraryPopup.selectedId; themeExportDialog.open() }
                         }
-                        SheetButton { scene: themeSheetBackdrop; texture: themeSheetTexture; text: appRoot.tr("Remove"); visible: !!themeLibraryPopup.selectedTheme.id && !themeLibraryPopup.selectedTheme.builtIn; onClicked: removeThemePopup.open() }
+                        ConnectionButton { text: appRoot.tr("Remove"); visible: !!themeLibraryPopup.selectedTheme.id && !themeLibraryPopup.selectedTheme.builtIn; onClicked: removeThemePopup.open() }
                         Item { Layout.fillWidth: true }
-                        SheetButton { scene: themeSheetBackdrop; texture: themeSheetTexture; text: appRoot.tr("Close"); onClicked: themeLibraryPopup.close() }
-                        SheetButton { scene: themeSheetBackdrop; texture: themeSheetTexture; primary: true; text: appRoot.tr("Use theme"); enabled: !!themeLibraryPopup.selectedTheme.id; onClicked: appRoot.applyTheme(themeLibraryPopup.selectedTheme) }
+                        ConnectionButton { text: appRoot.tr("Close"); onClicked: themeLibraryPopup.close() }
+                        ConnectionButton { primary: true; text: appRoot.tr("Use theme"); enabled: !!themeLibraryPopup.selectedTheme.id; onClicked: appRoot.applyTheme(themeLibraryPopup.selectedTheme) }
                     }
                 }
             }
@@ -10228,7 +14696,7 @@ ApplicationWindow {
         width: Math.min(440,appRoot.width-48); height: contentItem.implicitHeight+48
         padding: 24; modal: true; focus: true; popupType: Popup.Item
         Overlay.modal: SheetDim {}
-        onOpened: { saveError=""; newThemeName.text=""; newThemeAuthor.text=""; newThemeName.forceActiveFocus() }
+        onOpened: { saveError=""; newThemeName.text=""; newThemeAuthor.text=""; newThemeGlass.checked=true; newThemeName.forceActiveFocus() }
         background: SheetBackground {}
         contentItem: Column {
             spacing: 14
@@ -10236,6 +14704,12 @@ ApplicationWindow {
             GlassText { width: parent.width; text: appRoot.tr("Adjust Appearance and Liquid Glass in Settings, then save the current look. Wallpapers are included in shared files."); color: appRoot.muted; font.pixelSize: 13; wrapMode: Text.Wrap }
             GroupField { id: newThemeName; width: parent.width; maximumLength: 80; placeholderText: appRoot.tr("Theme name") }
             GroupField { id: newThemeAuthor; width: parent.width; maximumLength: 80; placeholderText: appRoot.tr("Author (optional)") }
+            // Off: the theme carries no Liquid Glass parameters, and applying it leaves them alone.
+            RowLayout {
+                width: parent.width; spacing: 10
+                GlassText { Layout.fillWidth: true; text: appRoot.tr("Include Liquid Glass settings"); color: appRoot.ink; font.pixelSize: 14; elide: Text.ElideRight }
+                GlassSwitch { id: newThemeGlass; checked: true }
+            }
             GlassText { width: parent.width; text: saveThemePopup.saveError; visible: !!text; color: appRoot.muted; wrapMode: Text.Wrap; font.pixelSize: 12 }
             RowLayout {
                 width: parent.width; spacing: 10
@@ -10244,7 +14718,9 @@ ApplicationWindow {
                 ConnectionButton {
                     primary: true; text: appRoot.tr("Save theme"); enabled: newThemeName.text.trim().length > 0
                     onClicked: {
-                        var saved = themeStore.saveTheme({format:"vitra-theme",version:1,name:newThemeName.text,author:newThemeAuthor.text,appearance:appRoot.currentThemeAppearance()})
+                        var look = appRoot.currentThemeAppearance()
+                        if (!newThemeGlass.checked) look.glass = {}
+                        var saved = themeStore.saveTheme({format:"vitra-theme",version:1,name:newThemeName.text,author:newThemeAuthor.text,appearance:look})
                         if (saved.id) { appRoot.applyTheme(saved); themeLibraryPopup.selectedId=saved.id; saveThemePopup.close() }
                         else saveThemePopup.saveError=themeStore.error
                     }
@@ -10292,13 +14768,13 @@ ApplicationWindow {
         background: SheetBackground {}
         contentItem: Column {
             spacing: 18
-            GlassText { width: parent.width; text: appRoot.tr("Remove this saved theme?"); color: appRoot.ink; wrapMode: Text.Wrap; font.pixelSize: 17; font.bold: true }
+            GlassText { width: parent.width; text: appRoot.tr("Remove this saved theme?"); color: appRoot.ink; wrapMode: Text.Wrap; font.pixelSize: 20; font.bold: true }
             RowLayout {
                 width: parent.width; spacing: 10
                 Item { Layout.fillWidth: true }
                 ConnectionButton { text: appRoot.tr("Cancel"); onClicked: removeThemePopup.close() }
                 ConnectionButton {
-                    text: appRoot.tr("Remove")
+                    primary: true; text: appRoot.tr("Remove")
                     onClicked: {
                         var id = themeLibraryPopup.selectedId
                         if (themeStore.removeTheme(id)) {
@@ -10406,6 +14882,7 @@ ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     width: appRoot.customWindowChrome ? 36 : 44; height: width; radius: width / 2
                     color: macWindowMetrics.nativeAccountGlass ? "transparent" : (appRoot.darkMode ? "#527FA0C4" : "#9ED5EBFC")
+                    Rectangle { anchors.fill: parent; anchors.margins: 3; radius: width / 2; visible: appRoot.customWindowChrome && !appRoot.darkMode; color: "#7D93A8" } // the default picture is white
                     Image { anchors.centerIn: parent; width: parent.width * 0.68; height: width; source: macWindowMetrics.defaultAccountAvatar; fillMode: Image.PreserveAspectFit }
                 }
                 Column {
@@ -10636,7 +15113,7 @@ ApplicationWindow {
                 GlassText {
                     anchors.centerIn: parent
                     text: modelData.glyph
-                    font.family: "Segoe Fluent Icons"; font.pixelSize: 10
+                    font.family: "Segoe Fluent Icons"; font.pixelSize: 10; keepWeight: true
                     color: parent.closeButton && captionArea.containsMouse ? "white"
                            : appRoot.active ? appRoot.ink : appRoot.muted
                 }
@@ -10646,11 +15123,33 @@ ApplicationWindow {
     }
     MouseArea {
         id:windowDragStrip;z:1000;x:0;y:-appRoot.contentItem.y;width:appRoot.width
-        height:Math.max(24,topBar.y+appRoot.contentItem.y)
+        // With the top bar shown, the whole bar row drags the window except the bar
+        // itself and the account button (they lay under the old 24 px minimum: a press
+        // on their top edge moved the window; user, 2026-12-11). Sidebar mode keeps
+        // the thin strip, clear of the Download toolbar.
+        readonly property bool barRow:topBar.visible&&topBar.enabled
+        height:barRow?topBar.y+topBar.height+appRoot.contentItem.y:Math.max(24,topBar.y+appRoot.contentItem.y)
         acceptedButtons:Qt.LeftButton;preventStealing:true
         HoverHandler {id:windowStripHover}
-        onPressed:function(mouse){appRoot.startSystemMove();mouse.accepted=true}
-        onDoubleClicked:if(appRoot.visibility===Window.Maximized)appRoot.showNormal();else appRoot.showMaximized()
+        function over(item,mouse){
+            if(!item.visible||!item.enabled||item.opacity<0.05)return false
+            var p=item.mapFromItem(windowDragStrip,mouse.x,mouse.y)
+            return p.x>=0&&p.y>=0&&p.x<item.width&&p.y<item.height
+        }
+        // A project page's Back and actions share the row: they went dead under the strip
+        // (2026-12-12).
+        function onControl(mouse){
+            var page=releasePageLoader.item
+            return over(topBar,mouse)||over(compactAccountButton,mouse)||(!!page&&page.barControls.some(function(c){return over(c,mouse)}))
+        }
+        onPressed:function(mouse){
+            if(onControl(mouse)){mouse.accepted=false;return}
+            appRoot.startSystemMove();mouse.accepted=true
+        }
+        onDoubleClicked:function(mouse){
+            if(onControl(mouse))return
+            if(appRoot.visibility===Window.Maximized)appRoot.showNormal();else appRoot.showMaximized()
+        }
     }
     DropArea {
         id: modpackDropArea
@@ -10681,12 +15180,67 @@ ApplicationWindow {
             }
         }
     }
+    // Where a notice hangs: under the top bar, or, with the sidebar, at the top
+    // of the window over the middle of the page beside it.
+    readonly property real noticeCenter: contentLeft + (width - contentLeft) / 2
+    readonly property real noticeTop: {
+        var bar = (1 - sidebarProgress) * (1 - navigationCollapse)
+        return 10 - contentItem.y + bar * (navigationTopInset + navigationBarHeight)
+    }
+    // "Download complete", for a few seconds. It waits for a window that is not
+    // in front, and while the pointer is on it.
+    Item {
+        id: downloadToast
+        objectName: "downloadToast"
+        property string name: ""
+        property bool open: false
+        function show(what) { name = what; open = true; toastTimer.restart() }
+        z: 2002
+        x: Math.round(appRoot.noticeCenter - width / 2)
+        y: appRoot.noticeTop + (packImportPanel.visible ? packImportPanel.height + 10 : 0) - (glassTuning.reducedMotion ? 0 : 16 * (1 - opacity))
+        width: Math.min(appRoot.width - appRoot.contentLeft - 48, 420, toastRow.implicitWidth + 36); height: 60
+        opacity: open ? 1 : 0; visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: appRoot.tr("Download complete") + " " + name
+        Connections {
+            target: prismBridge
+            function onDownloadCompleted(name) { downloadToast.show(name) }
+            function onInterfaceFontInstalled() { downloadToast.show(appRoot.tr("Apple-style font (Inter + MiSans)") + " · " + appRoot.tr("Restart to apply")) }
+        }
+        Timer { id: toastTimer; interval: 4500; running: downloadToast.open && appRoot.active && !toastHover.hovered; onTriggered: downloadToast.open = false }
+        RoundedPanel { anchors.fill: parent; radius: 20; color: appRoot.popupSurface; rimWidth: 1; rimColor: appRoot.hairline }
+        RowLayout {
+            id: toastRow
+            anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 20; spacing: 12
+            Rectangle {
+                Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 14; color: appRoot.accent
+                SymbolImage { anchors.centerIn: parent; width: 15; height: 15; symbol: "checkmark"; tint: appRoot.accentButtonText }
+            }
+            Column {
+                Layout.fillWidth: true; Layout.preferredWidth: Math.ceil(Math.max(toastTitleSize.advanceWidth, toastNameSize.advanceWidth)) + 2; spacing: 2
+                TextMetrics { id: toastTitleSize; font: toastTitle.font; text: toastTitle.text }
+                TextMetrics { id: toastNameSize; font: toastName.font; text: toastName.text }
+                GlassText { id: toastTitle; width: parent.width; text: appRoot.tr("Download complete"); color: appRoot.ink; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                GlassText { id: toastName; width: parent.width; visible: !!text; text: downloadToast.name; color: appRoot.muted; font.pixelSize: 12; elide: Text.ElideRight; textFormat: Text.PlainText }
+            }
+        }
+        HoverHandler { id: toastHover }
+        TapHandler { onTapped: downloadToast.open = false }
+    }
+    // Under a QWidget dialog (ui/LauncherSkin.h), as under the window's own sheets.
+    SheetDim {
+        parent: appRoot.contentItem; z: 3000
+        anchors.fill: parent
+        opacity: prismBridge.dialogOpen ? 1 : 0; visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 120 } }
+    }
     Item {
         id: packImportPanel
         objectName: "packImportPanel"
         z: 2001; visible: appRoot.packImportNotice
-        anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 70
-        width: Math.min(440,appRoot.width-48); height: packImportContent.implicitHeight+32
+        x: appRoot.noticeCenter - width / 2; y: appRoot.noticeTop
+        width: Math.min(440,appRoot.width-appRoot.contentLeft-48); height: packImportContent.implicitHeight+32
         RoundedPanel { anchors.fill: parent; radius: 20; color: appRoot.popupSurface; rimWidth: 1; rimColor: appRoot.hairline }
         Column {
             id: packImportContent; x: 16; y: 16; width: parent.width-32; spacing: 10
@@ -10694,10 +15248,9 @@ ApplicationWindow {
             GlassText { width: parent.width; text: appRoot.packImportOverride ? appRoot.packImportMessage : prismBridge.status; color: appRoot.muted; font.pixelSize: 13; wrapMode: Text.Wrap; textFormat: Text.PlainText }
             RowLayout {
                 width: parent.width; spacing: 10
-                Rectangle {
+                GlassProgress {
                     visible: prismBridge.importingLocalPack
-                    Layout.fillWidth: true; Layout.preferredHeight: 4; radius: 2; color: appRoot.fieldFill
-                    Rectangle { width: parent.width*Math.max(0,Math.min(1,prismBridge.installProgress)); height: parent.height; radius: 2; color: appRoot.accent }
+                    Layout.fillWidth: true; indeterminate: prismBridge.installProgress <= 0; value: prismBridge.installProgress
                 }
                 Item { visible: !prismBridge.importingLocalPack; Layout.fillWidth: true }
                 ConnectionButton { glass: false; visible: prismBridge.importingLocalPack; enabled: prismBridge.canCancelInstall; text: appRoot.tr("Cancel"); onClicked: prismBridge.cancelInstall() }
@@ -10705,5 +15258,38 @@ ApplicationWindow {
             }
         }
     }
+
+    // Cold start animation, part three (startupEffect above draws it). While
+    // Splash.qml plays the first two parts above this window, the window draws
+    // nothing. Frontend.cpp calls startupSync once the interface is ready and
+    // the icon is complete: the window then shows the same icon as the splash,
+    // on the same clock. It closes the splash and calls startupReveal(): the
+    // wave sweeps the interface out from under the icon, which then goes.
+    // Nothing of the animation is left at the end.
+    function startupSync(seconds) {
+        if (startupDone || !startupScene) return
+        startupScene.showing = true
+        startupScene.play(seconds)
+    }
+    function startupReveal() {
+        if (startupDone) return
+        if (!startupScene) { startupDone = true; return }
+        startupScene.showing = true
+        startupScene.underSplash = false
+        startupScene.open()
+        startupSafety.start()
+    }
+    // The window's background, 4 x 4, while the animation runs: the wave reads
+    // its colours from it (startup.frag).
+    ShaderEffectSource {
+        id: startupTints
+        visible: false; width: 4; height: 4; textureSize: Qt.size(4, 4)
+        sourceItem: appRoot.startupDone ? null : backgroundLayer
+        live: true; smooth: true
+    }
+    // Should the animator's finished signal never arrive.
+    Timer { id: startupSafety; interval: 1500; onTriggered: appRoot.startupDone = true }
+    // Animation switched off, or Reduce motion: the window fades in.
+    OpacityAnimator { target: appRoot.contentItem; from: 0; to: 1; duration: 200; running: appRoot.startupKind === "fade" }
 
 }

@@ -22,6 +22,7 @@
 
 #include "PrismUpdater.h"
 #include "BuildConfig.h"
+#include "ui/LauncherSkin.h"
 #include "ui/dialogs/ProgressDialog.h"
 
 #include <iostream>
@@ -37,7 +38,6 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
-#include <QProgressDialog>
 #include <memory>
 
 #include "DesktopServices.h"
@@ -80,6 +80,7 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
     setOrganizationDomain(BuildConfig.LAUNCHER_DOMAIN);
     setApplicationName(BuildConfig.LAUNCHER_NAME + "Updater");
     setApplicationVersion(BuildConfig.printableVersionString() + "\n" + BuildConfig.GIT_COMMIT);
+    LauncherSkin::install();
 
     // Command line parsing
     QCommandLineParser parser;
@@ -538,9 +539,7 @@ void PrismUpdaterApp::moveAndFinishUpdate(const QDir& target)
 
     bool error = false;
 
-    QProgressDialog progress(tr("Installing from %1").arg(m_rootPath), "", 0, static_cast<int>(fileList.length()));
-    progress.setCancelButton(nullptr);
-    progress.setMinimumWidth(400);
+    LauncherSkin::Progress progress(tr("Installing update"), static_cast<int>(fileList.length()));
     progress.adjustSize();
     progress.show();
     QCoreApplication::processEvents();
@@ -1059,9 +1058,7 @@ void PrismUpdaterApp::backupAppDir()
         qFatal("Failed to write backup marker: %s", res.error().toUtf8().constData());
     }
 
-    QProgressDialog progress(tr("Backing up install at %1").arg(m_rootPath), "", 0, static_cast<int>(fileList.length()));
-    progress.setCancelButton(nullptr);
-    progress.setMinimumWidth(400);
+    LauncherSkin::Progress progress(tr("Backing up the current version"), static_cast<int>(fileList.length()));
     progress.adjustSize();
     progress.show();
     QCoreApplication::processEvents();

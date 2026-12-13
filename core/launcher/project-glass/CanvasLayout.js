@@ -6,35 +6,46 @@ function intersects(a, b, gap) {
            a.y < b.y + b.height + gap && a.y + a.height + gap > b.y
 }
 // Grow a compact frontier in all directions, without rows or column widths.
+// The places without sizes of their own are kept: more cards only add to them.
+var plainPlaces = [], plainGap = -1
 function spread(count, gap, sizes) {
     if (count <= 0) return []
-    var first=sizes && sizes[0] || {width:340,height:240}
-    var placed = [{x:-first.width/2, y:-first.height/2, width:first.width, height:first.height}]
+    var plain = !sizes || !sizes.slice(0, count).some(function(s) { return !!s })
+    if (!plain) return grow([], count, gap, sizes)
+    if (gap !== plainGap) { plainPlaces = []; plainGap = gap }
+    if (plainPlaces.length < count) plainPlaces = grow(plainPlaces, count, gap, null)
+    // Copies: callers move the rectangles they get.
+    return plainPlaces.slice(0, count).map(function(r) { return {x:r.x, y:r.y, width:r.width, height:r.height} })
+}
+function grow(placed, count, gap, sizes) {
+    if (!placed.length) {
+        var first=sizes && sizes[0] || {width:340,height:240}
+        placed.push({x:-first.width/2, y:-first.height/2, width:first.width, height:first.height})
+    }
     var widths = [252,228,264,236,248,220,256]
     var heights = [176,184,164,180,168,188,172]
     while (placed.length < count) {
         var rank=placed.length, custom=sizes && sizes[rank], w=custom?custom.width:widths[(rank-1)%widths.length], h=custom?custom.height:heights[(rank-1)%heights.length]
         var targetAngle=rank*2.399963229728653, best=null, bestScore=Infinity
         for (var i=0;i<placed.length;i++) {
-            var a=placed[i], candidates=[]
-            for (var k=0;k<5;k++) {
-                var t=k/4
-                var x=a.x+(a.width-w)*t, y=a.y+(a.height-h)*t
-                candidates.push({x:a.x+a.width+gap,y:y,width:w,height:h})
-                candidates.push({x:a.x-w-gap,y:y,width:w,height:h})
-                candidates.push({x:x,y:a.y+a.height+gap,width:w,height:h})
-                candidates.push({x:x,y:a.y-h-gap,width:w,height:h})
-            }
-            for (var c=0;c<candidates.length;c++) {
-                var r=candidates[c], fits=true
+            var a=placed[i]
+            for (var c=0;c<20;c++) {
+                // Five places along each side: right, left, below, above.
+                var t=(c>>2)/4, side=c&3
+                var x=side===0 ? a.x+a.width+gap : side===1 ? a.x-w-gap : a.x+(a.width-w)*t
+                var y=side===2 ? a.y+a.height+gap : side===3 ? a.y-h-gap : a.y+(a.height-h)*t
+                var cx=x+w/2, cy=y+h/2, distance=cx*cx+cy*cy
+                // The score is never below the distance, and only a better place is checked
+                // against every card: checking all of them took 0.4 s for 100 cards.
+                if (distance>=bestScore) continue
+                // Prefer nearby open edges, while rotating the growth direction.
+                var score=distance*(1+0.28*(1-Math.cos(Math.atan2(cy,cx)-targetAngle)))
+                if (score>=bestScore) continue
+                var r={x:x,y:y,width:w,height:h}, fits=true
                 for (var j=0;j<placed.length;j++) {
                     if (intersects(r,placed[j],gap-0.0001)) { fits=false; break }
                 }
-                if (!fits) continue
-                var cx=r.x+w/2, cy=r.y+h/2, distance=cx*cx+cy*cy
-                // Prefer nearby open edges, while rotating the growth direction.
-                var score=distance*(1+0.28*(1-Math.cos(Math.atan2(cy,cx)-targetAngle)))
-                if (score<bestScore) { bestScore=score; best=r }
+                if (fits) { bestScore=score; best=r }
             }
         }
         if (!best) throw new Error("No free edge for card")

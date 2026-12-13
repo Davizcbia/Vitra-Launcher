@@ -44,6 +44,33 @@
 #include "FileSystem.h"
 #include "java/JavaUtils.h"
 
+namespace {
+// Only the variables that decide whether Java can start go into the log; the
+// rest of the environment can hold credentials (API keys, tokens, e-mail
+// addresses), so it is counted, never written out.
+QStringList javaStartEnvironment(const QStringList& entries)
+{
+    static const QStringList relevant{ "PATH",          "PATHEXT",           "JAVA_HOME",       "JDK_HOME",
+                                       "JRE_HOME",      "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS",   "JDK_JAVA_OPTIONS",
+                                       "SYSTEMROOT",    "WINDIR",            "COMSPEC",         "TEMP",
+                                       "TMP",           "TMPDIR",            "LD_LIBRARY_PATH", "LD_PRELOAD",
+                                       "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH" };
+    QStringList shown;
+    int omitted = 0;
+    for (const QString& entry : entries) {
+        // Windows also lists per-drive entries such as "=C:=C:\dir": skip the leading '='.
+        const auto separator = entry.indexOf('=', 1);
+        const QString name = separator < 0 ? entry : entry.left(separator);
+        if (relevant.contains(name.toUpper()))
+            shown << entry;
+        else
+            ++omitted;
+    }
+    shown << QString("(%1 other variables not logged)").arg(omitted);
+    return shown;
+}
+}  // namespace
+
 JavaChecker::JavaChecker(QString path, QString args, int minMem, int maxMem, int permGen, int id)
     : m_path(std::move(path)), m_args(std::move(args)), m_minMem(minMem), m_maxMem(maxMem), m_permGen(permGen), m_id(id)
 {}
@@ -179,9 +206,9 @@ void JavaChecker::error(QProcess::ProcessError err)
     if (err == QProcess::FailedToStart) {
         qDebug() << "Java checker has failed to start:" << m_process->errorString();
         qDebug() << "Process environment:";
-        qDebug() << m_process->environment();
+        qDebug() << javaStartEnvironment(m_process->environment());
         qDebug() << "Native environment:";
-        qDebug() << QProcessEnvironment::systemEnvironment().toStringList();
+        qDebug() << javaStartEnvironment(QProcessEnvironment::systemEnvironment().toStringList());
         m_killTimer.stop();
 
         Result result = {

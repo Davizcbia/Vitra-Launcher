@@ -40,7 +40,11 @@ UpdateAvailableDialog::UpdateAvailableDialog(const QString& currentVersion,
     ui->headerLabel->setText(tr("A new version of %1 is available!").arg(launcherName));
     ui->versionAvailableLabel->setText(
         tr("Version %1 is now available - you have %2 . Would you like to download it now?").arg(availableVersion).arg(currentVersion));
-    ui->icon->setPixmap(QIcon::fromTheme("checkupdate").pixmap(64));
+    // The launcher's sheets have no icon: the text starts at their edge.
+    ui->icon->hide();
+    ui->verticalSpacer->changeSize(0, 0);
+    ui->horizontalLayout->setSpacing(0);
+    ui->mainLayout->setContentsMargins(0, 0, 0, 9);
 
     auto releaseNotesHtml = markdownToHTML(releaseNotes);
     ui->releaseNotes->setHtml(StringUtils::htmlListPatch(releaseNotesHtml));

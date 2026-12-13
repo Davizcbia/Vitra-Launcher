@@ -29,6 +29,8 @@ unique_qobject_ptr<SubTaskProgressBar> SubTaskProgressBar::create(QWidget* paren
 SubTaskProgressBar::SubTaskProgressBar(QWidget* parent) : QWidget(parent), ui(new Ui::SubTaskProgressBar)
 {
     ui->setupUi(this);
+    ui->verticalLayout->setContentsMargins(0, 6, 0, 6);
+    ui->verticalLayout->setSpacing(4);
 }
 SubTaskProgressBar::~SubTaskProgressBar()
 {

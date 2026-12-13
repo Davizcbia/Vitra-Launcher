@@ -42,7 +42,8 @@ foreach(_header_dir IN LISTS _qt_gui_headers _qt_core_headers)
 endforeach()
 target_compile_definitions(ThemeUiTest PRIVATE FRONTEND_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/.." NOMINMAX)
 qt_add_shaders(ThemeUiTest review_shaders PREFIX "/pgshaders" BASE "../shaders"
-    FILES ../shaders/continuousclip.frag ../shaders/sidebarglow.frag ../shaders/liquidglass.frag)
+    FILES ../shaders/continuousclip.frag ../shaders/continuousring.frag
+          ../shaders/sidebarglow.frag ../shaders/liquidglass.frag)
 qt_add_resources(ThemeUiTest review_art PREFIX "/qt/qml/ProjectGlass" BASE ".."
     FILES ../assets/default-account.svg ../assets/default-fabric.svg ../assets/default-neoforge.svg
           ../assets/default-quilt.svg ../assets/default-forge.png ../assets/default-vanilla.png ../assets/version-grass.png)

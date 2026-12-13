@@ -14,6 +14,10 @@ namespace Net::DownloadThrottle {
 
 inline constexpr int retryMs = 25;
 inline constexpr qint64 replyBufferBytes = 256 * 1024;
+// When a server closes the connection after its last byte, Qt drops what still
+// sits in its bounded buffers and the download fails. So the buffer opens for
+// the end of a file: that much is received at once, but still read at the limit.
+inline constexpr qint64 tailBytes = 4 * replyBufferBytes;
 
 struct Bucket {
     QElapsedTimer clock;

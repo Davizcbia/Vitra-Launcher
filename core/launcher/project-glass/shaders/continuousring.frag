@@ -21,9 +21,12 @@ void main() {
     // Straight edges: the plain distance to the nearest side.
     vec2 p = abs(qt_TexCoord0 * size - size * 0.5) - size * 0.5;
     d = max(d, max(p.x, p.y));
-    float aa = max(fwidth(d), 0.0001);
-    float inside = 1.0 - smoothstep(-0.5 * aa, 0.5 * aa, d);
-    float band = smoothstep(-ringWidth - 0.5 * aa, -ringWidth + 0.5 * aa, d);
+    // Edge coverage: a linear ramp one pixel wide across the contour, measured along the
+    // gradient (its length, not fwidth's |dx| + |dy|, which widened diagonal edges by up to
+    // 1.4x), so straight and curved parts are equally soft and a 1 px rim keeps one width.
+    float aa = max(length(vec2(dFdx(d), dFdy(d))), 0.0001);
+    float inside = clamp(0.5 - d / aa, 0.0, 1.0);
+    float band = clamp(0.5 + (d + ringWidth) / aa, 0.0, 1.0);
     // Premultiplied output.
     fragColor = vec4(ringColor.rgb * ringColor.a, ringColor.a) * (inside * band * qt_Opacity);
 }
