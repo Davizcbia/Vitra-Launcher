@@ -11939,13 +11939,17 @@ ApplicationWindow {
                 onSourceRectChanged: if (still) scheduleUpdate()
                 // As much of the page as the window shows anywhere along the slide.
                 readonly property real above: Math.max(appRoot.compactPageTop, appRoot.sidebarPageTop + appRoot.contentItem.y)
-                x: gliding ? downloadPage.x - 28 : appRoot.contentLeft
+                // From the window's left edge, so the cards scrolled under the sidebar show
+                // through its glass: it began at the sidebar's right edge, and the glass had
+                // nothing behind it (user, 2026-12-13).
+                readonly property real under: Math.ceil(sidebar.width)
+                x: gliding ? downloadPage.x - 28 - under : 0
                 y: gliding ? downloadPage.y - above : -appRoot.contentItem.y
-                width: gliding ? downloadPage.width + 56 : appRoot.width - appRoot.contentLeft
+                width: gliding ? downloadPage.width + 56 + under : appRoot.width
                 height: gliding ? above + downloadPage.height : appRoot.height
                 visible: active
                 sourceItem: active ? downloadPage : null
-                sourceRect: gliding ? Qt.rect(-28, -above, width, height) : Qt.rect(x - downloadPage.x, y - downloadPage.y, width, height)
+                sourceRect: gliding ? Qt.rect(-28 - under, -above, width, height) : Qt.rect(x - downloadPage.x, y - downloadPage.y, width, height)
                 textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio)), Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
                 live: active && !still; hideSource: active; smooth: true
             }
@@ -11963,8 +11967,8 @@ ApplicationWindow {
                 readonly property var view: appRoot.downloadShelvesShown ? shelfList : downloadList
                 opacity: Math.max(0, Math.min(1, (view.contentY - view.originY) / 40))
                 visible: downloadPage.visible && opacity > 0
-                x: appRoot.contentLeft; y: -appRoot.contentItem.y
-                width: appRoot.width - appRoot.contentLeft
+                x: 0; y: -appRoot.contentItem.y
+                width: appRoot.width
                 solidHeight: 0
                 fadeHeight: downloadToolbar.y + downloadSearchRow.y + downloadSearchRow.height + appRoot.contentItem.y + 14
                 height: fadeHeight
@@ -12802,6 +12806,8 @@ ApplicationWindow {
                             flickableDirection: Flickable.HorizontalFlick
                             boundsBehavior: Flickable.StopAtBounds
                             reuseItems: true; cacheBuffer: 0
+                            // Cards that scrolled on under the sidebar stay: its glass shows them.
+                            displayMarginBeginning: sidebar.visible ? Math.ceil(sidebar.width) : 0
                             model: shelfRows
                             delegate: downloadCardComponent
                             NumberAnimation { id: stripPage; target: strip; property: "contentX"; duration: glassTuning.reducedMotion ? 0 : 320; easing.type: Easing.OutCubic }
