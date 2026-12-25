@@ -5,6 +5,16 @@ function tr(text) { return qsTranslate("ProjectGlass", text) }
 
 var components = { Vanilla: "net.minecraft", Fabric: "net.fabricmc.fabric-loader", Forge: "net.minecraftforge", NeoForge: "net.neoforged", Quilt: "org.quiltmc.quilt-loader" }
 var projectTypes = { Mods: "mod", Shaders: "shader", "Resource packs": "resourcepack", Modpacks: "modpack" }
+// How long before a request that failed is sent again, in ms; -1: not again. Only what may
+// pass by itself: no connection (0), too many requests, a server's fault. again: how often it
+// already was; asked: the server's own wish (Retry-After), kept up to `most` seconds.
+function retryPause(status, again, asked, most) {
+    if (status && status !== 429 && status < 500) return -1
+    var pause = again > 0 ? 5000 : 1500
+    if (!asked) return pause
+    var seconds = /^\d+$/.test(asked) ? Number(asked) : (Date.parse(asked) - Date.now()) / 1000
+    return seconds > most ? -1 : Math.max(pause, seconds * 1000 || 0)
+}
 function array(value) { if (!Array.isArray(value)) throw new Error(tr("Unexpected response format")); return value }
 function indexVersions(data) { return array(data && data.versions) }
 function stamp(value) { var n = Date.parse(value || ""); return isNaN(n) ? 0 : n }
@@ -117,12 +127,17 @@ function projects(data, category) {
 // CurseForge: Minecraft game id 432; class ids per category; mod loader type ids.
 var curseForgeClasses = { Mods: 6, Shaders: 6552, "Resource packs": 12, Modpacks: 4471 }
 var curseForgeLoaders = { Forge: 1, Fabric: 4, Quilt: 5, NeoForge: 6 }
+// The search takes several loaders at once (as in FlameAPI::searchProjectsURL).
+function curseForgeLoaderFilter(loader) {
+    return loader === "Quilt" ? "&modLoaderTypes=" + encodeURIComponent("[" + curseForgeLoaders.Quilt + "," + curseForgeLoaders.Fabric + "]")
+                              : "&modLoaderType=" + curseForgeLoaders[loader]
+}
 function curseForgeSearchUrl(base, category, query, sort, offset, loader, categoryId, limit, game) {
     if (!curseForgeClasses[category]) throw new Error(tr("Unknown project category"))
     // sortField: 2 popularity, 3 last updated, 6 total downloads, 11 release date.
     var field = sort === "Newest" ? 11 : sort === "Updated" ? 3 : sort === "Most Downloaded" ? 6 : 2
     var url = base + "/mods/search?gameId=432&classId=" + curseForgeClasses[category] + "&searchFilter=" + encodeURIComponent(query) + "&sortField=" + field + "&sortOrder=desc&pageSize=" + (limit || 40) + "&index=" + offset
-    if (category === "Mods" && curseForgeLoaders[loader]) url += "&modLoaderType=" + curseForgeLoaders[loader]
+    if (category === "Mods" && curseForgeLoaders[loader]) url += curseForgeLoaderFilter(loader)
     if (categoryId > 0) url += "&categoryId=" + categoryId
     if (game) url += "&gameVersion=" + encodeURIComponent(game)
     return url
@@ -133,8 +148,12 @@ function curseForgeFilesUrl(base, projectId, category, loader, game) {
     return base + "/mods/" + encodeURIComponent(projectId) + "/files?pageSize=50&index=0&gameVersion=" + encodeURIComponent(game) +
         (wanted.length === 1 && curseForgeLoaders[loader] ? "&modLoaderType=" + curseForgeLoaders[loader] : "")
 }
+// Without the changelogs: every release's would make most of the answer (see loadChangelog).
+function modrinthAllVersionsUrl(base, projectId) {
+    return base + "/project/" + encodeURIComponent(projectId) + "/version?include_changelog=false"
+}
 function modrinthVersionsUrl(base, projectId, category, loader, game) {
-    return base + "/project/" + encodeURIComponent(projectId) + "/version?game_versions=" + encodeURIComponent(JSON.stringify([game])) +
+    return modrinthAllVersionsUrl(base, projectId) + "&game_versions=" + encodeURIComponent(JSON.stringify([game])) +
         (category === "Mods" ? "&loaders=" + encodeURIComponent(JSON.stringify(runsOn(loader))) : "")
 }
 function curseForgeProjects(data, category) {
@@ -188,19 +207,36 @@ function modrinthDependencies(data) {
         return { category: "Mods", provider: "Modrinth", projectId: p.id, slug: p.slug || "", name: p.title, detail: p.description || "", badge: "MOD", icon: p.icon_url || "" }
     })
 }
+// Qt's text items fetch every picture and style sheet a text names, also from a share on the
+// network, and take "< img" and "<&#105;mg" for tags as well. So HTML is put together again from
+// the tags and attributes that only set text, and any other "<" is a character.
+var textTags = /^(a|address|b|big|blockquote|br|center|cite|code|dd|del|dfn|div|dl|dt|em|font|h[1-6]|hr|i|ins|kbd|li|nobr|ol|p|pre|q|s|samp|small|span|strike|strong|sub|sup|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|var)$/i
+var textAttributes = /^(href|align|valign|color|bgcolor|face|size|width|height|border|cellpadding|cellspacing|colspan|rowspan|start|type|dir|style)$/i
+function textHtml(html) {
+    return html.replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+        .replace(/<(?:(\/?)([a-z][a-z0-9:-]*)([^<>]*)>)?/gi, function(m, end, name, rest) {
+            if (!name) return "&lt;"
+            if (!textTags.test(name)) return ""
+            var kept = ""
+            if (!end) rest.replace(/([a-z-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/gi, function(a, key, value) {
+                value = value.replace(/^["']|["']$/g, "").replace(/"/g, "&quot;")
+                if (textAttributes.test(key) && (key.toLowerCase() !== "style" || (/^[\w\s:;,.%#!()'-]*$/.test(value) && !/url|image/i.test(value))))
+                    kept += " " + key + '="' + value + '"'
+            })
+            return "<" + end + name + kept + ">"
+        })
+}
 // CurseForge descriptions are HTML; images and embeds would stretch the page.
 // Items and paragraphs that held only an image are dropped with it.
 function curseForgeDescription(html) {
-    return String(html || "")
-        .replace(/<(img|iframe|video|source)\b[^>]*>(<\/(iframe|video)>)?/gi, "")
+    return textHtml(String(html || ""))
         .replace(/<a\b[^>]*>\s*<\/a>/gi, "")
         .replace(/<li\b[^>]*>(\s|&nbsp;|<br\s*\/?>)*<\/li>/gi, "")
         .replace(/<p\b[^>]*>(\s|&nbsp;|<br\s*\/?>)*<\/p>/gi, "")
 }
 
-// A project description split into text and picture blocks: Qt's text
-// renderer does not load remote images, so pictures become Image items between
-// the text. Badges (shields and other small SVGs) are left out; an image
+// A project description split into text and picture blocks: the pictures become
+// NetPicture items between the text. Badges (shields and other small SVGs) are left out; an image
 // wrapped in a link is shown without the link.
 function descriptionImageUrl(tag) {
     var m = String(tag).match(/\bsrc\s*=\s*["']([^"']+)["']/i)
@@ -209,8 +245,35 @@ function descriptionImageUrl(tag) {
 function descriptionBadge(url) {
     return /shields\.io|badge|\.svg(\?|#|$)|bstats\.org|discord(app)?\.com\/api\/guilds/i.test(url)
 }
+// Code keeps its angle brackets (`/give <player>`): it is taken out before a description is
+// worked over, a marker holding each one's place. Leftmost first, as a Markdown reader goes:
+// a backtick in a comment or after a backslash opens nothing.
+var markdownCode = new RegExp([
+    "<!--[\\s\\S]*?-->",
+    "\\\\[\\s\\S]",
+    // A fenced block, also in a quote or a list; to the end of the text if it is never closed.
+    "^[ \\t>]*(?:(?:[-*+]|\\d+[.)])[ \\t]+)?(`{3,}|~{3,})[^\\n`]*$(?:[\\s\\S]*?\\n[ \\t>]*\\1[`~]*[ \\t]*$|[\\s\\S]*)",
+    // A code span, within its paragraph; ticks that nothing closes are passed over whole
+    // (trying each shorter run of them could take minutes on a hostile text).
+    "(`+)(?!`)(?:(?!\\n[ \\t]*\\n)[\\s\\S])*?[^`]\\2(?!`)",
+    "`+",
+    "<code\\b[^>]*>([\\s\\S]*?)</code>"
+].join("|"), "gim")
+function setCodeAside(markdown, kept) {
+    function keep(code) { kept.push(code); return "\u0002" + (kept.length - 1) + "\u0002" }
+    return String(markdown || "").replace(/[\u0001\u0002]/g, "").replace(/\r\n?/g, "\n").replace(markdownCode, function(m, fence, ticks, code) {
+        if (fence || ticks || m === "\\<") return keep(m)
+        if (m.charAt(0) === "\\" || m.charAt(0) === "`") return m
+        if (code === undefined) return "" // a comment
+        code = decodeEntities(code.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, ""))
+        return code.trim().length ? keep("`" + code + "`") : code
+    })
+}
+function putCodeBack(text, kept) {
+    return text.replace(/\u0002(\d+)\u0002/g, function(m, i) { return kept[Number(i)] })
+}
 function descriptionSegments(body, html) {
-    var images = [], text = String(body || "")
+    var images = [], kept = [], text = html ? String(body || "") : setCodeAside(body, kept)
     function token(url) {
         url = String(url || "").trim()
         if (!/^https?:\/\//i.test(url) || descriptionBadge(url)) return ""
@@ -218,9 +281,7 @@ function descriptionSegments(body, html) {
         return "\n\n\u0001" + (images.length - 1) + "\u0001\n\n"
     }
     if (!html) {
-        text = text.replace(/\r\n?/g, "\n")
-            .replace(/<!--[\s\S]*?-->/g, "")
-            .replace(/\[!\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)\]\([^)]*\)/g, function(m, url) { return token(url) })
+        text = text.replace(/\[!\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)\]\([^)]*\)/g, function(m, url) { return token(url) })
             .replace(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)/g, function(m, url) { return token(url) })
     }
     text = text.replace(/<a\b[^>]*>\s*(<img\b[^>]*>)\s*<\/a>/gi, function(m, tag) { return token(descriptionImageUrl(tag)) })
@@ -228,7 +289,7 @@ function descriptionSegments(body, html) {
     var parts = text.split(/\u0001(\d+)\u0001/), result = []
     for (var i = 0; i < parts.length; ++i) {
         if (i % 2) { result.push({ kind: "image", text: "", url: images[Number(parts[i])] }); continue }
-        var block = html ? curseForgeDescription(parts[i]) : modrinthDescription(parts[i])
+        var block = html ? curseForgeDescription(parts[i]) : putCodeBack(plainMarkdown(parts[i]), kept)
         var visible = html ? decodeEntities(block.replace(/<[^>]+>/g, "")).trim() : block.trim()
         if (visible.length) result.push({ kind: "text", text: block, url: "" })
     }
@@ -253,7 +314,7 @@ function htmlToMarkdown(html) {
         .replace(/<li\b[^>]*>/gi, "\n- ")
         .replace(/<\/?(p|div|center|ul|ol|table|tr|blockquote|section|article|hr)\b[^>]*>/gi, "\n\n")
         .replace(/<\/?[a-zA-Z][^>]*>/g, "")
-    return decodeEntities(text).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
+    return decodeText(text).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
 }
 function translationSource(text, html) {
     var links = []
@@ -287,26 +348,29 @@ function translationChunks(text, limit) {
     if (current.length) chunks.push(current)
     return chunks
 }
-// Google Translate's web endpoint: [[["translated","original",...],...],...].
-function parseTranslation(data) {
-    if (!Array.isArray(data) || !Array.isArray(data[0])) return null
-    return data[0].map(function(part) { return Array.isArray(part) && typeof part[0] === "string" ? part[0] : "" }).join("")
-}
-
 function decodeEntities(text) {
     return text.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
                .replace(/&quot;/g, "\"").replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&")
 }
+// The same for Markdown: an escaped tag ("&lt;player&gt;") stays text and is not read as one.
+function decodeText(text) { return decodeEntities(text.replace(/&lt;(?=[a-zA-Z\/!?])/g, "\\<")) }
 // Modrinth descriptions are Markdown with embedded HTML (details/summary,
 // badges, centred images). Qt's Markdown renderer splits lists and inline
-// code inside HTML blocks, leaving empty bullets and run-together text, and
-// it never loads remote images. Reduce the body to plain Markdown: details
+// code inside HTML blocks, leaving empty bullets and run-together text.
+// Reduce the body to plain Markdown: details
 // open with their summary as a bold heading, simple tags become Markdown,
 // images and image-only links and list items go, other tags are removed.
 function modrinthDescription(markdown) {
-    var text = String(markdown || "").replace(/\r\n?/g, "\n")
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    var kept = [], text = setCodeAside(markdown, kept)
+    return putCodeBack(plainMarkdown(text), kept)
+}
+// Markdown as a text item gets it: no tag and no picture in it, which the item would fetch (see
+// textHtml). A zero-width character parts "<" and "!" from what follows, in code too, as Qt may
+// not take for code what setCodeAside does.
+function inertMarkdown(text) { return String(text || "").replace(/<(?=[a-zA-Z\/!?])/g, "<\u200c").replace(/!(?=\[)/g, "!\u200c") }
+// The text with its code set aside.
+function plainMarkdown(text) {
+    text = text.replace(/!\[[^\]]*\]\([^)]*\)/g, "")
         .replace(/<(img|iframe|video|source|picture)\b[^>]*>(<\/(iframe|video|picture)>)?/gi, "")
         .replace(/<summary\b[^>]*>([\s\S]*?)<\/summary>/gi, function(m, title) { return "\n\n**" + title.trim() + "**\n\n" })
         .replace(/<\/?details\b[^>]*>/gi, "\n\n")
@@ -318,12 +382,13 @@ function modrinthDescription(markdown) {
         })
         .replace(/<(b|strong)\b[^>]*>([\s\S]*?)<\/\1>/gi, "**$2**")
         .replace(/<(i|em)\b[^>]*>([\s\S]*?)<\/\1>/gi, "*$2*")
-        .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, "`$1`")
         .replace(/<li\b[^>]*>/gi, "\n- ")
         .replace(/<\/?(p|div|center|ul|ol|table|tr|blockquote|section|article|hr)\b[^>]*>/gi, "\n\n")
+        .replace(/<(https?:\/\/[^\s<>]+)>/gi, "$1")
         .replace(/<\/?[a-zA-Z][^>]*>/g, "")
         .replace(/\[\s*\]\([^)]*\)/g, "")
-    text = decodeEntities(text)
+    // A picture written some other way ("![name][1]") leaves its name.
+    text = decodeText(text).replace(/!\[/g, "[")
     // Bullets left without content (they held only an image or a badge).
     text = text.split("\n").filter(function(line) { return !/^\s*([-*+]|\d+[.)])\s*$/.test(line) }).join("\n")
     return text.replace(/\n{3,}/g, "\n\n").trim()
@@ -344,13 +409,13 @@ function loaderRows(data, loader, game) {
         return { id: loader + ":" + v.version, loaderVersion: v.version, label: v.version, date: v.releaseTime || "", detail: date(v.releaseTime) + (v.recommended ? tr(" · Recommended") : ""), group: loader + tr(" · Minecraft ") + game, gameVersion: game, eligible: true }
     }).sort(newest)
 }
+function newestGame(games) { return games.reduce(function(a, b) { return compareGame(a, b) < 0 ? b : a }) }
 function projectRows(data, target, loader, category) {
     var wanted = runsOn(loader)
-    return array(data).filter(function(v) { return v.id && Array.isArray(v.game_versions) && v.game_versions.length }).map(function(v) {
-        var games = v.game_versions.slice().sort(function(a, b) { return -compareGame(a, b) })
-        var sameGame = !!target && games.indexOf(target) >= 0
+    var rows = array(data).filter(function(v) { return v.id && Array.isArray(v.game_versions) && v.game_versions.length }).map(function(v) {
+        var sameGame = !!target && v.game_versions.indexOf(target) >= 0
         var sameLoader = category !== "Mods" || (v.loaders || []).some(function(l) { return wanted.indexOf(l) >= 0 })
-        var game = sameGame ? target : games[0]
+        var game = sameGame ? target : newestGame(v.game_versions)
         var rank = sameGame ? (sameLoader ? 0 : 1) : 2
         var group = category === "Modpacks" ? tr("New instance · Minecraft ") + game : rank === 0 ? tr("Current instance · Minecraft ") + target : rank === 1 ? "Minecraft " + target + tr(" · Different loader") : "Minecraft " + game
         // Why this version cannot go into the target instance.
@@ -362,6 +427,13 @@ function projectRows(data, target, loader, category) {
         return { id: v.id, label: v.name || v.version_number || v.id, date: v.date_published || "", gameVersion: game, group: group, rank: rank, issue: issue, eligible: category === "Modpacks" || (sameGame && sameLoader), raw: v.raw || v, versionType: v.version_type || "release",
                  detail: date(v.date_published) + " · " + (v.loaders || []).join(", ") + " · " + (v.version_type || "release"),
                  versionNumber: v.version_number || "", files: v.files || [], dependencies: v.dependencies || [], gameVersions: v.game_versions, loaders: v.loaders || [],
-                 changelog: v.changelog || "", provider: v.raw ? "CurseForge" : "Modrinth" }
-    }).sort(function(a, b) { return a.rank - b.rank || (a.rank === 2 ? -compareGame(a.gameVersion, b.gameVersion) : 0) || newest(a, b) })
+                 provider: v.raw ? "CurseForge" : "Modrinth" }
+    })
+    // Game versions and dates are read once each, not in every comparison (a project can have a thousand versions).
+    var place = {}, time = {}
+    rows.forEach(function(r) { place[r.gameVersion] = 0; time[r.date] = stamp(r.date) })
+    Object.keys(place).sort(compareGame).forEach(function(game, i) { place[game] = i })
+    return rows.sort(function(a, b) {
+        return a.rank - b.rank || (a.rank === 2 ? place[b.gameVersion] - place[a.gameVersion] : 0) || time[b.date] - time[a.date] || b.label.localeCompare(a.label)
+    })
 }

@@ -26,12 +26,19 @@ int main(int argc,char **argv) {
         "-- MOD citresewn --\nDetails:\n\tMod File: citresewn.jar\n\tFailure message: Mod citresewn is incompatible with connector any\r\n"
         "\tMod Version: 0\n-- MOD other --\n\tFailure message: Mod citresewn is incompatible with connector any\n");
     const auto mods=analyze(conflict,{});
-    check(mods.kind==Kind::ModLoading,"mod loading failure");
+    check(mods.kind==Kind::IncompatibleMods,"incompatible mods");
     check(mods.issues==QStringList{"Mod citresewn is incompatible with connector any"},"issues are collected once");
     check(mods.conflictingMod=="citresewn","conflicting mod id");
 
     const auto missing=analyze(QStringLiteral("\tFailure message: Mod create requires flywheel 1.0 or above\n"),{});
     check(missing.kind==Kind::ModLoading && missing.conflictingMod.isEmpty(),"other failures name no mod to disable");
+
+    const QString forge=QStringLiteral("Missing or unsupported mandatory dependencies:\n\tMod ID: 'create', Requested by: 'addon', Expected range: '[6.0,)', Actual version: '%1'\n");
+    const auto absent=analyze({},forge.arg("[MISSING]"));
+    check(absent.kind==Kind::MissingMods && absent.missing.size()==1 && absent.missing.first().id=="create","a required mod is not there");
+    const auto older=analyze({},forge.arg("0.5.1"));
+    check(older.kind==Kind::ModLoading && older.missing.isEmpty() && older.issues.size()==1 && older.issues.first().contains("0.5.1"),"a mod in the wrong version is not missing");
+    check(analyze({},QStringLiteral("Mod ID: 'create', Requested by: 'addon'")).kind==Kind::MissingMods,"older Forge names no versions");
 
     check(analyze({},QStringLiteral("java.lang.OutOfMemoryError: Java heap space")).kind==Kind::OutOfMemory,"out of memory in the log");
     check(analyze(QStringLiteral("java.lang.IllegalStateException: boom"),{}).kind==Kind::Unknown,"unknown crash");
@@ -42,7 +49,7 @@ int main(int argc,char **argv) {
     QThread::msleep(20);
     check(diagnose(game.path(),QDateTime::currentDateTime().addSecs(60)).kind==Kind::Unknown,"a report from before the launch is ignored");
     const auto fresh=diagnose(game.path(),QDateTime::currentDateTime().addSecs(-60));
-    check(fresh.kind==Kind::ModLoading && QFileInfo(fresh.reportPath)==QFileInfo(report),"a report from this launch is read");
+    check(fresh.kind==Kind::IncompatibleMods && QFileInfo(fresh.reportPath)==QFileInfo(report),"a report from this launch is read");
     std::cout<<"LaunchDiagnosisTest passed\n";
     return 0;
 }

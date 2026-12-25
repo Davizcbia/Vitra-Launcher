@@ -514,6 +514,9 @@ void Request::downloadReadyRead()
 #ifdef LAUNCHER_APPLICATION
         const int limit = m_httpMethod == HttpMethod::Get ? APPLICATION->settings()->get("DownloadSpeedLimit").toInt() : 0;
         if (limit > 0) {
+            if (m_throttledReadPending) {
+                return;  // its turn comes
+            }
             const qint64 available = m_reply->bytesAvailable();
             if (available <= 0) {
                 return;
@@ -559,7 +562,9 @@ void Request::scheduleThrottledRead()
         return;
     }
     m_throttledReadPending = true;
-    QTimer::singleShot(DownloadThrottle::retryMs, this, [this] {
+    // Given back also when the request is gone before the timer fires.
+    QTimer::singleShot(DownloadThrottle::retryMs, this, [this, turn = std::make_shared<DownloadThrottle::Turn>()]() mutable {
+        turn.reset();
         m_throttledReadPending = false;
         if (m_reply && m_state == State::Running) {
             if (m_reply->isFinished()) {

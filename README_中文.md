@@ -9,52 +9,72 @@
 
 # Vitra Launcher
 
-一款采用液态玻璃界面的 Minecraft 启动器，基于 [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) 开发。在 macOS 27 上设计，同时提供 Windows 版本。
+一款采用液态玻璃界面的 Minecraft 启动器，基于 [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) 开发。在 macOS 27 上设计，同时提供 Windows 版本。代码由 Claude、ChatGPT 等 AI 编写。
 
-[English](README.md)
+**[下载 Windows 版](https://github.com/Davizcbia/Vitra-Launcher/releases/latest)** · [截图](#截图) · [问题和反馈](#问题和反馈) · [English](README.md)
 
-<p align="center"><img src="docs/screenshots/launch.webp" alt="启动页" /></p>
-<p align="center"><img src="docs/screenshots/download.webp" alt="下载页" /></p>
+<p align="center"><img src="docs/screenshots/zh/launch.webp" alt="启动页" /></p>
+<p align="center"><img src="docs/screenshots/zh/download.webp" alt="下载页" /></p>
 
 ## 功能
 
-- 液态玻璃界面：侧边栏、Dock 风格的启动栏，以及仿 iPadOS 设置的设置页
+**游戏**
+
 - 下载 Minecraft 各版本及 Fabric、Forge、NeoForge、Quilt
-- 按分类浏览 Modrinth 和 CurseForge 上的模组、资源包、光影包和整合包，一键安装合适的版本和前置
-- 启动前检查重复模组和缺少的前置，崩溃后说明可能的原因
-- 启动前自动备份存档，模组更新可以撤销
-- 从官方启动器、HMCL、PCL、MultiMC、Prism Launcher 和 CurseForge 导入实例
-- 实例画布：支持分组、自定义卡片大小和背景
-- 把本地 `.mrpack` 或 `.zip` 整合包拖进窗口即可创建实例
-- 主题（设置 → 外观 → 主题）：内置 Vitra 主题、Prism Bright 和 Dark，以及 Prism 的猫素材（Kitteh、Rory、Rory Flat、Teawie）；可保存自己的主题，导出为 `.vitra-theme.json` 分享（详见 [主题说明](THEMES_中文.md)）
-- 用一个滑块调节液态玻璃的通透程度，支持 HDR 输出，并为低配电脑提供性能模式
 - Microsoft 账户登录和离线游玩
-- 自动更新（Windows），有新版本时设置上会显示小红点
+- 启动前检查重复模组和缺少的前置，崩溃后说明可能的原因
+- 启动前自动备份存档
 - 可选：启动游戏前进行内存优化（Windows）
-- 英文和简体中文界面
+
+**模组和资源**
+
+- 按分类浏览 Modrinth 和 CurseForge 上的模组、资源包、光影包和整合包，一键安装合适的版本和前置
+- 更新模组，更新后也可以撤销
+- 把本地 `.mrpack` 或 `.zip` 整合包拖进窗口即可创建实例
+- 从官方启动器、HMCL、PCL、MultiMC、Prism Launcher 和 CurseForge 导入实例
+- 把介绍翻译成启动器的语言（使用 Google 翻译）
+
+**外观**
+
+- 液态玻璃界面：侧边栏、Dock 风格的启动栏，以及仿 iPadOS 设置的设置页
+- 用一个滑块调节液态玻璃的通透程度，支持浅色、深色和 HDR 输出（Windows）
+- 实例画布：支持分组、自定义卡片大小和背景
+- 使用自己的壁纸，或把多张图片做成幻灯片
+- 主题（设置 → 外观 → 主题）：内置 Vitra 主题、Prism Bright 和 Dark，以及 Prism 的猫素材（Kitteh、Rory、Rory Flat、Teawie）；可保存自己的主题，导出为 `.vitra-theme.json` 分享（详见 [主题说明](THEMES_中文.md)）
+
+**省资源，设置不丢**
+
+- **性能模式**适合显卡较弱的电脑，**极致性能**的内存占用最低
+- 设置和实例信息改了就自动保存
+- 自动更新（Windows），有新版本时设置上会显示小红点。更新中途被打断时，会接着完成或退回旧版
+- 十种界面语言：English、简体中文、繁體中文、日本語、한국어、Deutsch、Français、Español、Português (Brasil)、Русский。除英文和中文外都是机器翻译，欢迎指正
 
 ## 截图
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/sidebar.webp" alt="侧边栏" /><br /><b>侧边栏</b><br />所有页面和实例都在一处，可随时切换侧边栏或顶部栏。</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/browse-grid.webp" alt="按分类浏览" /><br /><b>按分类浏览</b><br />把一个分类展开成网格，只列出当前实例能用的内容。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/sidebar.webp" alt="侧边栏" /><br /><b>侧边栏</b><br />所有页面和实例都在一处，可随时切换侧边栏或顶部栏。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/light.webp" alt="浅色和深色" /><br /><b>浅色和深色</b><br />可以跟随系统，也可以固定成你喜欢的样子。</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/project.webp" alt="项目页" /><br /><b>项目页</b><br />画廊、介绍、更新日志和全部版本。</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/resource-packs.webp" alt="资源包、光影包、整合包" /><br /><b>资源包、光影包、整合包</b><br />用它们自己的图片展示。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/browse-grid.webp" alt="按分类浏览" /><br /><b>按分类浏览</b><br />把一个分类展开成网格，只列出当前实例能用的内容。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/resource-packs.webp" alt="资源包、光影包、整合包" /><br /><b>资源包、光影包、整合包</b><br />用它们自己的图片展示。</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/instance-mods.webp" alt="实例编辑器" /><br /><b>实例编辑器</b><br />开关、更新模组，也能撤销更新。</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/versions.webp" alt="Minecraft 版本" /><br /><b>Minecraft 版本</b><br />可搭配 Fabric、Forge、NeoForge 或 Quilt。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/project.webp" alt="项目页" /><br /><b>项目页</b><br />画廊、介绍、更新日志和全部版本。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/instance-mods.webp" alt="实例编辑器" /><br /><b>实例编辑器</b><br />开关、更新模组，也能撤销更新。改动会自动保存。</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/liquid-glass.webp" alt="液态玻璃滑块" /><br /><b>液态玻璃滑块</b><br />从通透到着色，预览实时变化。</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/themes.webp" alt="主题" /><br /><b>主题</b><br />使用内置主题，或保存、分享自己的主题。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/liquid-glass.webp" alt="液态玻璃滑块" /><br /><b>液态玻璃滑块</b><br />从通透到着色，预览实时变化。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/ultra.webp" alt="极致性能" /><br /><b>极致性能</b><br />用纯色面板代替玻璃，内存占用最低。</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/quick-switch.webp" alt="快速切换" /><br /><b>快速切换</b><br />在启动栏上直接换实例。</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/card-menu.webp" alt="卡片菜单" /><br /><b>卡片菜单</b><br />大小、背景、分组、导出和同步。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/slideshow.webp" alt="背景幻灯片" /><br /><b>背景幻灯片</b><br />选几张图片或整个文件夹，按顺序或随机播放。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/themes.webp" alt="主题" /><br /><b>主题</b><br />使用内置主题，或保存、分享自己的主题。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/quick-switch.webp" alt="快速切换" /><br /><b>快速切换</b><br />在启动栏上直接换实例。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/card-menu.webp" alt="卡片菜单" /><br /><b>卡片菜单</b><br />大小、背景、分组、导出和同步。</td>
   </tr>
 </table>
 
@@ -66,11 +86,26 @@
 2. 解压到任意文件夹。
 3. 运行 `VitraLauncher.exe`。
 
-这是便携版：实例、账户和设置都保存在这个文件夹里。1.1.0 及以后的版本会自动更新；1.0.0 需要手动换成新版本一次。
+需要 64 位 Windows。在 Windows 11 上开发和测试，Windows 10 没有测试过。
+
+程序没有代码签名，第一次运行时 Windows 可能提示“Windows 已保护你的电脑”。如果是从本页下载的，点 **更多信息 → 仍要运行**。
+
+这是便携版：实例、账户和设置都保存在这个文件夹里，其中包含登录信息，请不要把整个文件夹发给别人。1.1.0 及以后的版本会自动更新；1.0.0 需要手动换成新版本一次。
 
 ### macOS
 
-Mac 最新版本是 [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/releases/tag/1.4.1)。下载dmg文件，然后打开之后把启动器图标拖进application文件夹，第一次打开启动器需要进入系统设置-隐私与安全-仍要打开。
+Mac 最新版本是 [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/releases/tag/1.4.1)。打开 .dmg 文件，把启动器拖进“应用程序”文件夹。第一次打开时，需要到 系统设置 → 隐私与安全性，点 **仍要打开**。1.5 和 1.6 新增的功能，Mac 版暂时还没有。
+
+## 电脑较慢或内存较小？
+
+两个开关都在 **设置 → 外观** 里，液态玻璃滑块的下面：
+
+- **性能模式**：保留玻璃，但降低绘制精细度。滚动不流畅时可以打开。
+- **极致性能**：用纯色面板代替玻璃，只保留当前打开的页面。重启启动器后生效。
+
+## 问题和反馈
+
+欢迎用中文或英文提 [issue](https://github.com/Davizcbia/Vitra-Launcher/issues)。附上诊断报告会很有帮助：**设置 → 更新 → 导出诊断报告…** 会在你的电脑上保存一个 zip，不会发送任何内容。报告不含账户、存档和聊天记录，用户名、密钥、邮箱和服务器地址会被遮住。实例名称会保留，发出前请自己看一眼。
 
 ## 从源代码编译
 
@@ -98,13 +133,16 @@ brew install cmake ninja pkg-config extra-cmake-modules qt openjdk@17 cmark liba
 bash build_macos.sh
 ```
 
+1.6.0 的源码还没有在 macOS 上编译过。要编译 Mac 版，请从标签 [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/tree/1.4.1) 开始。
+
 ## 翻译
 
 界面文字在 `translation/Vitra 界面翻译.xlsx` 中。修改后运行 `python translation/build_translations.py`（需要 `openpyxl`），再重新编译。
 
 ## 已知问题
 
-- 尚未在 macOS 26 上测试。
+- 尚未在 macOS 26 和 Windows 10 上测试。
+- 强调色设为 **自动** 时，有些壁纸会得到偏灰的颜色，使当前标签不容易看清。可以在 **设置 → 外观** 里换一种强调色。
 - Windows 版沿用 macOS 的设计，部分材质效果与 macOS 原生版本不同。
 
 ## 许可与致谢

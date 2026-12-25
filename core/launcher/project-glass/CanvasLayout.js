@@ -166,7 +166,13 @@ function avoidOverlap(request,obstacles,gap) {
     var xs=[request.x],ys=[request.y]
     obstacles.forEach(function(o){xs.push(o.x-request.width-gap,o.x+o.width+gap);ys.push(o.y-request.height-gap,o.y+o.height+gap)})
     var best=null,score=Infinity
-    xs.forEach(function(x){ys.forEach(function(y){var r={x:x,y:y,width:request.width,height:request.height};if(obstacles.some(function(o){return intersects(r,o,gap-0.001)}))return;var d=(x-request.x)*(x-request.x)+(y-request.y)*(y-request.y);if(d<score){best=r;score=d}})})
+    // The distance first: only a nearer place is checked against every obstacle (all of them took seconds for 100 cards).
+    xs.forEach(function(x){ys.forEach(function(y){
+        var d=(x-request.x)*(x-request.x)+(y-request.y)*(y-request.y)
+        if(d>=score)return
+        var r={x:x,y:y,width:request.width,height:request.height}
+        if(!obstacles.some(function(o){return intersects(r,o,gap-0.001)})){best=r;score=d}
+    })})
     return best || request
 }
 

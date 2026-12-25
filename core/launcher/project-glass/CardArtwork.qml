@@ -21,8 +21,12 @@ Item {
     id: art
     property url source
     property var placement: ({})
-    // Optional decode size hint (the blurred glow needs few pixels).
-    property size decodeSize: Qt.size(-1, -1)
+    // The longest side the picture is needed at, in pixels; 0: worked out from what is drawn
+    // (the blurred glow asks for few).
+    property int edge: 0
+    // The canvas zooms up to this.
+    readonly property bool ultra: typeof ultraMode !== "undefined" && ultraMode
+    property real largestZoom: ultra ? 1 : 1.65
     clip: true
 
     readonly property var fits: ["fill", "fit", "stretch", "original"]
@@ -43,14 +47,24 @@ Item {
         : pictureTint.a > 0.99 ? pictureTint : Qt.tint("#1F1F1F", Qt.rgba(pictureTint.r, pictureTint.g, pictureTint.b, 0.45))
 
     Rectangle { anchors.fill: parent; color: art.baseColor; visible: art.needsBase }
-    Image {
+    NetPicture {
         id: picture
-        source: art.source
-        smooth: true; mipmap: true; asynchronous: true
+        address: String(art.source)
+        // In steps, so that resizing the card does not read the picture again; kept large
+        // enough never to be enlarged beyond its own pixels.
+        edge: {
+            if (art.edge > 0) return art.edge
+            var drawn = Math.max(naturalWidth, naturalHeight) * baseScale * art.userScale * Screen.devicePixelRatio * art.largestZoom
+            if (art.fit === "stretch") drawn = Math.max(art.width, art.height) * art.userScale * Screen.devicePixelRatio * art.largestZoom
+            var steps = art.ultra ? [128, 256, 384, 512, 768, 1024, 2048, 4096] : [512, 1024, 2048, 4096]
+            for (var i = 0; i < steps.length; ++i) if (drawn <= steps[i]) return steps[i]
+            return 0
+        }
         fillMode: Image.Stretch
-        sourceSize: art.decodeSize
-        readonly property real naturalWidth: Math.max(1, implicitWidth)
-        readonly property real naturalHeight: Math.max(1, implicitHeight)
+        // Its size in the file, whatever size it was read at.
+        readonly property size natural: address === "" ? Qt.size(1, 1) : pictures.naturalSize(address)
+        readonly property real naturalWidth: Math.max(1, natural.width)
+        readonly property real naturalHeight: Math.max(1, natural.height)
         readonly property real coverScale: Math.max(art.width / naturalWidth, art.height / naturalHeight)
         readonly property real fitScale: Math.min(art.width / naturalWidth, art.height / naturalHeight)
         readonly property real originalScale: art.width / 240

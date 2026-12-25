@@ -5,6 +5,7 @@
 // settings file (read in main.cpp) and takes effect after a restart.
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QDir>
 #include <QProcess>
 #include <QSettings>
 #include <QStringList>
@@ -48,11 +49,15 @@ inline void apply()
     else qunsetenv("QT_SCALE_FACTOR");
     qputenv("PG_INTERFACE_SCALE", "1");
 }
+// The folder the launcher was started in: a relative --dir counts from there,
+// and the core moves into the data folder.
+inline QString startFolder;
 // A restarted launcher waits for the previous process to exit first, or
 // that one would receive it as a second instance. Removes the two
 // arguments so the core's own parser never sees them.
 inline void waitForPrevious(int& argc, char** argv)
 {
+    startFolder = QDir::currentPath();
     for (int i = 1; i + 1 < argc; ++i) {
         if (std::strcmp(argv[i], "--pg-wait-pid") != 0) continue;
         const long pid = std::strtol(argv[i + 1], nullptr, 10);
@@ -70,12 +75,26 @@ inline void waitForPrevious(int& argc, char** argv)
         return;
     }
 }
-// Starts a new launcher that waits for this one, then quits this one.
+// Of the command line only the data folder: what it asked to launch, show or
+// import would happen a second time.
+inline QStringList dataFolderArguments(const QStringList& given)
+{
+    QStringList kept;
+    for (qsizetype i = 0; i < given.size(); ++i) {
+        const QString& argument = given[i];
+        if (argument == QLatin1String("--dir") || argument == QLatin1String("-d")) kept << argument << given.value(++i);
+        else if (argument.startsWith(QLatin1String("--dir=")) || argument.startsWith(QLatin1String("-d"))) kept << argument;
+    }
+    return kept;
+}
+// Starts a new launcher that waits for this one, then quits this one. The
+// caller makes sure that no game or installation is running.
 inline bool restart()
 {
-    QStringList arguments = QCoreApplication::arguments().mid(1);
+    QStringList arguments = dataFolderArguments(QCoreApplication::arguments().mid(1));
+    const QString folder = arguments.isEmpty() ? QString() : startFolder;
     arguments << QStringLiteral("--pg-wait-pid") << QString::number(QCoreApplication::applicationPid());
-    if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), arguments)) return false;
+    if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), arguments, folder)) return false;
     QCoreApplication::quit();
     return true;
 }

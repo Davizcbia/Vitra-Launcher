@@ -97,7 +97,7 @@
     </message>
     <message>
         <source>Custom</source>
-        <translation>風俗</translation>
+        <translation>自訂</translation>
     </message>
     <message>
         <source>Custom color</source>
@@ -117,7 +117,7 @@
     </message>
     <message>
         <source>Launch</source>
-        <translation>發射</translation>
+        <translation>啟動</translation>
     </message>
     <message>
         <source>System: </source>
@@ -256,12 +256,12 @@
         <translation>新增世界資料夾</translation>
     </message>
     <message>
-        <source>Delete instance configuration?</source>
-        <translation>刪除實例配置？</translation>
+        <source>Delete this instance?</source>
+        <translation>刪除此實例？</translation>
     </message>
     <message>
-        <source>The launcher configuration will be removed. Referenced files are kept.</source>
-        <translation>啟動器配置將會被刪除。保留引用的檔案。</translation>
+        <source>“%1” goes to the Recycle Bin with its worlds, mods and settings.</source>
+        <translation>「%1」會連同世界、模組和設定一起移到資源回收筒。</translation>
     </message>
     <message>
         <source>Stay open</source>
@@ -733,7 +733,7 @@
     </message>
     <message>
         <source>Restart to apply</source>
-        <translation>重啟即可應用</translation>
+        <translation>重新啟動後生效</translation>
     </message>
     <message>
         <source>Background</source>
@@ -3376,12 +3376,612 @@
         <translation>文字陰影</translation>
     </message>
     <message>
+        <source>HDR output</source>
+        <translation>HDR 輸出</translation>
+    </message>
+    <message>
+        <source>HDR · 16-bit · SDR white %1 nits</source>
+        <translation>HDR · 16 位元 · SDR 白色 %1 尼特</translation>
+    </message>
+    <message>
+        <source>HDR is off in Windows</source>
+        <translation>Windows 未開啟 HDR</translation>
+    </message>
+    <message>
+        <source>SDR content curve</source>
+        <translation>SDR 內容曲線</translation>
+    </message>
+    <message>
         <source>Spotlight-style download search</source>
         <translation>聚焦式下載搜尋列</translation>
     </message>
     <message>
+        <source>Gamma 2.2</source>
+        <translation>Gamma 2.2</translation>
+    </message>
+    <message>
+        <source>sRGB</source>
+        <translation>sRGB</translation>
+    </message>
+    <message>
+        <source>Performance mode</source>
+        <translation>效能模式</translation>
+    </message>
+    <message>
+        <source>Importing %1…</source>
+        <translation>正在匯入 %1…</translation>
+    </message>
+    <message>
+        <source>Could not copy the game folder.</source>
+        <translation>無法複製遊戲資料夾。</translation>
+    </message>
+    <message>
+        <source>Mods folder</source>
+        <translation>模組資料夾</translation>
+    </message>
+    <message>
+        <source>Start Again</source>
+        <translation>重新啟動</translation>
+    </message>
+    <message>
+        <source>This game needs Java %1</source>
+        <translation>此遊戲需要 Java %1</translation>
+    </message>
+    <message>
+        <source>%1 is a %2 mod</source>
+        <translation>%1 是 %2 模組</translation>
+    </message>
+    <message>
+        <source>%1 is installed %2 times</source>
+        <translation>%1 安裝了 %2 份</translation>
+    </message>
+    <message>
+        <source>%1 is missing</source>
+        <translation>缺少 %1</translation>
+    </message>
+    <message>
+        <source>Java %1 is set for this instance.</source>
+        <translation>此實例設定的是 Java %1。</translation>
+    </message>
+    <message>
+        <source>Needed by %1</source>
+        <translation>%1 需要它</translation>
+    </message>
+    <message>
+        <source>Use Java %1</source>
+        <translation>使用 Java %1</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>停用</translation>
+    </message>
+    <message>
+        <source>Keep Newest</source>
+        <translation>保留最新</translation>
+    </message>
+    <message>
+        <source>Check before starting</source>
+        <translation>啟動前檢查</translation>
+    </message>
+    <message>
+        <source>Ready to start</source>
+        <translation>可以啟動</translation>
+    </message>
+    <message>
+        <source>These would probably stop the game while it loads.</source>
+        <translation>這些問題很可能讓遊戲在載入時停止。</translation>
+    </message>
+    <message>
+        <source>Nothing found that would stop the game.</source>
+        <translation>沒有發現會讓遊戲停止的問題。</translation>
+    </message>
+    <message>
+        <source>Start Anyway does not ask again until the mods change.</source>
+        <translation>選擇「仍要啟動」後，模組變動前不再詢問。</translation>
+    </message>
+    <message>
+        <source>Start Anyway</source>
+        <translation>仍要啟動</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>啟動</translation>
+    </message>
+    <message>
+        <source>Choose a launcher or instance folder</source>
+        <translation>選擇啟動器或實例資料夾</translation>
+    </message>
+    <message>
+        <source>No instances found in this folder.</source>
+        <translation>此資料夾中沒有找到實例。</translation>
+    </message>
+    <message>
+        <source>MultiMC / Prism</source>
+        <translation>MultiMC / Prism</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL (isolated)</source>
+        <translation>官方 / HMCL / PCL（版本隔離）</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL</source>
+        <translation>官方 / HMCL / PCL</translation>
+    </message>
+    <message>
+        <source>Import from Another Launcher</source>
+        <translation>從其他啟動器匯入</translation>
+    </message>
+    <message>
+        <source>Instances of the official launcher, HMCL, PCL, MultiMC, Prism and the CurseForge app. Mods, worlds, packs and settings are copied; the originals stay as they are.</source>
+        <translation>支援官方啟動器、HMCL、PCL、MultiMC、Prism 和 CurseForge 的實例。模組、世界、資源包和設定會被複製，原檔案保持不變。</translation>
+    </message>
+    <message>
+        <source>No other launcher found in the usual places. Choose its folder below.</source>
+        <translation>常用位置沒有找到其他啟動器，請在下方選擇它的資料夾。</translation>
+    </message>
+    <message>
+        <source>%1 mods</source>
+        <translation>%1 個模組</translation>
+    </message>
+    <message>
+        <source>%1 worlds</source>
+        <translation>%1 個世界</translation>
+    </message>
+    <message>
+        <source>Choose Folder…</source>
+        <translation>選擇資料夾…</translation>
+    </message>
+    <message>
+        <source>Import (%1)</source>
+        <translation>匯入（%1）</translation>
+    </message>
+    <message>
+        <source>World Backups</source>
+        <translation>世界備份</translation>
+    </message>
+    <message>
+        <source>Worlds changed since their last backup are saved before each launch. %1 kept per world.</source>
+        <translation>每次啟動前，備份自上次備份以來有變動的世界。每個世界保留 %1 份。</translation>
+    </message>
+    <message>
+        <source>Automatic backups are off (Settings › Before launching).</source>
+        <translation>自動備份已關閉（設定 › 啟動前）。</translation>
+    </message>
+    <message>
+        <source>Backing up worlds…</source>
+        <translation>正在備份世界…</translation>
+    </message>
+    <message>
+        <source>No backups yet.</source>
+        <translation>還沒有備份。</translation>
+    </message>
+    <message>
+        <source>The world as it is now is backed up first.</source>
+        <translation>會先備份世界目前的狀態。</translation>
+    </message>
+    <message>
+        <source>before a restore</source>
+        <translation>還原前</translation>
+    </message>
+    <message>
+        <source>Restore Now</source>
+        <translation>立即還原</translation>
+    </message>
+    <message>
+        <source>Open Folder</source>
+        <translation>開啟資料夾</translation>
+    </message>
+    <message>
+        <source>Backing Up…</source>
+        <translation>正在備份…</translation>
+    </message>
+    <message>
+        <source>Back Up Now</source>
+        <translation>立即備份</translation>
+    </message>
+    <message>
+        <source>Undo the last update?</source>
+        <translation>復原上次更新？</translation>
+    </message>
+    <message>
+        <source>%1 files updated on %2 go back to their previous version. The new files are moved to the Trash.</source>
+        <translation>%2 更新的 %1 個檔案會回到之前的版本，新檔案移到資源回收筒。</translation>
+    </message>
+    <message>
+        <source>Undo Update</source>
+        <translation>復原更新</translation>
+    </message>
+    <message>
+        <source>Not found on Modrinth: %1</source>
+        <translation>Modrinth 上找不到：%1</translation>
+    </message>
+    <message>
+        <source>Missing mods installed</source>
+        <translation>已安裝缺少的模組</translation>
+    </message>
+    <message>
+        <source>Looking up %1…</source>
+        <translation>正在尋找 %1…</translation>
+    </message>
+    <message>
+        <source>Installing %1…</source>
+        <translation>正在安裝 %1…</translation>
+    </message>
+    <message>
+        <source>Loading changelog…</source>
+        <translation>正在載入更新日誌…</translation>
+    </message>
+    <message>
+        <source>Backups</source>
+        <translation>備份</translation>
+    </message>
+    <message>
+        <source>Restore default icon</source>
+        <translation>恢復預設圖示</translation>
+    </message>
+    <message>
+        <source>Download categories as a menu</source>
+        <translation>下載分類顯示為選單</translation>
+    </message>
+    <message>
+        <source>Download cards</source>
+        <translation>下載卡片</translation>
+    </message>
+    <message>
+        <source>Download list density</source>
+        <translation>下載清單密度</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>寬鬆</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>緊湊</translation>
+    </message>
+    <message>
+        <source>Bold text</source>
+        <translation>粗體文字</translation>
+    </message>
+    <message>
+        <source>Before launching</source>
+        <translation>啟動前</translation>
+    </message>
+    <message>
+        <source>Check mods before launching</source>
+        <translation>啟動前檢查模組</translation>
+    </message>
+    <message>
+        <source>Back up worlds before launching</source>
+        <translation>啟動前備份世界</translation>
+    </message>
+    <message>
+        <source>Backups kept per world</source>
+        <translation>每個世界保留的備份數</translation>
+    </message>
+    <message>
+        <source>The check looks for mods made for another loader, mods installed twice, required mods that are missing and a Java that does not fit, and offers to fix them. Only worlds changed since their last backup are saved; the instance editor's Worlds › Backups restores them.</source>
+        <translation>檢查會找出給其他載入器的模組、重複安裝的模組、缺少的前置模組和不符的 Java，並提供修復。只備份自上次備份以來有變動的世界；可在實例編輯器的「世界 › 備份」中還原。</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>清單</translation>
+    </message>
+    <message>
+        <source>Cards</source>
+        <translation>卡片</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>收藏</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>顯示全部</translation>
+    </message>
+    <message>
+        <source>No favorites here yet · Star a project to keep it for later</source>
+        <translation>這裡還沒有收藏 · 點星號把專案留到以後</translation>
+    </message>
+    <message>
+        <source>Remove from Favorites</source>
+        <translation>取消收藏</translation>
+    </message>
+    <message>
+        <source>Add to Favorites</source>
+        <translation>加入收藏</translation>
+    </message>
+    <message>
+        <source>Import from launcher…</source>
+        <translation>從其他啟動器匯入…</translation>
+    </message>
+    <message>
+        <source>Check the mods before starting</source>
+        <translation>啟動前請檢查模組</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up. Starting anyway.</source>
+        <translation>有世界備份失敗，仍然啟動。</translation>
+    </message>
+    <message>
+        <source>Worlds backed up</source>
+        <translation>世界已備份</translation>
+    </message>
+    <message>
+        <source>Launch cancelled</source>
+        <translation>已取消啟動</translation>
+    </message>
+    <message>
+        <source>This instance now uses Java %1</source>
+        <translation>此實例現在使用 Java %1</translation>
+    </message>
+    <message>
+        <source>Java %1 will be downloaded when the game starts</source>
+        <translation>遊戲啟動時會下載 Java %1</translation>
+    </message>
+    <message>
+        <source>Could not change the mod files. Open the mods folder to fix them by hand.</source>
+        <translation>無法修改模組檔案，請開啟模組資料夾手動處理。</translation>
+    </message>
+    <message>
+        <source>Game crashed.</source>
+        <translation>遊戲當機了。</translation>
+    </message>
+    <message>
+        <source>The game crashed</source>
+        <translation>遊戲當機了</translation>
+    </message>
+    <message>
+        <source>Required mods are missing</source>
+        <translation>缺少前置模組</translation>
+    </message>
+    <message>
+        <source>%1, needed by %2</source>
+        <translation>%1（%2 需要）</translation>
+    </message>
+    <message>
+        <source>Install these mods, or remove the mods that need them:</source>
+        <translation>請安裝這些模組，或移除需要它們的模組：</translation>
+    </message>
+    <message>
+        <source>Install %1</source>
+        <translation>安裝 %1</translation>
+    </message>
+    <message>
+        <source>Install missing mods</source>
+        <translation>安裝缺少的模組</translation>
+    </message>
+    <message>
+        <source>Two mods cannot be used together</source>
+        <translation>有兩個模組不能一起使用</translation>
+    </message>
+    <message>
+        <source>%1 does not work with another installed mod.</source>
+        <translation>%1 與另一個已安裝的模組不相容。</translation>
+    </message>
+    <message>
+        <source>A mod is installed twice</source>
+        <translation>有模組安裝了兩份</translation>
+    </message>
+    <message>
+        <source>Keep one copy of each mod. The newest file is kept, the others are disabled.</source>
+        <translation>每個模組只留一份：保留最新的檔案，其餘停用。</translation>
+    </message>
+    <message>
+        <source>Keep the newest %1 and start again</source>
+        <translation>保留最新的 %1 並重新啟動</translation>
+    </message>
+    <message>
+        <source>Keep the newest copy and start again</source>
+        <translation>保留最新的一份並重新啟動</translation>
+    </message>
+    <message>
+        <source>Some mods are for another loader</source>
+        <translation>有模組是給其他載入器的</translation>
+    </message>
+    <message>
+        <source>These files do not work with %1:</source>
+        <translation>這些檔案不能在 %1 上使用：</translation>
+    </message>
+    <message>
+        <source>Disable them and start again</source>
+        <translation>停用它們並重新啟動</translation>
+    </message>
+    <message>
+        <source>A mod could not change the game</source>
+        <translation>有模組無法修改遊戲</translation>
+    </message>
+    <message>
+        <source>The mods cannot load together</source>
+        <translation>這些模組無法一起載入</translation>
+    </message>
+    <message>
+        <source>A mod failed while the game was loading.</source>
+        <translation>遊戲載入時有模組出錯。</translation>
+    </message>
+    <message>
+        <source>This game needs another Java</source>
+        <translation>此遊戲需要其他版本的 Java</translation>
+    </message>
+    <message>
+        <source>A mod or the game needs Java %1.</source>
+        <translation>某個模組或遊戲本身需要 Java %1。</translation>
+    </message>
+    <message>
+        <source>Use Java %1 and start again</source>
+        <translation>使用 Java %1 並重新啟動</translation>
+    </message>
+    <message>
+        <source>The game ran out of memory</source>
+        <translation>遊戲記憶體不足</translation>
+    </message>
+    <message>
+        <source>%1 MiB is allocated now.</source>
+        <translation>目前分配了 %1 MiB。</translation>
+    </message>
+    <message>
+        <source>Allocate %1 GB and start again</source>
+        <translation>分配 %1 GB 並重新啟動</translation>
+    </message>
+    <message>
+        <source>This computer has no more memory to give. Remove some mods or lower the render distance.</source>
+        <translation>這台電腦沒有更多記憶體可分配了，請移除一些模組或調低顯示距離。</translation>
+    </message>
+    <message>
+        <source>Not enough free memory for the game</source>
+        <translation>可用記憶體不足，無法啟動遊戲</translation>
+    </message>
+    <message>
+        <source>The game asked for %1 MiB, more than this computer has free now.</source>
+        <translation>遊戲要求 %1 MiB，超過這台電腦目前的可用記憶體。</translation>
+    </message>
+    <message>
+        <source>The graphics driver stopped the game</source>
+        <translation>顯示卡驅動程式讓遊戲停止了</translation>
+    </message>
+    <message>
+        <source>Update the graphics driver. On a laptop, make sure the game uses the dedicated graphics.</source>
+        <translation>請更新顯示卡驅動程式。筆記型電腦請確認遊戲使用的是獨立顯示卡。</translation>
+    </message>
+    <message>
+        <source>NeoForge stopped at the same startup timing fault twice</source>
+        <translation>NeoForge 連續兩次在同一啟動時序錯誤處停止</translation>
+    </message>
+    <message>
+        <source>Start again</source>
+        <translation>重新啟動</translation>
+    </message>
+    <message>
+        <source>Java could not start the game</source>
+        <translation>Java 無法啟動遊戲</translation>
+    </message>
+    <message>
+        <source>No known cause was found. The crash report says what the game was doing.</source>
+        <translation>沒有找到已知原因。當機報告記錄了遊戲當時在做什麼。</translation>
+    </message>
+    <message>
+        <source>Crash report</source>
+        <translation>當機報告</translation>
+    </message>
+    <message>
+        <source>Game log</source>
+        <translation>遊戲日誌</translation>
+    </message>
+    <message>
+        <source>Java crash log</source>
+        <translation>Java 當機日誌</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up.</source>
+        <translation>有世界無法備份。</translation>
+    </message>
+    <message>
+        <source>This instance has no worlds yet.</source>
+        <translation>此實例還沒有世界。</translation>
+    </message>
+    <message>
+        <source>Backed up 1 world.</source>
+        <translation>已備份 1 個世界。</translation>
+    </message>
+    <message>
+        <source>Backed up %1 worlds.</source>
+        <translation>已備份 %1 個世界。</translation>
+    </message>
+    <message>
+        <source>Close the game before restoring a world.</source>
+        <translation>請先關閉遊戲再還原世界。</translation>
+    </message>
+    <message>
+        <source>World restored</source>
+        <translation>世界已還原</translation>
+    </message>
+    <message>
+        <source>Close the game before undoing an update.</source>
+        <translation>請先關閉遊戲再復原更新。</translation>
+    </message>
+    <message>
+        <source>The last update was undone</source>
+        <translation>已復原上次更新</translation>
+    </message>
+    <message>
+        <source>Some files could not be put back</source>
+        <translation>有些檔案無法還原</translation>
+    </message>
+    <message>
+        <source>Finish the current installation before importing.</source>
+        <translation>請等目前的安裝完成後再匯入。</translation>
+    </message>
+    <message>
+        <source>Imported 1 instance</source>
+        <translation>已匯入 1 個實例</translation>
+    </message>
+    <message>
+        <source>Imported %1 instances</source>
+        <translation>已匯入 %1 個實例</translation>
+    </message>
+    <message>
+        <source>Imported %1, could not import: %2</source>
+        <translation>已匯入 %1，無法匯入：%2</translation>
+    </message>
+    <message>
+        <source>Importing %1 (%2 of %3)…</source>
+        <translation>正在匯入 %1（%2/%3）…</translation>
+    </message>
+    <message>
+        <source>This backup is not available.</source>
+        <translation>此備份無法使用。</translation>
+    </message>
+    <message>
+        <source>Could not back up the current world first.</source>
+        <translation>無法先備份目前的世界。</translation>
+    </message>
+    <message>
+        <source>Could not move the current world aside.</source>
+        <translation>無法移開目前的世界。</translation>
+    </message>
+    <message>
+        <source>Could not unpack the backup.</source>
+        <translation>無法解壓縮備份。</translation>
+    </message>
+    <message>
+        <source>Favorited</source>
+        <translation>已收藏</translation>
+    </message>
+    <message>
+        <source>Favorite</source>
+        <translation>收藏</translation>
+    </message>
+    <message>
+        <source>1 mod</source>
+        <translation>1 個模組</translation>
+    </message>
+    <message>
+        <source>1 world</source>
+        <translation>1 個世界</translation>
+    </message>
+    <message>
+        <source>Startup animation</source>
+        <translation>啟動動畫</translation>
+    </message>
+    <message>
         <source>Use startup animation</source>
         <translation>使用啟動動畫</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>視窗</translation>
+    </message>
+    <message>
+        <source>Home cards</source>
+        <translation>主頁卡片</translation>
+    </message>
+    <message>
+        <source>Download page</source>
+        <translation>下載頁</translation>
+    </message>
+    <message>
+        <source>Memory and Java</source>
+        <translation>記憶體與 Java</translation>
     </message>
     <message>
         <source>Popular</source>
@@ -3638,6 +4238,250 @@
     <message>
         <source>Show Details…</source>
         <translation>顯示詳細資料…</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed. The instance is back as it was before.</source>
+        <translation>同步 %1 時啟動器被關閉，同步中斷。此實例已恢復原狀。</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed, and not everything could be put back. This is tried again at the next start.</source>
+        <translation>同步 %1 時啟動器被關閉，同步中斷，且有內容未能恢復。下次啟動時會再試。</translation>
+    </message>
+    <message>
+        <source>Not saved yet. Trying again…</source>
+        <translation>尚未儲存，正在重試…</translation>
+    </message>
+    <message>
+        <source>This picture can’t be read or copied. The background stays as it is.</source>
+        <translation>無法讀取或複製此圖片，背景保持不變。</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.webp *.bmp)</source>
+        <translation>圖片 (*.png *.jpg *.jpeg *.webp *.bmp)</translation>
+    </message>
+    <message>
+        <source>Choose pictures</source>
+        <translation>選擇圖片</translation>
+    </message>
+    <message>
+        <source>Choose a folder with pictures</source>
+        <translation>選擇圖片資料夾</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report</source>
+        <translation>匯出診斷報告</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>Zip 檔案 (*.zip)</translation>
+    </message>
+    <message>
+        <source>Diagnostic report</source>
+        <translation>診斷報告</translation>
+    </message>
+    <message>
+        <source>The report could not be saved:</source>
+        <translation>無法儲存報告：</translation>
+    </message>
+    <message>
+        <source>Saved. Nothing has been sent: pass the file on yourself.</source>
+        <translation>已儲存。沒有傳送任何內容，請自行把檔案交給需要的人。</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>已儲存</translation>
+    </message>
+    <message>
+        <source>Slideshow</source>
+        <translation>投影片</translation>
+    </message>
+    <message>
+        <source>Ultra Performance</source>
+        <translation>極致效能</translation>
+    </message>
+    <message>
+        <source>Settings for glass, glow and HDR are hidden while this is on, and keep their values.</source>
+        <translation>開啟時會隱藏玻璃、光暈和 HDR 的設定，它們的值會保留。</translation>
+    </message>
+    <message>
+        <source>Uses the least memory: no Liquid Glass, glow, HDR or start-up animation, and only the open page is kept.</source>
+        <translation>記憶體占用最低：沒有 Liquid Glass、光暈、HDR 和啟動動畫，只保留開啟的頁面。</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report…</source>
+        <translation>匯出診斷報告…</translation>
+    </message>
+    <message>
+        <source>Preparing…</source>
+        <translation>正在準備…</translation>
+    </message>
+    <message>
+        <source>For finding a fault: the launcher's logs and settings, this computer's graphics and memory, and which card pictures can be read. Names, addresses and keys are left out, and so are accounts, worlds and pictures. It is only saved on this computer; nothing is sent.</source>
+        <translation>用於查找故障：包含啟動器的日誌和設定、這台電腦的顯示卡和記憶體資訊，以及哪些卡片圖片可以讀取。不含名稱、位址和金鑰，也不含帳號、世界和圖片。只儲存在這台電腦上，不會傳送任何內容。</translation>
+    </message>
+    <message>
+        <source>Choose pictures…</source>
+        <translation>選擇圖片…</translation>
+    </message>
+    <message>
+        <source>Choose folder…</source>
+        <translation>選擇資料夾…</translation>
+    </message>
+    <message>
+        <source>No pictures chosen yet: the background stays as it is.</source>
+        <translation>還沒有選擇圖片，背景保持不變。</translation>
+    </message>
+    <message>
+        <source>%1 pictures</source>
+        <translation>%1 張圖片</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>上一張</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>下一張</translation>
+    </message>
+    <message>
+        <source>No pictures found here now. The last one stays.</source>
+        <translation>這裡現在沒有圖片，保留最後一張。</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1/%2</translation>
+    </message>
+    <message>
+        <source>Include subfolders</source>
+        <translation>包含子資料夾</translation>
+    </message>
+    <message>
+        <source>Change every</source>
+        <translation>更換間隔</translation>
+    </message>
+    <message>
+        <source>1 minute</source>
+        <translation>1 分鐘</translation>
+    </message>
+    <message>
+        <source>5 minutes</source>
+        <translation>5 分鐘</translation>
+    </message>
+    <message>
+        <source>10 minutes</source>
+        <translation>10 分鐘</translation>
+    </message>
+    <message>
+        <source>30 minutes</source>
+        <translation>30 分鐘</translation>
+    </message>
+    <message>
+        <source>1 hour</source>
+        <translation>1 小時</translation>
+    </message>
+    <message>
+        <source>6 hours</source>
+        <translation>6 小時</translation>
+    </message>
+    <message>
+        <source>1 day</source>
+        <translation>1 天</translation>
+    </message>
+    <message>
+        <source>Each start</source>
+        <translation>每次啟動</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>順序</translation>
+    </message>
+    <message>
+        <source>By name</source>
+        <translation>依名稱</translation>
+    </message>
+    <message>
+        <source>Newest first</source>
+        <translation>最新在前</translation>
+    </message>
+    <message>
+        <source>Oldest first</source>
+        <translation>最舊在前</translation>
+    </message>
+    <message>
+        <source>Random</source>
+        <translation>隨機</translation>
+    </message>
+    <message>
+        <source>As chosen</source>
+        <translation>依選擇順序</translation>
+    </message>
+    <message>
+        <source>Pause on battery power</source>
+        <translation>使用電池時暫停</translation>
+    </message>
+    <message>
+        <source>Next background</source>
+        <translation>下一張背景</translation>
+    </message>
+    <message>
+        <source>Other instances use files of this one: %1</source>
+        <translation>其他實例正在使用此實例的檔案：%1</translation>
+    </message>
+    <message>
+        <source>Could not move the instance to the Recycle Bin. Close the programs that use its files and try again.</source>
+        <translation>無法將實例移到資源回收筒。請關閉正在使用其檔案的程式後再試。</translation>
+    </message>
+    <message>
+        <source>Moved to the Recycle Bin: %1</source>
+        <translation>已移到資源回收筒：%1</translation>
+    </message>
+    <message>
+        <source>instance</source>
+        <translation>實例</translation>
+    </message>
+    <message>
+        <source>Close the game and finish installations first.</source>
+        <translation>請先關閉遊戲並等待安裝完成。</translation>
+    </message>
+    <message>
+        <source>The instance settings could not be saved. The instance's folder may be read-only, or the disk may be full.</source>
+        <translation>無法儲存實例設定。實例資料夾可能是唯讀的，或者磁碟已滿。</translation>
+    </message>
+    <message>
+        <source>The update was not started: the current versions could not be saved first.</source>
+        <translation>未開始更新：無法先儲存目前的版本。</translation>
+    </message>
+    <message>
+        <source>Close the game before backing up its worlds.</source>
+        <translation>請先關閉遊戲再備份世界。</translation>
+    </message>
+    <message>
+        <source>The previous world is still in the saves folder: %1</source>
+        <translation>之前的世界仍在 saves 資料夾中：%1</translation>
+    </message>
+    <message>
+        <source>The Quick Download card is hidden. “Show Quick Download cards” brings it back.</source>
+        <translation>快速下載卡片會被隱藏，可用「顯示快速下載卡」恢復。</translation>
+    </message>
+    <message>
+        <source>Looking for other launchers…</source>
+        <translation>正在尋找其他啟動器…</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached, so some of these files may be there after all.</source>
+        <translation>無法連線 Modrinth 或 CurseForge，因此其中一些檔案可能其實可以下載。</translation>
+    </message>
+    <message>
+        <source>This name is already used by the launcher. Choose another one.</source>
+        <translation>此名稱已被啟動器使用，請換一個。</translation>
+    </message>
+    <message>
+        <source>Show in folder</source>
+        <translation>在資料夾中顯示</translation>
+    </message>
+    <message>
+        <source>Copying %1…</source>
+        <translation>正在複製 %1…</translation>
     </message>
 </context>
 </TS>

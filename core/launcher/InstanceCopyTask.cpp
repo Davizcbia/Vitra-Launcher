@@ -25,21 +25,30 @@ InstanceCopyTask::InstanceCopyTask(BaseInstance* origInstance, const InstanceCop
         filters += "instance.cfg";
     }
 
+    // Backups the launcher keeps beside the game (WorldBackups.h, SyncFiles.h) belong to the original.
+    if (!filters.isEmpty())
+        filters += "|";
+    filters += "^(?:world-backups|mod-rollback|\\.vitra-sync-[^/]*)(?:/|$)";
+
     qDebug() << "CopyFilters:" << filters;
 
-    if (!filters.isEmpty()) {
-        // Set regex filter:
-        // FIXME: get this from the original instance type...
-        QRegularExpression regexp(filters, QRegularExpression::CaseInsensitiveOption);
-        m_matcher = Filters::regexp(regexp);
-    }
+    // FIXME: get this from the original instance type...
+    m_matcher = [stop = m_stop, skipped = Filters::regexp(QRegularExpression(filters, QRegularExpression::CaseInsensitiveOption))](
+                    const QString& path) { return *stop || skipped(path); };
+}
+
+// The copy works with members of this task. Once told to stop, it skips every file that is left.
+InstanceCopyTask::~InstanceCopyTask()
+{
+    *m_stop = true;
+    m_copyFuture.waitForFinished();
 }
 
 void InstanceCopyTask::executeTask()
 {
     setStatus(tr("Copying instance %1").arg(m_origInstance->name()));
 
-    m_copyFuture = QtConcurrent::run(QThreadPool::globalInstance(), [this] {
+    const auto copyFiles = [this] {
         if (m_useClone) {
             FS::clone folderClone(m_origInstance->instanceRoot(), m_stagingPath);
             folderClone.matcher(m_matcher);
@@ -114,6 +123,13 @@ void InstanceCopyTask::executeTask()
         setProgress(0, folderCopy.totalCopied());
         connect(&folderCopy, &FS::copy::fileCopied, this, [this]() { setProgress(m_progress + 1, m_progressTotal); });
         return folderCopy();
+    };
+    m_copyFuture = QtConcurrent::run(QThreadPool::globalInstance(), [this, copyFiles] {
+        const bool copied = copyFiles();
+        if (!copied && !*m_stop) {
+            FS::deletePath(m_stagingPath);  // many GB, perhaps: not on the interface thread
+        }
+        return copied;
     });
     connect(&m_copyFutureWatcher, &QFutureWatcher<bool>::finished, this, &InstanceCopyTask::copyFinished);
     connect(&m_copyFutureWatcher, &QFutureWatcher<bool>::canceled, this, &InstanceCopyTask::copyAborted);
@@ -135,6 +151,7 @@ void InstanceCopyTask::copyFinished()
     inst->setName(name());
     inst->setIconKey(m_instIcon);
     inst->regenerateUuid();
+    inst->setShortcuts({});  // those start the original
     if (!m_keepPlaytime) {
         inst->resetTimePlayed();
     }

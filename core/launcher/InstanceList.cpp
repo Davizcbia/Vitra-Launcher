@@ -48,6 +48,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
+#include <filesystem>
 #include "Json.h"
 
 #include "Application.h"
@@ -334,6 +335,23 @@ bool InstanceList::isGroupCollapsed(const QString& group)
     return m_collapsedGroups.contains(group);
 }
 
+// The list comes from instance.cfg, which anyone can have written: nothing but a shortcut may be removed for it.
+static bool isShortcutFile(const QString& path)
+{
+    const QFileInfo info(path);
+    if (!info.isAbsolute()) {
+        return false;
+    }
+#ifdef Q_OS_MACOS
+    return info.suffix() == "app" && info.isDir();
+#else
+    // Not QFileInfo::isFile(), which can answer for the program that a .lnk starts.
+    std::error_code error;
+    return QStringList{ "lnk", "desktop" }.contains(info.suffix().toLower()) &&
+           std::filesystem::is_regular_file(std::filesystem::symlink_status(info.filesystemAbsoluteFilePath(), error));
+#endif
+}
+
 bool InstanceList::trashInstance(const InstanceId& id)
 {
     auto* inst = getInstanceById(id);
@@ -362,10 +380,14 @@ bool InstanceList::trashInstance(const InstanceId& id)
 
     // Also trash all of its shortcuts; we remove the shortcuts if trash fails since it is invalid anyway
     for (const auto& [name, filePath, target] : inst->shortcuts()) {
+        if (!isShortcutFile(filePath)) {
+            qWarning() << "Not a shortcut, left alone:" << filePath;
+            continue;
+        }
         if (!FS::trash(filePath, &trashedLoc)) {
             qWarning() << "Trash of shortcut" << name << "at path" << filePath << "for instance" << id
                        << "has not been successful, trying to delete it instead...";
-            if (!FS::deletePath(filePath)) {
+            if (!QFile::remove(filePath)) {
                 qWarning() << "Deletion of shortcut" << name << "at path" << filePath << "for instance" << id
                            << "has not been successful, given up...";
             } else {
@@ -453,7 +475,7 @@ void InstanceList::deleteInstance(const InstanceId& id)
     qDebug() << "Instance" << id << "has been deleted by the launcher.";
 
     for (const auto& [name, filePath, target] : inst->shortcuts()) {
-        if (!FS::deletePath(filePath)) {
+        if (!isShortcutFile(filePath) || !QFile::remove(filePath)) {
             qWarning() << "Deletion of shortcut" << name << "at path" << filePath << "for instance" << id << "has not been successful...";
             continue;
         }

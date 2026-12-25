@@ -14,6 +14,9 @@ Text {
     property real opticalOffset: font.family === "Segoe Fluent Icons" || font.family === "Inter" ? 0
                                  : fontInfo.pixelSize >= 9 ? Math.max(1, Math.round(fontInfo.pixelSize * 0.06)) : 0
     transform: Translate { y: -opticalOffset }
+    // Names come from mods, servers and other computers: as rich text one could name a picture,
+    // and Qt would fetch it, also from a share on the network.
+    textFormat: Text.PlainText
     // Settings › Bold text (as Apple's): every text at least bold. The launcher
     // window carries the switch (boldText); a popup window asks the one it belongs to.
     readonly property var hostWindow: Window.window

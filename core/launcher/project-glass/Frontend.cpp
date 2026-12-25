@@ -15,7 +15,10 @@
 #include <QWindow>
 #include <QWidget>
 #include <QMenu>
-#include <QSettings>
+#include "Diagnostics.h"
+#include "PersistentSettings.h"
+#include "Wallpapers.h"
+#include "SettingsStore.h"
 #include <QFont>
 #include <QElapsedTimer>
 #include <QJsonDocument>
@@ -65,41 +68,14 @@ public:using QObject::QObject;
 };
 #include "Application.h"
 #include "InstanceSync.h"
-#include "PictureCache.h"
+#include "PictureStore.h"
 #include "PrismBridge.h"
 #include "ThemeStore.h"
 #include "MacWindowMetrics.h"
 #ifdef Q_OS_MACOS
 void configureMacWindow(QQuickWindow *,MacWindowMetrics *);
 #else
-#include <QBuffer>
-#include <QHash>
-#include <QImageReader>
-#include <QPainter>
-// SF Symbols exist only on macOS. Elsewhere the same names resolve to the
-// bundled stand-ins in assets/symbols, tinted and returned as PNG data URLs,
-// matching what the AppKit reader hands to QML.
-static QString bundledSymbolIcon(const QString &name,const QString &hex){
-    static QHash<QString,QString> cache;
-    const QString key=name+QLatin1Char('|')+hex;
-    if(const auto it=cache.constFind(key);it!=cache.cend())return *it;
-    static const QHash<QString,QString> aliases{
-        {QStringLiteral("appkit.disclosure.open"),QStringLiteral("chevron.up")},
-        {QStringLiteral("appkit.disclosure.closed"),QStringLiteral("chevron.right")},
-        {QStringLiteral("appkit.selector"),QStringLiteral("chevron.up.chevron.down")}};
-    const QColor tint(hex);
-    QImageReader reader(QStringLiteral(":/qt/qml/ProjectGlass/assets/symbols/%1.svg").arg(aliases.value(name,name)));
-    reader.setScaledSize(QSize(64,64)); // Sharp at 16-28 pt up to 2x scaling.
-    QImage image=reader.read();
-    if(image.isNull() || !tint.isValid())return cache[key]=QString();
-    image=image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    QPainter painter(&image);
-    painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-    painter.fillRect(image.rect(),tint);
-    painter.end();
-    QByteArray png;QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);image.save(&buffer,"PNG");
-    return cache[key]=QStringLiteral("data:image/png;base64,")+QString::fromLatin1(png.toBase64());
-}
+#include "SymbolImages.h"
 #endif
 #ifdef Q_OS_WIN
 #include <QAbstractNativeEventFilter>
@@ -157,6 +133,11 @@ public:
         if(w!=cachedW || h!=cachedH || scale!=cachedScale || active!=cachedActive)render(w,h,scale,margin);
         if(!bitmap){hide();return;}
         POINT pos{r.left-margin,r.top-margin};SIZE size{w+2*margin,h+2*margin};POINT zero{0,0};
+        if(shown && !changed && opacity==drawnOpacity){
+            SetWindowPos(hwnd,owner,pos.x,pos.y,0,0,SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER);
+            return;
+        }
+        changed=false;drawnOpacity=opacity;
         BLENDFUNCTION blend{AC_SRC_OVER,0,BYTE(opacity),AC_SRC_ALPHA};
         HDC screen=GetDC(nullptr);HDC dc=CreateCompatibleDC(screen);HGDIOBJ old=SelectObject(dc,bitmap);
         UpdateLayeredWindow(hwnd,screen,&pos,&size,dc,&zero,0,&blend,ULW_ALPHA);
@@ -180,7 +161,7 @@ private:
         return (std::cbrt(qx*qx*qx+qy*qy*qy)-1.0)*extent;
     }
     void render(int w,int h,double scale,int margin){
-        cachedW=w;cachedH=h;cachedScale=scale;cachedActive=active;
+        cachedW=w;cachedH=h;cachedScale=scale;cachedActive=active;changed=true;
         if(bitmap){DeleteObject(bitmap);bitmap=nullptr;}
         const int bw=w+2*margin,bh=h+2*margin;
         BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=bw;info.bmiHeader.biHeight=-bh;
@@ -188,35 +169,41 @@ private:
         void *bits=nullptr;bitmap=CreateDIBSection(nullptr,&info,DIB_RGB_COLORS,&bits,nullptr,0);
         if(!bitmap || !bits){if(bitmap)DeleteObject(bitmap);bitmap=nullptr;return;}
         auto *pixels=static_cast<quint32 *>(bits);
-        std::fill(pixels,pixels+size_t(bw)*bh,0u);
         // Two layers, as on macOS: a wide ambient shadow and a tight contact one.
         const double ambientAlpha=active?0.34:0.16,ambientSigma=(active?17:9)*scale,ambientDrop=(active?16:7)*scale;
         const double contactAlpha=active?0.22:0.16,contactSigma=1.6*scale,contactDrop=1*scale;
-        const double extent=24*scale,left=margin,top=margin,right=margin+w,bottom=margin+h;
+        // Along the straight edges the shadow only depends on the distance to the edge: it is
+        // worked out for a window just large enough for its corners, and the rows and columns
+        // in the middle are repeated. (Every pixel of a large window took up to 60 ms at each
+        // step of a resize.)
+        const double extent=24*scale;
+        const int smallest=2*int(std::ceil(extent))+3,rw=std::min(w,smallest),rh=std::min(h,smallest);
+        const double left=margin,top=margin,right=margin+rw,bottom=margin+rh;
         const double k=1.0/std::sqrt(2.0);
+        const int sw=rw+2*margin,sh=rh+2*margin,midX=sw/2,midY=sh/2;
+        std::vector<quint32> part(size_t(sw)*sh);
+        for(int y=0;y<sh;++y)for(int x=0;x<sw;++x){
+            const double px=x+0.5,py=y+0.5;
+            const double hole=contour(px,py,left,top,right,bottom,extent);
+            if(hole<=-0.5)continue;
+            const double ambient=contour(px,py,left,top+ambientDrop,right,bottom+ambientDrop,extent);
+            const double contact=contour(px,py,left,top+contactDrop,right,bottom+contactDrop,extent);
+            double a=ambientAlpha*0.5*std::erfc(ambient*k/ambientSigma)+contactAlpha*0.5*std::erfc(contact*k/contactSigma);
+            a=std::min(a,1.0)*std::clamp(hole+0.5,0.0,1.0);
+            part[size_t(y)*sw+x]=quint32(std::lround(a*255))<<24; // Premultiplied black.
+        }
         for(int y=0;y<bh;++y){
-            const double py=y+0.5;
-            // Pixels well inside the window stay clear; skip them.
-            int skipFrom=bw,skipTo=-1;
-            if(py>top+extent && py<bottom-extent){skipFrom=margin+1;skipTo=margin+w-1;}
-            else if(py>top+1 && py<bottom-1){skipFrom=int(margin+extent)+1;skipTo=int(margin+w-extent)-1;}
-            for(int x=0;x<bw;++x){
-                if(x==skipFrom && skipTo>skipFrom){x=skipTo-1;continue;}
-                const double px=x+0.5;
-                const double hole=contour(px,py,left,top,right,bottom,extent);
-                if(hole<=-0.5)continue;
-                const double ambient=contour(px,py,left,top+ambientDrop,right,bottom+ambientDrop,extent);
-                const double contact=contour(px,py,left,top+contactDrop,right,bottom+contactDrop,extent);
-                double a=ambientAlpha*0.5*std::erfc(ambient*k/ambientSigma)+contactAlpha*0.5*std::erfc(contact*k/contactSigma);
-                a=std::min(a,1.0)*std::clamp(hole+0.5,0.0,1.0);
-                pixels[size_t(y)*bw+x]=quint32(std::lround(a*255))<<24; // Premultiplied black.
-            }
+            const quint32 *from=part.data()+size_t(y<=midY?y:y>=bh-(sh-midY)?y-(bh-sh):midY)*sw;
+            quint32 *to=pixels+size_t(y)*bw;
+            std::copy(from,from+midX,to);
+            std::fill(to+midX,to+bw-(sw-midX),from[midX]);
+            std::copy(from+midX,from+sw,to+bw-(sw-midX));
         }
     }
     HWND owner,hwnd=nullptr;
     HBITMAP bitmap=nullptr;
-    bool active=true,cachedActive=false,shown=false;
-    int cachedW=-1,cachedH=-1,opacity=255;
+    bool active=true,cachedActive=false,shown=false,changed=true;
+    int cachedW=-1,cachedH=-1,opacity=255,drawnOpacity=-1;
     double cachedScale=0;
 };
 // macOS-style window chrome on Windows 11. DWM only offers 8 px, 4 px or
@@ -227,34 +214,52 @@ private:
 class WindowsChrome final:public QAbstractNativeEventFilter {
 public:
     // shadowHeld: no shadow until setShadowOpacity (cold start animation).
-    explicit WindowsChrome(QWindow *window,bool shadowHeld=false):hwnd(reinterpret_cast<HWND>(window->winId())){
-        if(shadowHeld)shadow.setOpacity(0);
+    // plain: Windows' own corners and shadow (Ultra Performance), which cost the launcher nothing.
+    explicit WindowsChrome(QWindow *window,bool shadowHeld=false,bool plain=false):hwnd(reinterpret_cast<HWND>(window->winId())){
+        if(!plain)shadow=std::make_unique<WindowShadow>(hwnd);
+        if(shadow && shadowHeld)shadow->setOpacity(0);
         SetWindowLongPtrW(hwnd,GWL_STYLE,GetWindowLongPtrW(hwnd,GWL_STYLE)|WS_THICKFRAME|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX);
-        const DWM_WINDOW_CORNER_PREFERENCE corners=DWMWCP_DONOTROUND;
+        const DWM_WINDOW_CORNER_PREFERENCE corners=plain?DWMWCP_ROUND:DWMWCP_DONOTROUND;
         DwmSetWindowAttribute(hwnd,DWMWA_WINDOW_CORNER_PREFERENCE,&corners,sizeof(corners));
         // The 1 px DWM border would trace the square outline around the round corners.
         const COLORREF noBorder=DWMWA_COLOR_NONE;
         DwmSetWindowAttribute(hwnd,DWMWA_BORDER_COLOR,&noBorder,sizeof(noBorder));
         // No frame extension: DWM would paint its frame material behind the
         // transparent corner pixels and lighten whatever is under the window.
-        const MARGINS margins{0,0,0,0};
+        const MARGINS margins{0,0,0,plain?1:0};
         DwmExtendFrameIntoClientArea(hwnd,&margins);
         SetWindowPos(hwnd,nullptr,0,0,0,0,SWP_FRAMECHANGED|SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
-        shadow.setActive(GetForegroundWindow()==hwnd);
-        shadow.update();
+        if(shadow){shadow->setActive(GetForegroundWindow()==hwnd);shadow->update();}
     }
-    void setShadowOpacity(int value){shadow.setOpacity(value);}
+    HWND handle()const{return hwnd;}
+    void setShadowOpacity(int value){if(shadow)shadow->setOpacity(value);}
+    // Qt writes the place to restore to in screen coordinates, Windows reads it from the work area's
+    // corner: with a bar at the top or left the window came back lower each time. Put right once Qt is done.
+    void keepRestorePlace(){
+        WINDOWPLACEMENT before{};before.length=sizeof(before);
+        if(!GetWindowPlacement(hwnd,&before))return;
+        QMetaObject::invokeMethod(qApp,[window=hwnd,place=before.rcNormalPosition]{
+            WINDOWPLACEMENT now{};now.length=sizeof(now);
+            if(!IsZoomed(window) || !GetWindowPlacement(window,&now) || EqualRect(&now.rcNormalPosition,&place))return;
+            now.rcNormalPosition=place;SetWindowPlacement(window,&now);
+        },Qt::QueuedConnection);
+    }
     bool nativeEventFilter(const QByteArray &,void *message,qintptr *result)override{
         auto *msg=static_cast<MSG *>(message);
         if(msg->hwnd!=hwnd)return false;
         if(msg->message==WM_SETTINGCHANGE && msg->wParam==SPI_SETWHEELSCROLLLINES)applySystemWheelScrollLines();
-        switch(msg->message){
-        case WM_ACTIVATE:shadow.setActive(LOWORD(msg->wParam)!=WA_INACTIVE);break;
-        case WM_SHOWWINDOW:if(msg->wParam)shadow.update();else shadow.hide();break;
-        case WM_WINDOWPOSCHANGED:case WM_SIZE:case WM_DPICHANGED:shadow.update();break;
-        case WM_DESTROY:shadow.hide();break;
+        if(shadow)switch(msg->message){
+        case WM_ACTIVATE:shadow->setActive(LOWORD(msg->wParam)!=WA_INACTIVE);break;
+        case WM_SHOWWINDOW:if(msg->wParam)shadow->update();else shadow->hide();break;
+        case WM_WINDOWPOSCHANGED:case WM_SIZE:case WM_DPICHANGED:shadow->update();break;
+        case WM_DESTROY:shadow->hide();break;
         default:break;
         }
+        if(msg->message==WM_SIZE && msg->wParam==SIZE_MAXIMIZED)keepRestorePlace();
+        // Windows asks for one more picture right after minimizing. Qt then took the window for one
+        // on the screen again, and its animations went on unseen.
+        // It comes from the message queue, where there is no result to give.
+        if(msg->message==WM_PAINT && IsIconic(hwnd)){ValidateRect(hwnd,nullptr);if(result)*result=0;return true;}
         if(msg->message==WM_NCCALCSIZE && msg->wParam){
             // A maximized window overhangs the monitor by its frame; keep content on screen.
             if(IsZoomed(hwnd)){
@@ -262,6 +267,13 @@ public:
                 const int frame=GetSystemMetricsForDpi(SM_CXSIZEFRAME,dpi)+GetSystemMetricsForDpi(SM_CXPADDEDBORDER,dpi);
                 RECT &client=reinterpret_cast<NCCALCSIZE_PARAMS *>(msg->lParam)->rgrc[0];
                 client.left+=frame;client.right-=frame;client.top+=frame;client.bottom-=frame;
+                // A hidden taskbar only comes back at an edge the window leaves a pixel of.
+                MONITORINFO monitor{};monitor.cbSize=sizeof(monitor);
+                if(GetMonitorInfoW(MonitorFromWindow(hwnd,MONITOR_DEFAULTTONEAREST),&monitor))for(const UINT side:{ABE_LEFT,ABE_TOP,ABE_RIGHT,ABE_BOTTOM}){
+                    APPBARDATA bar{};bar.cbSize=sizeof(bar);bar.uEdge=side;bar.rc=monitor.rcMonitor;
+                    if(!SHAppBarMessage(ABM_GETAUTOHIDEBAREX,&bar))continue;
+                    if(side==ABE_LEFT)++client.left;else if(side==ABE_TOP)++client.top;else if(side==ABE_RIGHT)--client.right;else --client.bottom;
+                }
             }
             *result=0;return true;
         }
@@ -280,7 +292,7 @@ public:
     }
 private:
     HWND hwnd;
-    WindowShadow shadow{hwnd};
+    std::unique_ptr<WindowShadow> shadow;
 };
 #endif
 // Cold start animation: the piece of desktop behind the glass block
@@ -310,43 +322,72 @@ static qint64 pgSinceProcessStart(){return -1;}
 class FrontendSession final:public QObject {
 public:
     explicit FrontendSession(Application *app):QObject(app),app(app){
+        Diagnostics::begin();
+        ultra=SettingsStore::value(QStringLiteral("ProjectGlassPrototype091/ultraPerformance"),false).toBool();
         bridge=new PrismBridge(app);bridge->setParent(this);
         metrics=new MacWindowMetrics(this);
         LauncherSkin::setModalChanged([bridge=QPointer<PrismBridge>(bridge)](bool open){if(bridge)bridge->setDialogOpen(open);});
 #ifndef Q_OS_MACOS
-        metrics->setSymbolIconReader(bundledSymbolIcon);
+        metrics->setSymbolIconReader(SymbolImages::url);
 #endif
 #ifdef Q_OS_WIN
         // Transparent pixels outside the rounded window corners (WindowsChrome).
-        QQuickWindow::setDefaultAlphaBuffer(true);
+        QQuickWindow::setDefaultAlphaBuffer(!ultra);
         applySystemWheelScrollLines();
         // Proportional wheel scrolling (no wheel acceleration) in every Flickable.
         if(qEnvironmentVariableIsEmpty("QT_QUICK_FLICKABLE_WHEEL_DECELERATION"))qputenv("QT_QUICK_FLICKABLE_WHEEL_DECELERATION","15000");
 #endif
         qmlRegisterType<PgSceneRect>("ProjectGlass.Native",1,0,"SceneRect");
+        qmlRegisterType<PersistentSettings>("ProjectGlass.Native",1,0,"Settings");
+        qmlRegisterType<PictureColours>("ProjectGlass.Native",1,0,"PictureColours");
         engine=new QQmlApplicationEngine(this);
-        static PictureCache pictures; // Outlives the engine, which is a child of this.
-        engine->setNetworkAccessManagerFactory(&pictures);
+        engine->addImageProvider(QStringLiteral("picture"),new PictureProvider);
+#ifndef Q_OS_MACOS
+        engine->addImageProvider(QStringLiteral("symbol"),new SymbolImages::Provider);
+#endif
+        engine->rootContext()->setContextProperty("pictures",&PictureStore::instance());
         // Also when the window never draws (started hidden for a launch).
         QTimer::singleShot(20000,this,[]{StartupWarmup::releaseGpu();});
         engine->rootContext()->setContextProperty("prismBridge",bridge);
+        engine->rootContext()->setContextProperty("cardStore",bridge->cards());
         engine->rootContext()->setContextProperty("themeStore",new ThemeStore(app->dataRoot(),this));
-        auto *sync=new InstanceSync(this->app,[this](const QString &key){return bridge->instanceForKey(key);},
+        sync=new InstanceSync(this->app,[this](const QString &key){return bridge->instanceForKey(key);},
             [this](const QString &game,const QString &loader,const QString &loaderVersion,const QString &name){return bridge->installSharedInstance(game,loader,loaderVersion,name);},this);
+        sync->busy=[this](const QString &key){return bridge->instanceBusy(key);};
+        QObject::connect(bridge,&PrismBridge::trimRequested,this,[this]{if(!stopping)trim();},Qt::QueuedConnection);
         QObject::connect(bridge,&PrismBridge::sharedInstanceCreated,sync,&InstanceSync::instanceCreated);
         QObject::connect(bridge,&PrismBridge::sharedInstanceFailed,sync,&InstanceSync::creationFailed);
         engine->rootContext()->setContextProperty("instanceSync",sync);
         engine->rootContext()->setContextProperty("macWindowMetrics",metrics);
+        engine->rootContext()->setContextProperty("ultraMode",ultra);
+        wallpapers=new Wallpapers(this);
+        engine->rootContext()->setContextProperty("wallpapers",wallpapers);
+        auto *diagnostics=new Diagnostics([this]{
+            QStringList names{bridge->offlineName()};
+            const auto *accounts=this->app->accounts();
+            for(int i=0;accounts && i<accounts->count();++i)names<<accounts->at(i)->profileName()<<accounts->at(i)->profileId();
+            return names;
+        },[this]{
+            return QHash<QString,QStringList>{{QStringLiteral("Card pictures"),bridge->cards()->report()},{QStringLiteral("Web pictures"),PictureStore::instance().report()},
+                {QStringLiteral("Settings"),{QStringLiteral("read from: ")+SettingsStore::instance().origin(),QStringLiteral("last write error: ")+SettingsStore::instance().lastError()}}};
+        },this);
+        engine->rootContext()->setContextProperty("diagnostics",diagnostics);
         // Windows HDR: FP16 scRGB swap chain for the main window (HdrOutput.h).
-        hdr=new HdrOutput(this);
+        // Not in Ultra Performance: every texture would be twice as large.
+        if(!ultra)hdr=new HdrOutput(this);
         engine->rootContext()->setContextProperty("hdrOutput",hdr);
         startupClock.start();
+        ensureOnScreen();
         readStartupAppearance();
         AppIcon::apply(darkMode); // Before the first window: the taskbar button never shows the other one.
         backdrop=new StartupBackdrop;
         backdrop->image=QImage(1,1,QImage::Format_RGB32);backdrop->image.fill(QColor(0x1E,0x1E,0x1E));
         engine->addImageProvider(QStringLiteral("startup"),backdrop); // The engine owns it.
         this->app->installEventFilter(this);
+        unseen.setSingleShot(true);
+        QObject::connect(&unseen,&QTimer::timeout,this,[this]{rest();});
+        idle.setSingleShot(true);idle.setInterval(10000);
+        QObject::connect(&idle,&QTimer::timeout,this,[this]{giveBack();});
         QObject::connect(app,&QCoreApplication::aboutToQuit,this,[this]{shutdown();});
         QObject::connect(app,&Application::updateAllowedChanged,this,[this](bool allowed){
             if(allowed && closeRequested)this->app->quit();
@@ -370,18 +411,21 @@ public:
         });
         QObject::connect(engine,&QQmlApplicationEngine::objectCreated,this,[this](QObject *object,const QUrl &){
             auto *window=qobject_cast<QQuickWindow *>(object);if(!window)return;
-            mainWindow=window;window->setColor(Qt::transparent);
+            mainWindow=window;
+            // Transparent pixels outside the rounded corners; plain windows have none.
+            if(!ultra)window->setColor(Qt::transparent);
+            QObject::connect(window,&QWindow::visibilityChanged,this,[this]{if(isUnseen())unseen.start(2000);else unseen.stop();});
             LauncherSkin::setHost(window);
-            auto *firstFrame=new QMetaObject::Connection;
-            *firstFrame=QObject::connect(window,&QQuickWindow::frameSwapped,this,[firstFrame]{
-                QObject::disconnect(*firstFrame);delete firstFrame;
+            QObject::connect(window,&QQuickWindow::frameSwapped,this,[this]{
                 qInfo("Startup: first frame %lld ms after the process started",pgSinceProcessStart());
                 // The driver is up: drop the warm-up device (StartupWarmup.h).
                 QMetaObject::invokeMethod(qApp,[]{StartupWarmup::releaseGpu();},Qt::QueuedConnection);
-            },Qt::DirectConnection);
+                // Much of what the start needed is not needed again.
+                QMetaObject::invokeMethod(this,[this]{if(ultra)QTimer::singleShot(3000,this,[this]{if(!stopping)trim();});},Qt::QueuedConnection);
+            },Qt::ConnectionType(Qt::DirectConnection|Qt::SingleShotConnection));
 #ifdef Q_OS_WIN
             // With the animation the window draws nothing at first: its shadow waits too.
-            if(!chrome){chrome=new WindowsChrome(window,splash!=nullptr);this->app->installNativeEventFilter(chrome);}
+            if(!chrome)dress(window,splash!=nullptr);
             if(hdr)hdr->attach(window,engine);
             // Same place and size, or the hand-over would jump.
             if(splash && window->geometry()!=splash->geometry())splash->setGeometry(window->geometry());
@@ -409,7 +453,7 @@ public:
         // Settings › Appearance › "macOS system font": applied before the QML
         // loads, since plain Text items take the application font at creation.
 #ifndef Q_OS_WIN
-        if(QSettings().value(QStringLiteral("ProjectGlassPrototype091/useSystemFont"),false).toBool()) {
+        if(SettingsStore::value(QStringLiteral("ProjectGlassPrototype091/useSystemFont"),false).toBool()) {
             const auto family=PrismBridge::macSystemFontFamily();
             if(!family.isEmpty()){QFont font=QGuiApplication::font();font.setFamily(family);QGuiApplication::setFont(font);}
         }
@@ -439,6 +483,64 @@ public:
         else loadMain();
     }
     ~FrontendSession()override{shutdown();}
+#ifdef Q_OS_WIN
+    void dress(QWindow *window,bool shadowHeld){
+        if(chrome){this->app->removeNativeEventFilter(chrome);delete chrome;}
+        chrome=new WindowsChrome(window,shadowHeld,ultra);this->app->installNativeEventFilter(chrome);
+    }
+#endif
+    bool isUnseen()const{return mainWindow && (mainWindow->visibility()==QWindow::Minimized || mainWindow->visibility()==QWindow::Hidden);}
+    // Windows may take the memory for others; what is used again comes back page by page.
+    void giveBack(){
+        idle.stop();
+#ifdef Q_OS_WIN
+        SetProcessWorkingSetSize(GetCurrentProcess(),SIZE_T(-1),SIZE_T(-1));
+#endif
+    }
+    // A page has gone: what only it used goes too. The memory itself is given back once the user
+    // pauses: what is in use has to come back at once, and scrolling would stutter meanwhile.
+    void trim(){
+        engine->collectGarbage();engine->trimComponentCache();
+        if(!ultra)return;
+        if(isUnseen() || !mainWindow || !mainWindow->isActive())giveBack();else idle.start();
+    }
+    // Minimized, or closed behind a game: what the scripts no longer need goes, and Windows may take
+    // the rest of the memory for others (it comes back page by page). The graphics stay: rebuilding
+    // them took 0.2 s at each restore and gave back only some 12 MB.
+    void rest(){
+        if(stopping || !isUnseen())return;
+        engine->collectGarbage();
+        giveBack();
+    }
+    // The saved place may be on a screen that is gone, or larger than the one that is left: then
+    // only a taskbar button would show. Both windows read the corrected values.
+    void ensureOnScreen(){
+        auto &settings=SettingsStore::instance();
+        const QString group=QStringLiteral("ProjectGlassPrototype091/");
+        // A damaged size would leave a window nobody can see or close.
+        const auto side=[&settings,&group](const char *name,int least,int usual){
+            const QString path=group+QLatin1String(name);const int saved=settings.read(path,usual).toInt();
+            if(saved<least)settings.write(path,usual);
+            return saved<least?usual:saved;
+        };
+        const QSize size(side("windowWidth",850,1220),side("windowHeight",560,780));
+        if(qEnvironmentVariableIsSet("VITRA_ANY_POSITION"))return; // tests keep the window out of the way
+        const QVariant x=settings.read(group+QStringLiteral("windowX")),y=settings.read(group+QStringLiteral("windowY"));
+        if(!x.isValid() || !y.isValid())return; // first start: openSplash centres it
+        QRect place(QPoint(x.toInt(),y.toInt()),size);
+        const QRect strip(place.x(),place.y(),place.width(),40);
+        for(const auto *screen:QGuiApplication::screens()){
+            const QRect seen=screen->availableGeometry().intersected(strip);
+            if(seen.width()>=120 && seen.height()>=24)return;
+        }
+        const QRect area=QGuiApplication::primaryScreen()->availableGeometry();
+        place.setSize(place.size().boundedTo(area.size()).expandedTo(QSize(850,560)));
+        place.moveCenter(area.center());
+        if(place.y()<area.y())place.moveTop(area.y());
+        settings.write(group+QStringLiteral("windowX"),place.x());settings.write(group+QStringLiteral("windowY"),place.y());
+        settings.write(group+QStringLiteral("windowWidth"),place.width());settings.write(group+QStringLiteral("windowHeight"),place.height());
+        qInfo("Startup: the window was off every screen and has been moved back");
+    }
     // ---- Cold start animation -------------------------------------------
     // Main.qml is built in one synchronous call (about 0.7 s here, far more on
     // a slow or cold machine) and nothing of its window can draw before that.
@@ -462,49 +564,47 @@ public:
     //
     // "fade" (the setting is off, or Reduce motion): no splash; the main
     // window fades in. Other platforms: unchanged.
-    static constexpr qint64 phaseOneMs=1080; // StartupScene.qml phaseOne
+    static constexpr qint64 phaseOneMs=720;  // StartupScene.qml phaseOne
     static constexpr int phaseTwoMs=900;     // StartupScene.qml phaseTwo
     QString chooseStartupMode()const{
 #ifdef Q_OS_WIN
-        QSettings settings;
-        const bool wanted=settings.value(QStringLiteral("ProjectGlassPrototype091/startupAnimation"),true).toBool()
+        const bool wanted=SettingsStore::value(QStringLiteral("ProjectGlassPrototype091/startupAnimation"),true).toBool()
                           && qEnvironmentVariable("VITRA_STARTUP_ANIMATION")!=QLatin1String("0");
         // Settings › Accessibility › Reduce motion (GlassTuning.qml).
-        const bool reducedMotion=QJsonDocument::fromJson(settings.value(QStringLiteral("ProjectGlassLiquidGlass/parametersJson")).toString().toUtf8())
+        const bool reducedMotion=QJsonDocument::fromJson(SettingsStore::value(QStringLiteral("ProjectGlassLiquidGlass/parametersJson")).toString().toUtf8())
                                      .object().value(QLatin1String("reducedMotion")).toBool(false);
         // Animators only keep moving during the load on the threaded render loop (the default).
         const QByteArray loop=qgetenv("QSG_RENDER_LOOP");
         const bool threaded=loop.isEmpty() || loop=="threaded";
-        return wanted && !reducedMotion && threaded ? QStringLiteral("splash") : QStringLiteral("fade");
+        return wanted && !ultra && !reducedMotion && threaded ? QStringLiteral("splash") : QStringLiteral("fade");
 #else
         return QString();
 #endif
     }
     // As appRoot.darkMode in Main.qml: the logo and icon the animation uses.
     void readStartupAppearance(){
-        QSettings settings;
         const QString group=QStringLiteral("ProjectGlassPrototype091/");
-        const QString background=settings.value(group+QStringLiteral("backgroundMode"),QStringLiteral("Gray")).toString();
-        const QString appearance=settings.value(group+QStringLiteral("appearanceMode"),QStringLiteral("Auto")).toString();
+        const QString background=SettingsStore::value(group+QStringLiteral("backgroundMode"),QStringLiteral("Gray")).toString();
+        const QString appearance=SettingsStore::value(group+QStringLiteral("appearanceMode"),QStringLiteral("Auto")).toString();
         const bool systemDark=QGuiApplication::styleHints()->colorScheme()==Qt::ColorScheme::Dark;
         darkMode=appearance==QLatin1String("Dark") ? true : appearance==QLatin1String("Light") ? false
                  : appearance==QLatin1String("System") ? systemDark : background==QLatin1String("White") ? false
-                 : background==QLatin1String("Custom") ? systemDark : true;
+                 : background==QLatin1String("Custom") || background==QLatin1String("Slideshow") ? systemDark : true;
     }
     bool openSplash(){
 #ifdef Q_OS_WIN
         // Where Main.qml will open its window (its Settings: windowX/Y/Width/Height).
-        QSettings settings;
+        auto &settings=SettingsStore::instance();
         const QString group=QStringLiteral("ProjectGlassPrototype091/");
-        const int width=qMax(850,settings.value(group+QStringLiteral("windowWidth"),1220).toInt());
-        const int height=qMax(560,settings.value(group+QStringLiteral("windowHeight"),780).toInt());
-        const QVariant savedX=settings.value(group+QStringLiteral("windowX")),savedY=settings.value(group+QStringLiteral("windowY"));
+        const int width=qMax(850,settings.read(group+QStringLiteral("windowWidth"),1220).toInt());
+        const int height=qMax(560,settings.read(group+QStringLiteral("windowHeight"),780).toInt());
+        const QVariant savedX=settings.read(group+QStringLiteral("windowX")),savedY=settings.read(group+QStringLiteral("windowY"));
         int x=savedX.toInt(),y=savedY.toInt();
         if(!savedX.isValid() || !savedY.isValid()){
             // First start: centred, and stored so Main.qml opens at the same place.
             const QRect area=QGuiApplication::primaryScreen()->availableGeometry();
             x=area.x()+(area.width()-width)/2;y=area.y()+(area.height()-height)/2;
-            settings.setValue(group+QStringLiteral("windowX"),x);settings.setValue(group+QStringLiteral("windowY"),y);
+            settings.write(group+QStringLiteral("windowX"),x);settings.write(group+QStringLiteral("windowY"),y);
         }
         // What the glass block refracts: the desktop behind it, taken once, now,
         // while nothing of the launcher is on screen. A square of
@@ -629,6 +729,11 @@ public:
     }
     bool eventFilter(QObject *object,QEvent *event)override{
         if(hdr)hdr->prepareWindow(object,event);
+        if(object==mainWindow)switch(event->type()){
+        case QEvent::Wheel:case QEvent::MouseButtonRelease:case QEvent::TouchUpdate:case QEvent::NativeGesture:wallpapers->moved();[[fallthrough]];
+        case QEvent::MouseButtonPress:case QEvent::MouseMove:case QEvent::KeyPress:if(idle.isActive())idle.start();break;
+        default:break;
+        }
 #ifdef Q_OS_WIN
         // The main window's native window exists and is about to show: the
         // splash becomes its owned window, which keeps it above the main
@@ -639,6 +744,12 @@ public:
             if(auto *main=qobject_cast<QWindow *>(object))
                 SetWindowLongPtrW(reinterpret_cast<HWND>(splash->winId()),GWLP_HWNDPARENT,static_cast<LONG_PTR>(main->winId()));
         }
+#endif
+#ifdef Q_OS_WIN
+        // Closed behind a game and opened again: Qt has made a new native window.
+        if(!stopping && chrome && object==mainWindow && event->type()==QEvent::PlatformSurface
+           && static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType()==QPlatformSurfaceEvent::SurfaceCreated
+           && reinterpret_cast<HWND>(mainWindow->winId())!=chrome->handle())dress(mainWindow,false);
 #endif
         if(!stopping && object==mainWindow && event->type()==QEvent::Close){
             QPointer<FrontendSession> self=this;
@@ -653,7 +764,8 @@ public:
     }
     void shutdown(){
         if(stopping)return;
-        stopping=true;this->app->removeEventFilter(this);
+        stopping=true;idle.stop();this->app->removeEventFilter(this);
+        SettingsStore::instance().flush(); // While the interface that holds the values is still there.
         if(bridge)for(auto *timer:bridge->findChildren<QTimer *>())timer->stop();
 #ifdef Q_OS_WIN
         if(chrome){this->app->removeNativeEventFilter(chrome);delete chrome;chrome=nullptr;}
@@ -662,15 +774,27 @@ public:
             for(auto *timer:engine->findChildren<QTimer *>())timer->stop();
             // Destroy QML windows while both context objects remain valid.
             closeSplash();
+            // The window's captures show the scene, and pages in that scene draw with the captures: a
+            // ring Qt does not undo, so parts of the scene outlived the window's event handling and
+            // every close ended in a crash. Without their source they let the scene go.
+            if(mainWindow)for(auto *capture:mainWindow->findChildren<QQuickItem *>(Qt::FindDirectChildrenOnly))
+                if(capture->inherits("QQuickShaderEffectSource"))capture->setProperty("sourceItem",QVariant::fromValue<QQuickItem *>(nullptr));
             delete engine;engine=nullptr;mainWindow=nullptr;
         }
         if(metrics){metrics->clearNativeCallbacks();delete metrics;metrics=nullptr;}
+        // A sync under way has ended by now (InstanceSync, aboutToQuit). Before the bridge, which it was given.
+        delete sync;
         this->app->setProperty("projectGlassAuthBridge", QVariant());
         delete bridge;bridge=nullptr;
+        Diagnostics::end();
     }
 private:
     Application *app;
     PrismBridge *bridge=nullptr;
+    QPointer<InstanceSync> sync;
+    Wallpapers *wallpapers=nullptr;
+    bool ultra=false;
+    QTimer unseen,idle;
     MacWindowMetrics *metrics=nullptr;
     QQmlApplicationEngine *engine=nullptr;
     QPointer<QQuickWindow> mainWindow;

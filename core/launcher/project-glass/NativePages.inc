@@ -398,7 +398,7 @@ static NSView *PGPageGlass(NSRect frame, CGFloat radius)
     self.groupModeDivider = modeDivider; [layout addSubview:modeDivider];
     NSView *background = self.groups[1];
     [self label:@"Background" frame:NSMakeRect(16, 16, 200, 20) parent:background];
-    [self popup:@[@"White", @"Gray", @"Black", @"Custom", @"Custom color"] tag:103 parent:background];
+    [self popup:@[@"White", @"Gray", @"Black", @"Custom", @"Slideshow", @"Custom color"] tag:103 parent:background];
     [self button:@"Choose image…" tag:104 parent:background];
     [self popup:@[@"Fill", @"Fit", @"Stretch", @"Center", @"Tile"] tag:105 parent:background];
     NSTextField *file = [self label:@"" frame:NSZeroRect parent:background]; file.tag = 191;

@@ -17,7 +17,10 @@ Window {
     function play() { scene.play(0) }
     StartupScene {
         id: scene
-        anchors.fill: parent
+        // Only as large as what it draws (the desktop leaning in ends 116 pt from the middle),
+        // around the same pixel as in the main window: the rest would be shaded for nothing.
+        width: 512; height: 512
+        x: Math.round(splash.width / 2) - 256; y: Math.round(splash.height / 2) - 256
         darkMode: splash.darkMode
         backdropSource: "image://startup/backdrop"
         source: icon

@@ -8,8 +8,10 @@
 #ifdef Q_OS_WIN
 #include <QDir>
 #include <QDirIterator>
+#include <QMutex>
 #include <QStandardPaths>
 #include <QThread>
+#include <atomic>
 #include <shlobj.h>
 #endif
 
@@ -24,8 +26,14 @@ namespace AppIcon {
 // showing one of its own icons: a picture the user chose stays.
 inline void updateShortcuts(bool dark)
 {
+    // Runs follow one another, and each one uses the newest appearance.
+    static QMutex running;
+    static std::atomic_bool newest;
+    newest = dark;
     const QString exe = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
-    auto* worker = QThread::create([exe, dark] {
+    auto* worker = QThread::create([exe] {
+        const QMutexLocker turn(&running);
+        const int wanted = newest ? 1 : 0;
         if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return;
         const QString menu = QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation);
         const QString roaming = qEnvironmentVariable("APPDATA");
@@ -42,12 +50,11 @@ inline void updateShortcuts(bool dark)
                 if (SUCCEEDED(link->QueryInterface(IID_PPV_ARGS(&file)))) {
                     wchar_t target[MAX_PATH] = {}, icon[MAX_PATH] = {};
                     int index = 0;
-                    if (SUCCEEDED(file->Load(reinterpret_cast<LPCWSTR>(path.utf16()), STGM_READWRITE)) && SUCCEEDED(link->GetPath(target, MAX_PATH, nullptr, 0)) &&
+                    if (SUCCEEDED(file->Load(reinterpret_cast<LPCWSTR>(path.utf16()), STGM_READ)) && SUCCEEDED(link->GetPath(target, MAX_PATH, nullptr, 0)) &&
                         exe.compare(QString::fromWCharArray(target), Qt::CaseInsensitive) == 0 && SUCCEEDED(link->GetIconLocation(icon, MAX_PATH, &index))) {
                         const QString shown = QString::fromWCharArray(icon);
-                        const int wanted = dark ? 1 : 0;
                         const bool own = shown.isEmpty() || exe.compare(shown, Qt::CaseInsensitive) == 0;
-                        if (own && index != wanted && SUCCEEDED(link->SetIconLocation(reinterpret_cast<LPCWSTR>(exe.utf16()), wanted)) && SUCCEEDED(file->Save(nullptr, TRUE)))
+                        if (own && index != wanted && SUCCEEDED(file->Load(reinterpret_cast<LPCWSTR>(path.utf16()), STGM_READWRITE)) && SUCCEEDED(link->SetIconLocation(reinterpret_cast<LPCWSTR>(exe.utf16()), wanted)) && SUCCEEDED(file->Save(nullptr, TRUE)))
                             SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, path.utf16(), nullptr);
                     }
                     file->Release();
@@ -67,6 +74,7 @@ inline void apply(bool dark)
 {
     static int applied = -1;
     if (applied == int(dark)) return;
+    [[maybe_unused]] const bool starting = applied < 0;
     applied = int(dark);
     QIcon icon;
     for (int size : { 16, 24, 32, 48, 64, 256 })
@@ -82,7 +90,9 @@ inline void apply(bool dark)
     QGuiApplication::setWindowIcon(icon);
     for (QWindow* window : windows) window->setIcon(icon);
 #ifdef Q_OS_WIN
-    updateShortcuts(dark);
+    // Opening every shortcut of the Start menu can wait until the start is over.
+    if (starting) QTimer::singleShot(12000, qApp, [] { updateShortcuts(applied == 1); });
+    else updateShortcuts(dark);
 #endif
 }
 

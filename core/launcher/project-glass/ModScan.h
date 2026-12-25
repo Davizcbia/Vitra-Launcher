@@ -17,6 +17,7 @@
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
+#include <algorithm>
 #include <functional>
 
 // Settings › Launch › Check mods before launch: reads the metadata of every
@@ -36,6 +37,7 @@ struct JarInfo {
     // Required mod ids per metadata file ("fabric", "quilt", "forge", "neoforge"):
     // a multi-loader jar lists each loader's own, and only the running loader's count.
     QHash<QString, QStringList> depends;
+    bool read = true;        // false: the file could not be opened (another program holds it)
     bool metadata() const { return !loaders.isEmpty(); }
 };
 
@@ -173,6 +175,8 @@ inline JarInfo readJar(const QFileInfo& file)
         return metadataEntry(name) || ((name.startsWith("META-INF/jars/") || name.startsWith("META-INF/jarjar/")) && name.endsWith(".jar"));
     });
     QStringList nested;
+    // A damaged jar is one without metadata; one that is locked right now is not known.
+    info.read = !top.isEmpty() || QFile(file.absoluteFilePath()).open(QIODevice::ReadOnly);
     readMetadata(top, info, &nested);
     const bool wrapper = !info.metadata();
     for (auto it = top.constBegin(); it != top.constEnd(); ++it) {
@@ -198,26 +202,31 @@ inline QString cacheKey(const QFileInfo& file)
     return file.absoluteFilePath() + ':' + QString::number(file.size()) + ':' + QString::number(file.lastModified().toMSecsSinceEpoch());
 }
 
-// The enabled jars of a mods folder, read again only when changed.
+// One jar, read again only when changed.
+inline JarInfo readCached(const QFileInfo& file, QHash<QString, JarInfo>& cache)
+{
+    const QString key = cacheKey(file);
+    if (const auto it = cache.constFind(key); it != cache.constEnd()) return *it;
+    const JarInfo info = readJar(file);
+    if (info.read) cache.insert(key, info);
+    return info;
+}
+// The enabled jars of a mods folder.
 inline QList<JarInfo> scan(const QString& modsRoot, QHash<QString, JarInfo>& cache)
 {
     QList<JarInfo> jars;
-    for (const auto& file : QDir(modsRoot).entryInfoList({ "*.jar" }, QDir::Files, QDir::Name)) {
-        const QString key = cacheKey(file);
-        auto it = cache.constFind(key);
-        if (it == cache.constEnd()) it = cache.insert(key, readJar(file));
-        jars << *it;
-    }
+    for (const auto& file : QDir(modsRoot).entryInfoList({ "*.jar" }, QDir::Files, QDir::Name)) jars << readCached(file, cache);
     return jars;
 }
 
 // The cache on disk, so the first check of a session does not open every jar again.
 // Keys hold path, size and time; entries whose file is gone are not written.
+inline constexpr int CacheVersion = 2;
 inline QByteArray saveCache(const QHash<QString, JarInfo>& cache)
 {
     QJsonObject jars;
     for (auto it = cache.constBegin(); it != cache.constEnd(); ++it) {
-        if (!QFileInfo::exists(it.key().section(':', 0, -3))) continue;
+        if (!it->read || !QFileInfo::exists(it.key().section(':', 0, -3))) continue;
         const JarInfo& j = it.value();
         QJsonObject depends;
         for (auto d = j.depends.constBegin(); d != j.depends.constEnd(); ++d) depends[d.key()] = QJsonArray::fromStringList(d.value());
@@ -225,13 +234,13 @@ inline QByteArray saveCache(const QHash<QString, JarInfo>& cache)
                                       { "ids", QJsonArray::fromStringList(j.ids) }, { "provides", QJsonArray::fromStringList(j.provides) },
                                       { "depends", depends } };
     }
-    return QJsonDocument(QJsonObject{ { "version", 1 }, { "jars", jars } }).toJson(QJsonDocument::Compact);
+    return QJsonDocument(QJsonObject{ { "version", CacheVersion }, { "jars", jars } }).toJson(QJsonDocument::Compact);
 }
 inline QHash<QString, JarInfo> loadCache(const QByteArray& data)
 {
     QHash<QString, JarInfo> cache;
     const QJsonObject root = QJsonDocument::fromJson(data).object();
-    if (root.value("version").toInt() != 1) return cache;  // another layout: scan again
+    if (root.value("version").toInt() != CacheVersion) return cache;  // another layout: scan again
     const auto list = [](const QJsonValue& v) { QStringList out; for (const auto& s : v.toArray()) out << s.toString(); return out; };
     const QJsonObject jars = root.value("jars").toObject();
     for (auto it = jars.constBegin(); it != jars.constEnd(); ++it) {
@@ -328,6 +337,8 @@ inline QVariantList check(const QList<JarInfo>& jars, const QString& loader)
         if (!jar.id.isEmpty()) { owners[jar.id] << jar.file; names[jar.id] = jar.name; }
     for (auto it = owners.constBegin(); it != owners.constEnd(); ++it)
         if (it.value().size() > 1) issues << QVariantMap{ { "kind", "duplicate" }, { "modId", it.key() }, { "name", names.value(it.key()) }, { "files", it.value() } };
+    // A jar that could not be read may be the one that is asked for.
+    if (std::any_of(jars.begin(), jars.end(), [](const JarInfo& jar) { return !jar.read; })) return issues;
     QMap<QString, QStringList> missing;
     for (const auto& jar : loaded)
         for (const auto& dep : activeDepends(loader, jar))
@@ -350,11 +361,16 @@ inline QStringList installedIds(const QList<JarInfo>& jars)
 }
 
 // Minecraft's Java: 25 for the year-numbered releases (26.x), 21 from 1.20.5, 17 from 1.18, 16 for 1.17, else 8.
+// 0 when the name does not tell: weekly snapshots (24w33a) and other one-off versions.
 inline int requiredJava(const QString& game)
 {
-    const auto parts = game.split('.');
-    const int major = parts.value(0).toInt(), minor = parts.value(1).toInt(), patch = parts.value(2).toInt();
-    if (major > 1) return 25;  // year-numbered releases (26.x)
+    static const QRegularExpression ancient(QStringLiteral("^(?:[abc]|rd-|inf?-)\\d"));
+    static const QRegularExpression release(QStringLiteral("^(\\d+)\\.(\\d+)(?:\\.(\\d+))?(?!\\w)"));  // also 1.21-rc1, "1.14 Pre-Release 1"
+    if (ancient.match(game).hasMatch()) return 8;
+    const auto match = release.match(game);
+    if (!match.hasMatch()) return 0;
+    const int major = match.captured(1).toInt(), minor = match.captured(2).toInt(), patch = match.captured(3).toInt();
+    if (major > 1) return 25;
     if (minor > 20 || (minor == 20 && patch >= 5)) return 21;
     if (minor >= 18) return 17;
     if (minor == 17) return 16;

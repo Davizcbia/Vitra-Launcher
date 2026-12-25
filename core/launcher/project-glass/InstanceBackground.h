@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
-#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -11,8 +10,8 @@
 
 // Instance card backgrounds live in the instance folder (<instance>/.vitra/),
 // so they survive moving the original picture and can go along when the
-// instance is shared (InstanceSync). Only real images of a common format and
-// a bounded size are accepted: the bytes are decoded, not just the name read.
+// instance is shared (InstanceSync). Only images of a common format and a
+// bounded size are accepted, by their content, not their name.
 namespace InstanceBackground {
 
 inline constexpr qint64 MaxBytes = 16 * 1024 * 1024;
@@ -24,7 +23,7 @@ inline QString folder(const QString& instanceRoot)
 }
 
 // The file's real image type ("png", "jpg", "webp", "bmp"), or empty when it
-// is not an acceptable picture.
+// is not an acceptable picture. Reads the header only.
 inline QString imageType(const QString& path)
 {
     const QFileInfo info(path);
@@ -39,42 +38,46 @@ inline QString imageType(const QString& path)
     return format == "jpeg" ? QStringLiteral("jpg") : QString::fromLatin1(format);
 }
 
+// Whether the picture can be shown: a file cut off half way still has its header.
+// Decodes it, which takes a moment for a large one.
+inline bool readable(const QString& path)
+{
+    if (imageType(path).isEmpty()) return false;
+    QImageReader reader(path);
+    reader.setDecideFormatFromContent(true);
+    reader.setScaledSize(reader.size().scaled(64, 64, Qt::KeepAspectRatio).expandedTo(QSize(1, 1)));
+    return !reader.read().isNull();
+}
+
 inline bool allowedExtension(const QString& extension)
 {
     static const QStringList allowed{ "png", "jpg", "webp", "bmp" };
     return allowed.contains(extension);
 }
 
-inline QString sha512(const QString& path)
-{
-    QFile file(path);
-    QCryptographicHash hash(QCryptographicHash::Sha512);
-    if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) return {};
-    return QString::fromLatin1(hash.result().toHex());
-}
-
-// Copies `source` into the instance as background-<time>.<type> (a new name,
-// so image caches show the new picture) and removes older backgrounds.
-// Returns the copy's file URL, or empty when the picture is not acceptable.
+// Copies `source` into the instance as background-<time>.<type> (a new name, so image caches
+// show the new picture). Returns that name, or empty when the picture is not acceptable or
+// could not be copied whole. Older pictures stay: CardStore removes them once its record no
+// longer names them. Whether it can be shown is the caller's question (readable).
 inline QString store(const QString& instanceRoot, const QString& source)
 {
     const QString type = imageType(source);
     if (type.isEmpty()) return {};
     QDir dir(folder(instanceRoot));
     if (!dir.mkpath(QStringLiteral("."))) return {};
+    // Copies that were cut off; one under way is newer.
+    for (const auto& left : dir.entryInfoList({ QStringLiteral("copying-background-*") }, QDir::Files))
+        if (left.lastModified().secsTo(QDateTime::currentDateTime()) > 300) QFile::remove(left.filePath());
     const QString name = QStringLiteral("background-%1.%2").arg(QDateTime::currentMSecsSinceEpoch()).arg(type);
-    const QString target = dir.filePath(name);
-    if (QFileInfo(source).absoluteFilePath() != QFileInfo(target).absoluteFilePath() && !QFile::copy(source, target)) return {};
-    for (const auto& old : dir.entryInfoList({ QStringLiteral("background-*") }, QDir::Files))
-        if (old.fileName() != name) QFile::remove(old.filePath());
-    return QUrl::fromLocalFile(target).toString();
-}
-
-// Deletes the stored backgrounds of an instance (Remove background).
-inline void remove(const QString& instanceRoot)
-{
-    QDir dir(folder(instanceRoot));
-    for (const auto& file : dir.entryInfoList({ QStringLiteral("background-*") }, QDir::Files)) QFile::remove(file.filePath());
+    const QString target = dir.filePath(name), part = dir.filePath(QStringLiteral("copying-") + name);
+    QFile::remove(part);
+    if (!QFile::copy(source, part) || QFileInfo(part).size() != QFileInfo(source).size() || !QFile::rename(part, target)) {
+        QFile::remove(part);
+        return {};
+    }
+    // A copy of a read-only file is read-only, and could then not be removed again.
+    QFile::setPermissions(target, QFile::permissions(target) | QFileDevice::WriteOwner | QFileDevice::WriteUser);
+    return name;
 }
 
 }  // namespace InstanceBackground

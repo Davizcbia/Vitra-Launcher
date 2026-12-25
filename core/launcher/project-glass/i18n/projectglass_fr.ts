@@ -97,7 +97,7 @@
     </message>
     <message>
         <source>Custom</source>
-        <translation>Coutume</translation>
+        <translation>Personnalisé</translation>
     </message>
     <message>
         <source>Custom color</source>
@@ -256,12 +256,12 @@
         <translation>Ajouter un dossier mondial</translation>
     </message>
     <message>
-        <source>Delete instance configuration?</source>
-        <translation>Supprimer la configuration de l'instance ?</translation>
+        <source>Delete this instance?</source>
+        <translation>Supprimer cette instance ?</translation>
     </message>
     <message>
-        <source>The launcher configuration will be removed. Referenced files are kept.</source>
-        <translation>La configuration du lanceur sera supprimée. Les fichiers référencés sont conservés.</translation>
+        <source>“%1” goes to the Recycle Bin with its worlds, mods and settings.</source>
+        <translation>« %1 » va à la corbeille avec ses mondes, mods et réglages.</translation>
     </message>
     <message>
         <source>Stay open</source>
@@ -733,7 +733,7 @@
     </message>
     <message>
         <source>Restart to apply</source>
-        <translation>Redémarrer pour postuler</translation>
+        <translation>Redémarrer pour appliquer</translation>
     </message>
     <message>
         <source>Background</source>
@@ -3376,8 +3376,612 @@
         <translation>Ombre du texte</translation>
     </message>
     <message>
+        <source>HDR output</source>
+        <translation>Sortie HDR</translation>
+    </message>
+    <message>
+        <source>HDR · 16-bit · SDR white %1 nits</source>
+        <translation>HDR · 16 bits · blanc SDR %1 nits</translation>
+    </message>
+    <message>
+        <source>HDR is off in Windows</source>
+        <translation>HDR est désactivé dans Windows</translation>
+    </message>
+    <message>
+        <source>SDR content curve</source>
+        <translation>Courbe du contenu SDR</translation>
+    </message>
+    <message>
+        <source>Spotlight-style download search</source>
+        <translation>Recherche de téléchargements façon Spotlight</translation>
+    </message>
+    <message>
+        <source>Gamma 2.2</source>
+        <translation>Gamma 2.2</translation>
+    </message>
+    <message>
+        <source>sRGB</source>
+        <translation>sRGB</translation>
+    </message>
+    <message>
+        <source>Performance mode</source>
+        <translation>Mode performance</translation>
+    </message>
+    <message>
+        <source>Importing %1…</source>
+        <translation>Importation de %1…</translation>
+    </message>
+    <message>
+        <source>Could not copy the game folder.</source>
+        <translation>Impossible de copier le dossier du jeu.</translation>
+    </message>
+    <message>
+        <source>Mods folder</source>
+        <translation>Dossier des mods</translation>
+    </message>
+    <message>
+        <source>Start Again</source>
+        <translation>Relancer</translation>
+    </message>
+    <message>
+        <source>This game needs Java %1</source>
+        <translation>Ce jeu nécessite Java %1</translation>
+    </message>
+    <message>
+        <source>%1 is a %2 mod</source>
+        <translation>%1 est un mod %2</translation>
+    </message>
+    <message>
+        <source>%1 is installed %2 times</source>
+        <translation>%1 est installé %2 fois</translation>
+    </message>
+    <message>
+        <source>%1 is missing</source>
+        <translation>%1 est manquant</translation>
+    </message>
+    <message>
+        <source>Java %1 is set for this instance.</source>
+        <translation>Cette instance est réglée sur Java %1.</translation>
+    </message>
+    <message>
+        <source>Needed by %1</source>
+        <translation>Requis par %1</translation>
+    </message>
+    <message>
+        <source>Use Java %1</source>
+        <translation>Utiliser Java %1</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>Désactiver</translation>
+    </message>
+    <message>
+        <source>Keep Newest</source>
+        <translation>Garder le plus récent</translation>
+    </message>
+    <message>
+        <source>Check before starting</source>
+        <translation>Vérification avant le lancement</translation>
+    </message>
+    <message>
+        <source>Ready to start</source>
+        <translation>Prêt à lancer</translation>
+    </message>
+    <message>
+        <source>These would probably stop the game while it loads.</source>
+        <translation>Ces problèmes arrêteraient sans doute le jeu pendant son chargement.</translation>
+    </message>
+    <message>
+        <source>Nothing found that would stop the game.</source>
+        <translation>Rien n’a été trouvé qui puisse arrêter le jeu.</translation>
+    </message>
+    <message>
+        <source>Start Anyway does not ask again until the mods change.</source>
+        <translation>« Lancer quand même » ne redemande pas tant que les mods ne changent pas.</translation>
+    </message>
+    <message>
+        <source>Start Anyway</source>
+        <translation>Lancer quand même</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Lancer</translation>
+    </message>
+    <message>
+        <source>Choose a launcher or instance folder</source>
+        <translation>Choisir le dossier d’un launcher ou d’une instance</translation>
+    </message>
+    <message>
+        <source>No instances found in this folder.</source>
+        <translation>Aucune instance trouvée dans ce dossier.</translation>
+    </message>
+    <message>
+        <source>MultiMC / Prism</source>
+        <translation>MultiMC / Prism</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL (isolated)</source>
+        <translation>Officiel / HMCL / PCL (isolé)</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL</source>
+        <translation>Officiel / HMCL / PCL</translation>
+    </message>
+    <message>
+        <source>Import from Another Launcher</source>
+        <translation>Importer d’un autre launcher</translation>
+    </message>
+    <message>
+        <source>Instances of the official launcher, HMCL, PCL, MultiMC, Prism and the CurseForge app. Mods, worlds, packs and settings are copied; the originals stay as they are.</source>
+        <translation>Instances du launcher officiel, de HMCL, PCL, MultiMC, Prism et de l’application CurseForge. Mods, mondes, packs et réglages sont copiés ; les originaux restent intacts.</translation>
+    </message>
+    <message>
+        <source>No other launcher found in the usual places. Choose its folder below.</source>
+        <translation>Aucun autre launcher aux emplacements habituels. Choisissez son dossier ci-dessous.</translation>
+    </message>
+    <message>
+        <source>%1 mods</source>
+        <translation>%1 mods</translation>
+    </message>
+    <message>
+        <source>%1 worlds</source>
+        <translation>%1 mondes</translation>
+    </message>
+    <message>
+        <source>Choose Folder…</source>
+        <translation>Choisir un dossier…</translation>
+    </message>
+    <message>
+        <source>Import (%1)</source>
+        <translation>Importer (%1)</translation>
+    </message>
+    <message>
+        <source>World Backups</source>
+        <translation>Sauvegardes des mondes</translation>
+    </message>
+    <message>
+        <source>Worlds changed since their last backup are saved before each launch. %1 kept per world.</source>
+        <translation>Les mondes modifiés depuis leur dernière sauvegarde sont enregistrés avant chaque lancement. %1 conservées par monde.</translation>
+    </message>
+    <message>
+        <source>Automatic backups are off (Settings › Before launching).</source>
+        <translation>Les sauvegardes automatiques sont désactivées (Paramètres › Avant le lancement).</translation>
+    </message>
+    <message>
+        <source>Backing up worlds…</source>
+        <translation>Sauvegarde des mondes…</translation>
+    </message>
+    <message>
+        <source>No backups yet.</source>
+        <translation>Aucune sauvegarde pour l’instant.</translation>
+    </message>
+    <message>
+        <source>The world as it is now is backed up first.</source>
+        <translation>Le monde actuel est d’abord sauvegardé.</translation>
+    </message>
+    <message>
+        <source>before a restore</source>
+        <translation>avant une restauration</translation>
+    </message>
+    <message>
+        <source>Restore Now</source>
+        <translation>Restaurer</translation>
+    </message>
+    <message>
+        <source>Open Folder</source>
+        <translation>Ouvrir le dossier</translation>
+    </message>
+    <message>
+        <source>Backing Up…</source>
+        <translation>Sauvegarde…</translation>
+    </message>
+    <message>
+        <source>Back Up Now</source>
+        <translation>Sauvegarder</translation>
+    </message>
+    <message>
+        <source>Undo the last update?</source>
+        <translation>Annuler la dernière mise à jour ?</translation>
+    </message>
+    <message>
+        <source>%1 files updated on %2 go back to their previous version. The new files are moved to the Trash.</source>
+        <translation>%1 fichiers mis à jour le %2 reviennent à leur version précédente. Les nouveaux vont à la corbeille.</translation>
+    </message>
+    <message>
+        <source>Undo Update</source>
+        <translation>Annuler la mise à jour</translation>
+    </message>
+    <message>
+        <source>Not found on Modrinth: %1</source>
+        <translation>Introuvable sur Modrinth : %1</translation>
+    </message>
+    <message>
+        <source>Missing mods installed</source>
+        <translation>Mods manquants installés</translation>
+    </message>
+    <message>
+        <source>Looking up %1…</source>
+        <translation>Recherche de %1…</translation>
+    </message>
+    <message>
+        <source>Installing %1…</source>
+        <translation>Installation de %1…</translation>
+    </message>
+    <message>
+        <source>Loading changelog…</source>
+        <translation>Chargement du journal des modifications…</translation>
+    </message>
+    <message>
+        <source>Backups</source>
+        <translation>Sauvegardes</translation>
+    </message>
+    <message>
+        <source>Restore default icon</source>
+        <translation>Rétablir l’icône par défaut</translation>
+    </message>
+    <message>
+        <source>Download categories as a menu</source>
+        <translation>Catégories de téléchargement en menu</translation>
+    </message>
+    <message>
+        <source>Download cards</source>
+        <translation>Cartes de téléchargement</translation>
+    </message>
+    <message>
+        <source>Download list density</source>
+        <translation>Densité de la liste de téléchargement</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>Aérée</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Compacte</translation>
+    </message>
+    <message>
+        <source>Bold text</source>
+        <translation>Texte en gras</translation>
+    </message>
+    <message>
+        <source>Before launching</source>
+        <translation>Avant le lancement</translation>
+    </message>
+    <message>
+        <source>Check mods before launching</source>
+        <translation>Vérifier les mods avant le lancement</translation>
+    </message>
+    <message>
+        <source>Back up worlds before launching</source>
+        <translation>Sauvegarder les mondes avant le lancement</translation>
+    </message>
+    <message>
+        <source>Backups kept per world</source>
+        <translation>Sauvegardes conservées par monde</translation>
+    </message>
+    <message>
+        <source>The check looks for mods made for another loader, mods installed twice, required mods that are missing and a Java that does not fit, and offers to fix them. Only worlds changed since their last backup are saved; the instance editor's Worlds › Backups restores them.</source>
+        <translation>La vérification cherche les mods destinés à un autre chargeur, les mods installés en double, les mods requis manquants et une version de Java inadaptée, et propose de les corriger. Seuls les mondes modifiés depuis leur dernière sauvegarde sont enregistrés ; Mondes › Sauvegardes, dans l’éditeur d’instance, permet de les restaurer.</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Liste</translation>
+    </message>
+    <message>
+        <source>Cards</source>
+        <translation>Cartes</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>Favoris</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>Tout afficher</translation>
+    </message>
+    <message>
+        <source>No favorites here yet · Star a project to keep it for later</source>
+        <translation>Aucun favori ici · Ajoutez une étoile à un projet pour le retrouver</translation>
+    </message>
+    <message>
+        <source>Remove from Favorites</source>
+        <translation>Retirer des favoris</translation>
+    </message>
+    <message>
+        <source>Add to Favorites</source>
+        <translation>Ajouter aux favoris</translation>
+    </message>
+    <message>
+        <source>Import from launcher…</source>
+        <translation>Importer d’un launcher…</translation>
+    </message>
+    <message>
+        <source>Check the mods before starting</source>
+        <translation>Vérifiez les mods avant de lancer</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up. Starting anyway.</source>
+        <translation>Un monde n’a pas pu être sauvegardé. Lancement quand même.</translation>
+    </message>
+    <message>
+        <source>Worlds backed up</source>
+        <translation>Mondes sauvegardés</translation>
+    </message>
+    <message>
+        <source>Launch cancelled</source>
+        <translation>Lancement annulé</translation>
+    </message>
+    <message>
+        <source>This instance now uses Java %1</source>
+        <translation>Cette instance utilise maintenant Java %1</translation>
+    </message>
+    <message>
+        <source>Java %1 will be downloaded when the game starts</source>
+        <translation>Java %1 sera téléchargé au lancement du jeu</translation>
+    </message>
+    <message>
+        <source>Could not change the mod files. Open the mods folder to fix them by hand.</source>
+        <translation>Impossible de modifier les fichiers des mods. Ouvrez le dossier des mods pour les corriger à la main.</translation>
+    </message>
+    <message>
+        <source>Game crashed.</source>
+        <translation>Le jeu a planté.</translation>
+    </message>
+    <message>
+        <source>The game crashed</source>
+        <translation>Le jeu a planté</translation>
+    </message>
+    <message>
+        <source>Required mods are missing</source>
+        <translation>Des mods requis sont manquants</translation>
+    </message>
+    <message>
+        <source>%1, needed by %2</source>
+        <translation>%1, requis par %2</translation>
+    </message>
+    <message>
+        <source>Install these mods, or remove the mods that need them:</source>
+        <translation>Installez ces mods, ou retirez ceux qui en ont besoin :</translation>
+    </message>
+    <message>
+        <source>Install %1</source>
+        <translation>Installer %1</translation>
+    </message>
+    <message>
+        <source>Install missing mods</source>
+        <translation>Installer les mods manquants</translation>
+    </message>
+    <message>
+        <source>Two mods cannot be used together</source>
+        <translation>Deux mods ne peuvent pas être utilisés ensemble</translation>
+    </message>
+    <message>
+        <source>%1 does not work with another installed mod.</source>
+        <translation>%1 ne fonctionne pas avec un autre mod installé.</translation>
+    </message>
+    <message>
+        <source>A mod is installed twice</source>
+        <translation>Un mod est installé deux fois</translation>
+    </message>
+    <message>
+        <source>Keep one copy of each mod. The newest file is kept, the others are disabled.</source>
+        <translation>Gardez une seule copie de chaque mod. Le fichier le plus récent est gardé, les autres sont désactivés.</translation>
+    </message>
+    <message>
+        <source>Keep the newest %1 and start again</source>
+        <translation>Garder le %1 le plus récent et relancer</translation>
+    </message>
+    <message>
+        <source>Keep the newest copy and start again</source>
+        <translation>Garder la copie la plus récente et relancer</translation>
+    </message>
+    <message>
+        <source>Some mods are for another loader</source>
+        <translation>Certains mods sont pour un autre chargeur</translation>
+    </message>
+    <message>
+        <source>These files do not work with %1:</source>
+        <translation>Ces fichiers ne fonctionnent pas avec %1 :</translation>
+    </message>
+    <message>
+        <source>Disable them and start again</source>
+        <translation>Les désactiver et relancer</translation>
+    </message>
+    <message>
+        <source>A mod could not change the game</source>
+        <translation>Un mod n’a pas pu modifier le jeu</translation>
+    </message>
+    <message>
+        <source>The mods cannot load together</source>
+        <translation>Les mods ne peuvent pas être chargés ensemble</translation>
+    </message>
+    <message>
+        <source>A mod failed while the game was loading.</source>
+        <translation>Un mod a échoué pendant le chargement du jeu.</translation>
+    </message>
+    <message>
+        <source>This game needs another Java</source>
+        <translation>Ce jeu nécessite une autre version de Java</translation>
+    </message>
+    <message>
+        <source>A mod or the game needs Java %1.</source>
+        <translation>Un mod ou le jeu nécessite Java %1.</translation>
+    </message>
+    <message>
+        <source>Use Java %1 and start again</source>
+        <translation>Utiliser Java %1 et relancer</translation>
+    </message>
+    <message>
+        <source>The game ran out of memory</source>
+        <translation>Le jeu a manqué de mémoire</translation>
+    </message>
+    <message>
+        <source>%1 MiB is allocated now.</source>
+        <translation>%1 Mio sont alloués actuellement.</translation>
+    </message>
+    <message>
+        <source>Allocate %1 GB and start again</source>
+        <translation>Allouer %1 Go et relancer</translation>
+    </message>
+    <message>
+        <source>This computer has no more memory to give. Remove some mods or lower the render distance.</source>
+        <translation>Cet ordinateur n’a plus de mémoire à donner. Retirez des mods ou réduisez la distance d’affichage.</translation>
+    </message>
+    <message>
+        <source>Not enough free memory for the game</source>
+        <translation>Pas assez de mémoire libre pour le jeu</translation>
+    </message>
+    <message>
+        <source>The game asked for %1 MiB, more than this computer has free now.</source>
+        <translation>Le jeu a demandé %1 Mio, plus que la mémoire libre actuelle de cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>The graphics driver stopped the game</source>
+        <translation>Le pilote graphique a arrêté le jeu</translation>
+    </message>
+    <message>
+        <source>Update the graphics driver. On a laptop, make sure the game uses the dedicated graphics.</source>
+        <translation>Mettez à jour le pilote graphique. Sur un portable, vérifiez que le jeu utilise la carte graphique dédiée.</translation>
+    </message>
+    <message>
+        <source>NeoForge stopped at the same startup timing fault twice</source>
+        <translation>NeoForge s’est arrêté deux fois sur la même erreur de synchronisation au démarrage</translation>
+    </message>
+    <message>
+        <source>Start again</source>
+        <translation>Relancer</translation>
+    </message>
+    <message>
+        <source>Java could not start the game</source>
+        <translation>Java n’a pas pu lancer le jeu</translation>
+    </message>
+    <message>
+        <source>No known cause was found. The crash report says what the game was doing.</source>
+        <translation>Aucune cause connue n’a été trouvée. Le rapport de plantage indique ce que faisait le jeu.</translation>
+    </message>
+    <message>
+        <source>Crash report</source>
+        <translation>Rapport de plantage</translation>
+    </message>
+    <message>
+        <source>Game log</source>
+        <translation>Journal du jeu</translation>
+    </message>
+    <message>
+        <source>Java crash log</source>
+        <translation>Journal de plantage Java</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up.</source>
+        <translation>Un monde n’a pas pu être sauvegardé.</translation>
+    </message>
+    <message>
+        <source>This instance has no worlds yet.</source>
+        <translation>Cette instance n’a pas encore de monde.</translation>
+    </message>
+    <message>
+        <source>Backed up 1 world.</source>
+        <translation>1 monde sauvegardé.</translation>
+    </message>
+    <message>
+        <source>Backed up %1 worlds.</source>
+        <translation>%1 mondes sauvegardés.</translation>
+    </message>
+    <message>
+        <source>Close the game before restoring a world.</source>
+        <translation>Fermez le jeu avant de restaurer un monde.</translation>
+    </message>
+    <message>
+        <source>World restored</source>
+        <translation>Monde restauré</translation>
+    </message>
+    <message>
+        <source>Close the game before undoing an update.</source>
+        <translation>Fermez le jeu avant d’annuler une mise à jour.</translation>
+    </message>
+    <message>
+        <source>The last update was undone</source>
+        <translation>La dernière mise à jour a été annulée</translation>
+    </message>
+    <message>
+        <source>Some files could not be put back</source>
+        <translation>Certains fichiers n’ont pas pu être remis en place</translation>
+    </message>
+    <message>
+        <source>Finish the current installation before importing.</source>
+        <translation>Terminez l’installation en cours avant d’importer.</translation>
+    </message>
+    <message>
+        <source>Imported 1 instance</source>
+        <translation>1 instance importée</translation>
+    </message>
+    <message>
+        <source>Imported %1 instances</source>
+        <translation>%1 instances importées</translation>
+    </message>
+    <message>
+        <source>Imported %1, could not import: %2</source>
+        <translation>%1 importées, échec pour : %2</translation>
+    </message>
+    <message>
+        <source>Importing %1 (%2 of %3)…</source>
+        <translation>Importation de %1 (%2 sur %3)…</translation>
+    </message>
+    <message>
+        <source>This backup is not available.</source>
+        <translation>Cette sauvegarde n’est pas disponible.</translation>
+    </message>
+    <message>
+        <source>Could not back up the current world first.</source>
+        <translation>Impossible de sauvegarder d’abord le monde actuel.</translation>
+    </message>
+    <message>
+        <source>Could not move the current world aside.</source>
+        <translation>Impossible de mettre de côté le monde actuel.</translation>
+    </message>
+    <message>
+        <source>Could not unpack the backup.</source>
+        <translation>Impossible d’extraire la sauvegarde.</translation>
+    </message>
+    <message>
+        <source>Favorited</source>
+        <translation>En favori</translation>
+    </message>
+    <message>
+        <source>Favorite</source>
+        <translation>Favori</translation>
+    </message>
+    <message>
+        <source>1 mod</source>
+        <translation>1 mod</translation>
+    </message>
+    <message>
+        <source>1 world</source>
+        <translation>1 monde</translation>
+    </message>
+    <message>
+        <source>Startup animation</source>
+        <translation>Animation de démarrage</translation>
+    </message>
+    <message>
         <source>Use startup animation</source>
         <translation>Utiliser l’animation de démarrage</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Fenêtre</translation>
+    </message>
+    <message>
+        <source>Home cards</source>
+        <translation>Cartes d’accueil</translation>
+    </message>
+    <message>
+        <source>Download page</source>
+        <translation>Page de téléchargement</translation>
+    </message>
+    <message>
+        <source>Memory and Java</source>
+        <translation>Mémoire et Java</translation>
     </message>
     <message>
         <source>Popular</source>
@@ -3634,6 +4238,250 @@
     <message>
         <source>Show Details…</source>
         <translation>Afficher les détails…</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed. The instance is back as it was before.</source>
+        <translation>La synchronisation de %1 a été interrompue par la fermeture du launcher. L’instance est revenue à son état précédent.</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed, and not everything could be put back. This is tried again at the next start.</source>
+        <translation>La synchronisation de %1 a été interrompue par la fermeture du launcher et tout n’a pas pu être remis en place. Nouvel essai au prochain démarrage.</translation>
+    </message>
+    <message>
+        <source>Not saved yet. Trying again…</source>
+        <translation>Pas encore enregistré. Nouvel essai…</translation>
+    </message>
+    <message>
+        <source>This picture can’t be read or copied. The background stays as it is.</source>
+        <translation>Cette image ne peut pas être lue ou copiée. L’arrière-plan reste inchangé.</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.webp *.bmp)</source>
+        <translation>Images (*.png *.jpg *.jpeg *.webp *.bmp)</translation>
+    </message>
+    <message>
+        <source>Choose pictures</source>
+        <translation>Choisir des images</translation>
+    </message>
+    <message>
+        <source>Choose a folder with pictures</source>
+        <translation>Choisir un dossier d’images</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report</source>
+        <translation>Exporter le rapport de diagnostic</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>Fichiers Zip (*.zip)</translation>
+    </message>
+    <message>
+        <source>Diagnostic report</source>
+        <translation>Rapport de diagnostic</translation>
+    </message>
+    <message>
+        <source>The report could not be saved:</source>
+        <translation>Impossible d’enregistrer le rapport :</translation>
+    </message>
+    <message>
+        <source>Saved. Nothing has been sent: pass the file on yourself.</source>
+        <translation>Enregistré. Rien n’a été envoyé : transmettez vous-même le fichier.</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Enregistré</translation>
+    </message>
+    <message>
+        <source>Slideshow</source>
+        <translation>Diaporama</translation>
+    </message>
+    <message>
+        <source>Ultra Performance</source>
+        <translation>Ultra-performance</translation>
+    </message>
+    <message>
+        <source>Settings for glass, glow and HDR are hidden while this is on, and keep their values.</source>
+        <translation>Tant que ce mode est actif, les réglages du verre, de la lueur et du HDR sont masqués et gardent leurs valeurs.</translation>
+    </message>
+    <message>
+        <source>Uses the least memory: no Liquid Glass, glow, HDR or start-up animation, and only the open page is kept.</source>
+        <translation>Utilise le moins de mémoire : sans Liquid Glass, lueur, HDR ni animation de démarrage ; seule la page ouverte est gardée.</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report…</source>
+        <translation>Exporter le rapport de diagnostic…</translation>
+    </message>
+    <message>
+        <source>Preparing…</source>
+        <translation>Préparation…</translation>
+    </message>
+    <message>
+        <source>For finding a fault: the launcher's logs and settings, this computer's graphics and memory, and which card pictures can be read. Names, addresses and keys are left out, and so are accounts, worlds and pictures. It is only saved on this computer; nothing is sent.</source>
+        <translation>Pour trouver une panne : journaux et réglages du launcher, carte graphique et mémoire de cet ordinateur, et images de cartes lisibles. Les noms, adresses et clés sont exclus, tout comme les comptes, mondes et images. Le rapport est seulement enregistré sur cet ordinateur ; rien n’est envoyé.</translation>
+    </message>
+    <message>
+        <source>Choose pictures…</source>
+        <translation>Choisir des images…</translation>
+    </message>
+    <message>
+        <source>Choose folder…</source>
+        <translation>Choisir un dossier…</translation>
+    </message>
+    <message>
+        <source>No pictures chosen yet: the background stays as it is.</source>
+        <translation>Aucune image choisie : l’arrière-plan reste inchangé.</translation>
+    </message>
+    <message>
+        <source>%1 pictures</source>
+        <translation>%1 images</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>Précédente</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>Suivante</translation>
+    </message>
+    <message>
+        <source>No pictures found here now. The last one stays.</source>
+        <translation>Aucune image ici pour l’instant. La dernière reste.</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 sur %2</translation>
+    </message>
+    <message>
+        <source>Include subfolders</source>
+        <translation>Inclure les sous-dossiers</translation>
+    </message>
+    <message>
+        <source>Change every</source>
+        <translation>Intervalle</translation>
+    </message>
+    <message>
+        <source>1 minute</source>
+        <translation>1 minute</translation>
+    </message>
+    <message>
+        <source>5 minutes</source>
+        <translation>5 minutes</translation>
+    </message>
+    <message>
+        <source>10 minutes</source>
+        <translation>10 minutes</translation>
+    </message>
+    <message>
+        <source>30 minutes</source>
+        <translation>30 minutes</translation>
+    </message>
+    <message>
+        <source>1 hour</source>
+        <translation>1 heure</translation>
+    </message>
+    <message>
+        <source>6 hours</source>
+        <translation>6 heures</translation>
+    </message>
+    <message>
+        <source>1 day</source>
+        <translation>1 jour</translation>
+    </message>
+    <message>
+        <source>Each start</source>
+        <translation>Au démarrage</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>Ordre</translation>
+    </message>
+    <message>
+        <source>By name</source>
+        <translation>Par nom</translation>
+    </message>
+    <message>
+        <source>Newest first</source>
+        <translation>Récentes d’abord</translation>
+    </message>
+    <message>
+        <source>Oldest first</source>
+        <translation>Anciennes d’abord</translation>
+    </message>
+    <message>
+        <source>Random</source>
+        <translation>Aléatoire</translation>
+    </message>
+    <message>
+        <source>As chosen</source>
+        <translation>Ordre choisi</translation>
+    </message>
+    <message>
+        <source>Pause on battery power</source>
+        <translation>Pause sur batterie</translation>
+    </message>
+    <message>
+        <source>Next background</source>
+        <translation>Arrière-plan suivant</translation>
+    </message>
+    <message>
+        <source>Other instances use files of this one: %1</source>
+        <translation>D’autres instances utilisent des fichiers de celle-ci : %1</translation>
+    </message>
+    <message>
+        <source>Could not move the instance to the Recycle Bin. Close the programs that use its files and try again.</source>
+        <translation>Impossible de déplacer l’instance vers la corbeille. Fermez les programmes qui utilisent ses fichiers et réessayez.</translation>
+    </message>
+    <message>
+        <source>Moved to the Recycle Bin: %1</source>
+        <translation>Déplacé vers la corbeille : %1</translation>
+    </message>
+    <message>
+        <source>instance</source>
+        <translation>instance</translation>
+    </message>
+    <message>
+        <source>Close the game and finish installations first.</source>
+        <translation>Fermez d’abord le jeu et terminez les installations.</translation>
+    </message>
+    <message>
+        <source>The instance settings could not be saved. The instance's folder may be read-only, or the disk may be full.</source>
+        <translation>Impossible d’enregistrer les réglages de l’instance. Son dossier est peut-être en lecture seule, ou le disque est plein.</translation>
+    </message>
+    <message>
+        <source>The update was not started: the current versions could not be saved first.</source>
+        <translation>La mise à jour n’a pas commencé : les versions actuelles n’ont pas pu être enregistrées d’abord.</translation>
+    </message>
+    <message>
+        <source>Close the game before backing up its worlds.</source>
+        <translation>Fermez le jeu avant de sauvegarder ses mondes.</translation>
+    </message>
+    <message>
+        <source>The previous world is still in the saves folder: %1</source>
+        <translation>Le monde précédent est encore dans le dossier saves : %1</translation>
+    </message>
+    <message>
+        <source>The Quick Download card is hidden. “Show Quick Download cards” brings it back.</source>
+        <translation>La carte de téléchargement rapide est masquée. « Afficher les cartes de téléchargement rapide » la rétablit.</translation>
+    </message>
+    <message>
+        <source>Looking for other launchers…</source>
+        <translation>Recherche d’autres launchers…</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached, so some of these files may be there after all.</source>
+        <translation>Modrinth ou CurseForge est injoignable ; certains de ces fichiers y sont donc peut-être quand même.</translation>
+    </message>
+    <message>
+        <source>This name is already used by the launcher. Choose another one.</source>
+        <translation>Ce nom est déjà utilisé par le launcher. Choisissez-en un autre.</translation>
+    </message>
+    <message>
+        <source>Show in folder</source>
+        <translation>Afficher dans le dossier</translation>
+    </message>
+    <message>
+        <source>Copying %1…</source>
+        <translation>Copie de %1…</translation>
     </message>
 </context>
 </TS>

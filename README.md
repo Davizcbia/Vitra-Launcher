@@ -11,45 +11,65 @@
 
 A Minecraft launcher with a Liquid Glass interface, built on [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher). Designed on macOS 27; a Windows build is available too. Codes provided by AI like Claude and ChatGPT
 
-[简体中文](README_中文.md)
+**[Download for Windows](https://github.com/Davizcbia/Vitra-Launcher/releases/latest)** · [Screenshots](#screenshots) · [Problems and feedback](#problems-and-feedback) · [简体中文](README_中文.md)
 
 <p align="center"><img src="docs/screenshots/launch.webp" alt="Launch page" /></p>
 <p align="center"><img src="docs/screenshots/download.webp" alt="Download page" /></p>
 
 ## Features
 
-- Liquid Glass interface: sidebar, dock-style launch bar and an iPadOS Settings-style settings page
+**Play**
+
 - Download Minecraft versions, Fabric, Forge, NeoForge and Quilt
-- Browse mods, resource packs, shaders and modpacks from Modrinth and CurseForge by category, and install the matching version with its dependencies in one click
-- Check for duplicate mods and missing dependencies before launch, and explain the likely cause after a crash
-- Back up worlds before launch and undo mod updates
-- Import instances from the official launcher, HMCL, PCL, MultiMC, Prism Launcher and CurseForge
-- Instance canvas with groups, custom card sizes and backgrounds
-- Drop a local `.mrpack` or `.zip` modpack into the window to create an instance
-- Themes in Settings › Appearance › Themes: Vitra presets, Prism Bright and Dark, and Prism's cat artwork (Kitteh, Rory, Rory Flat, Teawie). Save your own and share it as a `.vitra-theme.json` file ([theme guide, Chinese](THEMES_中文.md))
-- One Liquid Glass slider from clear to tinted, HDR output, and a performance mode for slower PCs
 - Microsoft sign-in and offline play
-- Automatic updates (Windows), with a badge in Settings when a new version is out
+- Check for duplicate mods and missing dependencies before launch, and explain the likely cause after a crash
+- Back up worlds before launch
 - Optional memory optimization before the game starts (Windows)
-- English and Simplified Chinese interface
+
+**Mods and content**
+
+- Browse mods, resource packs, shaders and modpacks from Modrinth and CurseForge by category, and install the matching version with its dependencies in one click
+- Update mods, and undo an update
+- Drop a local `.mrpack` or `.zip` modpack into the window to create an instance
+- Import instances from the official launcher, HMCL, PCL, MultiMC, Prism Launcher and CurseForge
+- Translate descriptions into the launcher's language (Google Translate)
+
+**Look**
+
+- Liquid Glass interface: sidebar, dock-style launch bar and an iPadOS Settings-style settings page
+- One Liquid Glass slider from clear to tinted, light and dark, and HDR output (Windows)
+- Instance canvas with groups, custom card sizes and backgrounds
+- Your own wallpaper, or a slideshow of your pictures
+- Themes in Settings › Appearance › Themes: Vitra presets, Prism Bright and Dark, and Prism's cat artwork (Kitteh, Rory, Rory Flat, Teawie). Save your own and share it as a `.vitra-theme.json` file ([theme guide, Chinese](THEMES_中文.md))
+
+**Light on your PC, and safe with your settings**
+
+- **Performance mode** for slower graphics, and **Ultra Performance** for the lowest memory use
+- Settings and instance details are saved as you change them
+- Automatic updates (Windows), with a badge in Settings when a new version is out. An update that is interrupted continues or is undone
+- Ten interface languages: English, 简体中文, 繁體中文, 日本語, 한국어, Deutsch, Français, Español, Português (Brasil) and Русский. Apart from English and Chinese they are machine-made; corrections are welcome
 
 ## Screenshots
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/sidebar.webp" alt="Sidebar" /><br /><b>Sidebar</b><br />All pages and instances in one place; switch between sidebar and top bar at any time.</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/browse-grid.webp" alt="Browse by category" /><br /><b>Browse by category</b><br />Open a category as a grid, filtered to what fits your instance.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/sidebar.webp" alt="Sidebar" /><br /><b>Sidebar</b><br />All pages and instances in one place. Switch between sidebar and top bar at any time.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/light.webp" alt="Light and dark" /><br /><b>Light and dark</b><br />Follows the system, or stays the way you like it.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/project.webp" alt="Project pages" /><br /><b>Project pages</b><br />Gallery, description, changelogs and every version.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/browse-grid.webp" alt="Browse by category" /><br /><b>Browse by category</b><br />Open a category as a grid, filtered to what fits your instance.</td>
     <td width="50%" valign="top"><img src="docs/screenshots/resource-packs.webp" alt="Resource packs, shaders, modpacks" /><br /><b>Resource packs, shaders, modpacks</b><br />Shown with their own artwork.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/instance-mods.webp" alt="Instance editor" /><br /><b>Instance editor</b><br />Turn mods on or off, update them, or undo an update.</td>
-    <td width="50%" valign="top"><img src="docs/screenshots/versions.webp" alt="Minecraft versions" /><br /><b>Minecraft versions</b><br />With Fabric, Forge, NeoForge or Quilt.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/project.webp" alt="Project pages" /><br /><b>Project pages</b><br />Gallery, description, changelogs and every version.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/instance-mods.webp" alt="Instance editor" /><br /><b>Instance editor</b><br />Turn mods on or off, update them, or undo an update. Changes are saved as you make them.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/liquid-glass.webp" alt="Liquid Glass slider" /><br /><b>Liquid Glass slider</b><br />From clear to tinted, with a live preview.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/ultra.webp" alt="Ultra Performance" /><br /><b>Ultra Performance</b><br />Plain panels instead of glass, for the lowest memory use.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/slideshow.webp" alt="Background slideshow" /><br /><b>Background slideshow</b><br />Your own pictures or a whole folder, in order or shuffled.</td>
     <td width="50%" valign="top"><img src="docs/screenshots/themes.webp" alt="Themes" /><br /><b>Themes</b><br />Use a built-in theme, or save and share your own.</td>
   </tr>
   <tr>
@@ -66,11 +86,26 @@ A Minecraft launcher with a Liquid Glass interface, built on [Prism Launcher](ht
 2. Unzip it to a folder of your choice.
 3. Run `VitraLauncher.exe`.
 
-This is a portable build: your instances, accounts and settings are stored in that folder. Version 1.1.0 and later update themselves; 1.0.0 has to be replaced by hand once.
+Needs 64-bit Windows. Made and tested on Windows 11; Windows 10 has not been tested.
+
+The program is not code-signed, so Windows may show "Windows protected your PC" the first time. If you downloaded it from this page, choose **More info › Run anyway**.
+
+This is a portable build: your instances, accounts and settings are stored in that folder. It also holds your sign-in, so do not pass the folder on to others. Version 1.1.0 and later update themselves; 1.0.0 has to be replaced by hand once.
 
 ### macOS
 
-The latest Mac version is [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/releases/tag/1.4.1). Download the .dmg file and drag the launcher to Application folder. You also need to go to System settings - Privacy and Security - open anyway to open the launcher for the first time.
+The latest Mac version is [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/releases/tag/1.4.1). Open the .dmg file and drag the launcher to the Applications folder. The first time, go to System Settings › Privacy & Security and choose **Open Anyway**. The features added in 1.5 and 1.6 are not in the Mac version yet.
+
+## Slow computer or little memory?
+
+Both switches are in **Settings › Appearance**, below the Liquid Glass slider:
+
+- **Performance mode** keeps the glass but draws it with less detail. Try it if scrolling is not smooth.
+- **Ultra Performance** replaces the glass with plain panels and keeps only the open page in memory. It takes effect after a restart.
+
+## Problems and feedback
+
+Please open an [issue](https://github.com/Davizcbia/Vitra-Launcher/issues), in English or Chinese. It helps a lot to attach a report: **Settings › Updates › Export diagnostic report…** saves a zip on your computer and sends nothing. Accounts, worlds and chat are left out, and names, keys, email addresses and server addresses are masked. Instance names stay in it, so have a look before you post it.
 
 ## Building from source
 
@@ -98,13 +133,16 @@ brew install cmake ninja pkg-config extra-cmake-modules qt openjdk@17 cmark liba
 bash build_macos.sh
 ```
 
+The source of 1.6.0 has not been built on macOS yet. For a Mac build, start from tag [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/tree/1.4.1).
+
 ## Translations
 
 Interface text lives in `translation/Vitra 界面翻译.xlsx`. After editing it, run `python translation/build_translations.py` (needs `openpyxl`) and rebuild.
 
 ## Known issues
 
-- Not tested on macOS 26.
+- Not tested on macOS 26 and Windows 10.
+- With the accent color set to **Auto**, some wallpapers give a dull color that makes the current tab hard to read. Choose another accent color in **Settings › Appearance**.
 - The Windows build follows the macOS design; some materials look different from the native macOS version.
 
 ## License and credits

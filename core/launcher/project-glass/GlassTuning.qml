@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import QtQuick
-import QtCore
+import ProjectGlass.Native
 
 // Shared Liquid Glass tuning for the Windows renderer. Parameters use the
 // Glass Lab JSON format (version 3): "复制参数" output pastes here unchanged,
@@ -28,8 +28,8 @@ QtObject {
         // Launcher only: how far in from its edge the pressed lens bends labels.
         lensLabelRange: 20
     })
-    // Same ranges as the lab. Out-of-range numbers are clamped; any invalid
-    // field rejects the whole payload before a live value changes.
+    // Same ranges as the lab. Out-of-range numbers are clamped; an invalid field
+    // rejects a pasted payload whole, before a live value changes (see apply).
     readonly property var ranges: ({
         frost: [0, 1], refraction: [0, 1], glare: [0, 1], density: [0, 1], strokeWidth: [0, 3],
         refractiveIndex: [1, 2.5], bevelWidth: [1, 40], dispersion: [0, 0.3], magnification: [0.5, 2], blurSpread: [0, 1],
@@ -138,26 +138,29 @@ QtObject {
     }
     // Errors shown after "Paste from Glass Lab" (see Main.qml's tr).
     function tr(text) { return qsTranslate("ProjectGlass", text) }
-    function apply(p) {
+    // problems (optional, a list): each invalid field takes its default and is noted
+    // there instead of rejecting the rest.
+    function apply(p, problems) {
         if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error(tr("Expected a parameter JSON object"))
         var next = {}
+        function invalid(key, reason) {
+            if (!problems) throw new Error(reason)
+            problems.push(reason)
+            return defaults[key]
+        }
         for (var key in ranges) {
             var value = p[key] === undefined ? defaults[key] : p[key]
             // 5 was a removed style; clamping would turn it into 4 (Identity).
             if (key === "materialVariant" && value === 5) value = 0
-            if (typeof value !== "number" || !isFinite(value)) throw new Error(key + tr(" must be a finite number"))
+            if (typeof value !== "number" || !isFinite(value)) value = invalid(key, key + tr(" must be a finite number"))
             next[key] = Math.max(ranges[key][0], Math.min(ranges[key][1], value))
         }
-        if (Math.floor(next.materialVariant) !== next.materialVariant) throw new Error(tr("materialVariant must be an integer"))
+        if (Math.floor(next.materialVariant) !== next.materialVariant) next.materialVariant = invalid("materialVariant", tr("materialVariant must be an integer"))
         for (var i = 0; i < flags.length; ++i) {
-            var flag = flags[i]
-            if (p[flag] !== undefined && typeof p[flag] !== "boolean") throw new Error(flag + tr(" must be a boolean"))
-            next[flag] = p[flag] === undefined ? defaults[flag] : p[flag]
+            var flag = flags[i], on = p[flag] === undefined ? defaults[flag] : p[flag]
+            next[flag] = typeof on === "boolean" ? on : invalid(flag, flag + tr(" must be a boolean"))
         }
         for (var name in next) tuning[name] = next[name]
-    }
-    function applyJson(text) {
-        apply(JSON.parse(text))
     }
     function reset() {
         apply(defaults)
@@ -166,17 +169,25 @@ QtObject {
     // Persist as the same JSON the lab exchanges, independent of launcher settings.
     property bool loaded: false
     property string savedJson: ""
+    // The saved text as it was when something in it could not be used.
+    property string damagedJson: ""
     readonly property string serialized: JSON.stringify(parameters())
     onSerializedChanged: if (loaded) savedJson = serialized
     property Settings store: Settings {
         category: "ProjectGlassLiquidGlass"
         property alias parametersJson: tuning.savedJson
+        property alias parametersJsonDamaged: tuning.damagedJson
         property alias glassLevel: tuning.glassLevel
     }
     Component.onCompleted: {
         if (savedJson.length) {
-            try { applyJson(savedJson) }
-            catch (e) { console.warn("Ignoring saved Liquid Glass parameters:", e.message); reset() }
+            var problems = []
+            try { apply(JSON.parse(savedJson), problems) }
+            catch (e) { problems.push(e.message); reset() }
+            if (problems.length) {
+                console.warn("Saved Liquid Glass parameters, defaults for:", problems.join("; "))
+                damagedJson = savedJson
+            }
         }
         loaded = true
         savedJson = serialized

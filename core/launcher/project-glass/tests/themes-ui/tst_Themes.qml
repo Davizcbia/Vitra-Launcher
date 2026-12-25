@@ -100,7 +100,7 @@ TestCase {
                 for (var j = 0; j < filters[i].length; ++j)
                     keyClick(filters[i].charAt(j))
                 tryCompare(viewport, "count", 1)
-                compare(viewport.model[0].fileName, ["sodium-fabric.jar", "fresh.zip", "complementary.zip", "World1", "spawn.png"][i])
+                compare(viewport.itemAtIndex(0).entry.fileName, ["sodium-fabric.jar", "fresh.zip", "complementary.zip", "World1", "spawn.png"][i])
                 field.text = "["
                 tryCompare(viewport, "count", 0)
                 mouseClick(findChild(field, "editorAssetSearchClear"))

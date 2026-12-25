@@ -54,3 +54,30 @@ const custom=layout.spread(12,24,[{width:640,height:480},null,{width:180,height:
 assert.equal(custom[0].width,640);assert.equal(custom[2].height,126);
 for(let i=0;i<custom.length;i++)for(let j=i+1;j<custom.length;j++)assert(!layout.intersects(custom[i],custom[j],23.99));
 console.log('200 edge-resize limits, fixed-edge anchors and variable-size layout checks passed');
+
+// avoidOverlap skips what is no nearer than the best place: the same place as trying them all.
+{
+ const all=(request,obstacles,gap)=>{
+  const xs=[request.x],ys=[request.y];let best=null,score=Infinity;
+  for(const o of obstacles){xs.push(o.x-request.width-gap,o.x+o.width+gap);ys.push(o.y-request.height-gap,o.y+o.height+gap)}
+  for(const x of xs)for(const y of ys) {
+   const r={x,y,width:request.width,height:request.height},d=(x-request.x)**2+(y-request.y)**2;
+   if(!obstacles.some(o=>layout.intersects(r,o,gap-0.001)) && d<score){best=r;score=d}
+  }
+  return best||request;
+ };
+ let seed=7;const random=n=>(seed=seed*48271%2147483647)%n;
+ for(let run=0;run<60;run++) {
+  const placed=[],gap=8+random(40);
+  for(let i=0;i<14;i++) {
+   const request={x:random(900),y:random(700),width:180+random(460),height:126+random(354)};
+   const place=layout.avoidOverlap(request,placed,gap);
+   assert.deepEqual({...place},all(request,placed,gap));placed.push(place);
+  }
+ }
+ const cards=layout.spread(100,24),started=Date.now(),settled=[];
+ for(const card of cards)settled.push(layout.avoidOverlap(card,settled,24));
+ assert.deepEqual(settled.map(r=>[r.x,r.y]),Array.from(cards,r=>[r.x,r.y]));
+ assert(Date.now()-started<500);
+}
+console.log('Nearest free place checks passed');

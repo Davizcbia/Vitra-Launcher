@@ -51,6 +51,7 @@
 #include <QCheckBox>
 #include <QInputDialog>
 #include <QList>
+#include <QPointer>
 #include <QPushButton>
 #include <utility>
 
@@ -63,8 +64,11 @@
 LaunchController::LaunchController()
 {
 #ifdef PROJECTGLASS_NATIVE_FRONTEND
-    connect(this, &Task::failed, APPLICATION, &Application::projectGlassLaunchFailed);
-    connect(this, &Task::succeeded, APPLICATION, &Application::projectGlassLaunchEnded);
+    const auto id = [this] { return m_instance ? m_instance->id() : QString(); };
+    connect(this, &Task::failed, APPLICATION,
+            [this, id](const QString& reason) { emit APPLICATION->projectGlassLaunchFailed(id(), reason, m_gameStarted); });
+    connect(this, &Task::succeeded, APPLICATION, [id] { emit APPLICATION->projectGlassLaunchEnded(id()); });
+    connect(this, &Task::aborted, APPLICATION, [this, id] { emit APPLICATION->projectGlassLaunchAborted(id(), m_gameStarted); });
 #endif
 }
 
@@ -445,6 +449,7 @@ void LaunchController::launchInstance()
 
 void LaunchController::readyForLaunch()
 {
+    m_gameStarted = true;
     if (!m_profiler) {
         m_launcher->proceed();
         return;
@@ -503,11 +508,16 @@ void LaunchController::onFailed(QString reason)
         APPLICATION->showInstanceWindow(m_instance, "console");
     }
 #endif
+    if (m_stoppedByUser) {
+        emitAborted();
+        return;
+    }
     emitFailed(std::move(reason));
 }
 
-void LaunchController::onProgressRequested(Task* task) const
+void LaunchController::onProgressRequested(Task* task)
 {
+    connect(task, &Task::aborted, this, [this] { m_stoppedByUser = true; });
 #ifdef PROJECTGLASS_NATIVE_FRONTEND
     if (m_actualLaunchMode == LaunchMode::Offline) {
         connect(task, &Task::status, APPLICATION, &Application::projectGlassLaunchStatus);
@@ -527,6 +537,8 @@ void LaunchController::onProgressRequested(Task* task) const
 
 bool LaunchController::abort()
 {
+    // The game may end, and this object with it, while the question is open.
+    const QPointer<LaunchController> self(this);
     if (!m_launcher) {
         return true;
     }
@@ -538,8 +550,16 @@ bool LaunchController::abort()
                                                     "is frozen for some reason"),
                                                  QMessageBox::Question, QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
                         ->exec();
+    if (!self) {
+        return true;
+    }
     if (response == QMessageBox::Yes) {
-        return m_launcher->abort();
+        m_stoppedByUser = true;
+        const bool stopping = m_launcher->abort();
+        if (!stopping && self) {
+            m_stoppedByUser = false;
+        }
+        return stopping;
     }
     return false;
 }

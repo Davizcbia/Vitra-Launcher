@@ -86,7 +86,7 @@ class LaunchController : public Task {
 
     void onSucceeded();
     void onFailed(QString reason);
-    void onProgressRequested(Task* task) const;
+    void onProgressRequested(Task* task);
 
    private:
     LaunchMode m_wantedLaunchMode = LaunchMode::Normal;
@@ -100,4 +100,7 @@ class LaunchController : public Task {
     AuthSessionPtr m_session = nullptr;
     LaunchTask* m_launcher = nullptr;
     MinecraftTarget::Ptr m_targetToJoin = nullptr;
+    bool m_gameStarted = false;
+    // Stopped by the user: reported as aborted, not as a failure to explain.
+    bool m_stoppedByUser = false;
 };

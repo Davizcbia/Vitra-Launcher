@@ -187,6 +187,9 @@ class Application : public QApplication {
     MainWindow* showMainWindow(bool minimized = false);
     ViewLogWindow* showLogWindow();
 
+    // --launch and --import of this start, once the interface can take them.
+    void runCommandLine();
+
     void updateIsRunning(bool running);
     bool updatesAreAllowed() const;
 
@@ -198,12 +201,18 @@ class Application : public QApplication {
     static QUrl normalizeImportUrl(const QString& url);
 
    signals:
-    void projectGlassLaunchFailed(const QString &reason);
-    void projectGlassLaunchEnded();
+    // How a launch ended, by instance id. gameStarted: its process had been created.
+    void projectGlassLaunchFailed(const QString &id, const QString &reason, bool gameStarted);
+    void projectGlassLaunchEnded(const QString &id);
+    void projectGlassLaunchAborted(const QString &id, bool gameStarted);
     void projectGlassLaunchStatus(const QString &status);
     // Another copy of the launcher was started: show the Vitra window (not
     // Prism's Widgets main window).
     void projectGlassActivateRequested();
+    // Another copy was started with --launch, or with a modpack file.
+    void projectGlassLaunchRequested(const QString &id);
+    void projectGlassImportRequested(const QUrl &file);
+    void projectGlassUpdaterReady();
     void updateAllowedChanged(bool status);
     void globalSettingsAboutToOpen();
     void globalSettingsApplied();
@@ -233,6 +242,12 @@ class Application : public QApplication {
     static bool handleDataMigration(const QString& currentData, const QString& oldData, const QString& name, const QString& configFile);
     bool createSetupWizard();
     void performMainStartupAction();
+    void launchFromCommandLine(const QString& id,
+                               const QString& server,
+                               const QString& world,
+                               const QString& profile,
+                               bool offline,
+                               const QString& offlineName);
 
     // sets the fatal error message and m_status to Failed.
     void showFatalErrorMessage(const QString& title, const QString& content);

@@ -97,7 +97,7 @@
     </message>
     <message>
         <source>Custom</source>
-        <translation>Обычай</translation>
+        <translation>Своё</translation>
     </message>
     <message>
         <source>Custom color</source>
@@ -256,12 +256,12 @@
         <translation>Добавить мировую папку</translation>
     </message>
     <message>
-        <source>Delete instance configuration?</source>
-        <translation>Удалить конфигурацию экземпляра?</translation>
+        <source>Delete this instance?</source>
+        <translation>Удалить этот экземпляр?</translation>
     </message>
     <message>
-        <source>The launcher configuration will be removed. Referenced files are kept.</source>
-        <translation>Конфигурация лаунчера будет удалена. Файлы ссылок сохраняются.</translation>
+        <source>“%1” goes to the Recycle Bin with its worlds, mods and settings.</source>
+        <translation>«%1» отправится в корзину вместе с мирами, модами и настройками.</translation>
     </message>
     <message>
         <source>Stay open</source>
@@ -733,7 +733,7 @@
     </message>
     <message>
         <source>Restart to apply</source>
-        <translation>Перезапустите, чтобы подать заявку</translation>
+        <translation>Перезапустить для применения</translation>
     </message>
     <message>
         <source>Background</source>
@@ -3376,8 +3376,612 @@
         <translation>Тень текста</translation>
     </message>
     <message>
+        <source>HDR output</source>
+        <translation>Вывод HDR</translation>
+    </message>
+    <message>
+        <source>HDR · 16-bit · SDR white %1 nits</source>
+        <translation>HDR · 16 бит · белый SDR %1 нит</translation>
+    </message>
+    <message>
+        <source>HDR is off in Windows</source>
+        <translation>HDR выключен в Windows</translation>
+    </message>
+    <message>
+        <source>SDR content curve</source>
+        <translation>Кривая для SDR</translation>
+    </message>
+    <message>
+        <source>Spotlight-style download search</source>
+        <translation>Поиск загрузок в стиле Spotlight</translation>
+    </message>
+    <message>
+        <source>Gamma 2.2</source>
+        <translation>Gamma 2.2</translation>
+    </message>
+    <message>
+        <source>sRGB</source>
+        <translation>sRGB</translation>
+    </message>
+    <message>
+        <source>Performance mode</source>
+        <translation>Режим производительности</translation>
+    </message>
+    <message>
+        <source>Importing %1…</source>
+        <translation>Импорт %1…</translation>
+    </message>
+    <message>
+        <source>Could not copy the game folder.</source>
+        <translation>Не удалось скопировать папку игры.</translation>
+    </message>
+    <message>
+        <source>Mods folder</source>
+        <translation>Папка модов</translation>
+    </message>
+    <message>
+        <source>Start Again</source>
+        <translation>Запустить снова</translation>
+    </message>
+    <message>
+        <source>This game needs Java %1</source>
+        <translation>Для этой игры нужна Java %1</translation>
+    </message>
+    <message>
+        <source>%1 is a %2 mod</source>
+        <translation>%1 — мод для %2</translation>
+    </message>
+    <message>
+        <source>%1 is installed %2 times</source>
+        <translation>%1: установлено копий — %2</translation>
+    </message>
+    <message>
+        <source>%1 is missing</source>
+        <translation>Не хватает %1</translation>
+    </message>
+    <message>
+        <source>Java %1 is set for this instance.</source>
+        <translation>Для этого экземпляра задана Java %1.</translation>
+    </message>
+    <message>
+        <source>Needed by %1</source>
+        <translation>Требуется для %1</translation>
+    </message>
+    <message>
+        <source>Use Java %1</source>
+        <translation>Использовать Java %1</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>Отключить</translation>
+    </message>
+    <message>
+        <source>Keep Newest</source>
+        <translation>Оставить новейший</translation>
+    </message>
+    <message>
+        <source>Check before starting</source>
+        <translation>Проверка перед запуском</translation>
+    </message>
+    <message>
+        <source>Ready to start</source>
+        <translation>Готово к запуску</translation>
+    </message>
+    <message>
+        <source>These would probably stop the game while it loads.</source>
+        <translation>Из-за этого игра, скорее всего, остановится при загрузке.</translation>
+    </message>
+    <message>
+        <source>Nothing found that would stop the game.</source>
+        <translation>Ничего, что помешало бы игре, не найдено.</translation>
+    </message>
+    <message>
+        <source>Start Anyway does not ask again until the mods change.</source>
+        <translation>После «Всё равно запустить» вопрос не повторится, пока моды не изменятся.</translation>
+    </message>
+    <message>
+        <source>Start Anyway</source>
+        <translation>Всё равно запустить</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Запустить</translation>
+    </message>
+    <message>
+        <source>Choose a launcher or instance folder</source>
+        <translation>Выберите папку лаунчера или экземпляра</translation>
+    </message>
+    <message>
+        <source>No instances found in this folder.</source>
+        <translation>В этой папке экземпляры не найдены.</translation>
+    </message>
+    <message>
+        <source>MultiMC / Prism</source>
+        <translation>MultiMC / Prism</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL (isolated)</source>
+        <translation>Официальный / HMCL / PCL (изолированный)</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL</source>
+        <translation>Официальный / HMCL / PCL</translation>
+    </message>
+    <message>
+        <source>Import from Another Launcher</source>
+        <translation>Импорт из другого лаунчера</translation>
+    </message>
+    <message>
+        <source>Instances of the official launcher, HMCL, PCL, MultiMC, Prism and the CurseForge app. Mods, worlds, packs and settings are copied; the originals stay as they are.</source>
+        <translation>Экземпляры официального лаунчера, HMCL, PCL, MultiMC, Prism и приложения CurseForge. Моды, миры, наборы и настройки копируются, оригиналы не меняются.</translation>
+    </message>
+    <message>
+        <source>No other launcher found in the usual places. Choose its folder below.</source>
+        <translation>В обычных местах другие лаунчеры не найдены. Выберите папку ниже.</translation>
+    </message>
+    <message>
+        <source>%1 mods</source>
+        <translation>Модов: %1</translation>
+    </message>
+    <message>
+        <source>%1 worlds</source>
+        <translation>Миров: %1</translation>
+    </message>
+    <message>
+        <source>Choose Folder…</source>
+        <translation>Выбрать папку…</translation>
+    </message>
+    <message>
+        <source>Import (%1)</source>
+        <translation>Импорт (%1)</translation>
+    </message>
+    <message>
+        <source>World Backups</source>
+        <translation>Резервные копии миров</translation>
+    </message>
+    <message>
+        <source>Worlds changed since their last backup are saved before each launch. %1 kept per world.</source>
+        <translation>Перед каждым запуском сохраняются миры, изменённые с последней копии. Хранится копий на мир: %1.</translation>
+    </message>
+    <message>
+        <source>Automatic backups are off (Settings › Before launching).</source>
+        <translation>Автокопирование выключено (Настройки › Перед запуском).</translation>
+    </message>
+    <message>
+        <source>Backing up worlds…</source>
+        <translation>Копирование миров…</translation>
+    </message>
+    <message>
+        <source>No backups yet.</source>
+        <translation>Резервных копий пока нет.</translation>
+    </message>
+    <message>
+        <source>The world as it is now is backed up first.</source>
+        <translation>Сначала сохраняется копия текущего мира.</translation>
+    </message>
+    <message>
+        <source>before a restore</source>
+        <translation>перед восстановлением</translation>
+    </message>
+    <message>
+        <source>Restore Now</source>
+        <translation>Восстановить</translation>
+    </message>
+    <message>
+        <source>Open Folder</source>
+        <translation>Открыть папку</translation>
+    </message>
+    <message>
+        <source>Backing Up…</source>
+        <translation>Копирование…</translation>
+    </message>
+    <message>
+        <source>Back Up Now</source>
+        <translation>Создать копию</translation>
+    </message>
+    <message>
+        <source>Undo the last update?</source>
+        <translation>Отменить последнее обновление?</translation>
+    </message>
+    <message>
+        <source>%1 files updated on %2 go back to their previous version. The new files are moved to the Trash.</source>
+        <translation>Файлы (%1), обновлённые %2, вернутся к прежней версии. Новые файлы переместятся в корзину.</translation>
+    </message>
+    <message>
+        <source>Undo Update</source>
+        <translation>Отменить обновление</translation>
+    </message>
+    <message>
+        <source>Not found on Modrinth: %1</source>
+        <translation>Не найдено на Modrinth: %1</translation>
+    </message>
+    <message>
+        <source>Missing mods installed</source>
+        <translation>Недостающие моды установлены</translation>
+    </message>
+    <message>
+        <source>Looking up %1…</source>
+        <translation>Поиск %1…</translation>
+    </message>
+    <message>
+        <source>Installing %1…</source>
+        <translation>Установка %1…</translation>
+    </message>
+    <message>
+        <source>Loading changelog…</source>
+        <translation>Загрузка списка изменений…</translation>
+    </message>
+    <message>
+        <source>Backups</source>
+        <translation>Копии</translation>
+    </message>
+    <message>
+        <source>Restore default icon</source>
+        <translation>Вернуть значок по умолчанию</translation>
+    </message>
+    <message>
+        <source>Download categories as a menu</source>
+        <translation>Категории загрузок в виде меню</translation>
+    </message>
+    <message>
+        <source>Download cards</source>
+        <translation>Карточки загрузок</translation>
+    </message>
+    <message>
+        <source>Download list density</source>
+        <translation>Плотность списка загрузок</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>Просторно</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Компактно</translation>
+    </message>
+    <message>
+        <source>Bold text</source>
+        <translation>Жирный текст</translation>
+    </message>
+    <message>
+        <source>Before launching</source>
+        <translation>Перед запуском</translation>
+    </message>
+    <message>
+        <source>Check mods before launching</source>
+        <translation>Проверять моды перед запуском</translation>
+    </message>
+    <message>
+        <source>Back up worlds before launching</source>
+        <translation>Копировать миры перед запуском</translation>
+    </message>
+    <message>
+        <source>Backups kept per world</source>
+        <translation>Копий на каждый мир</translation>
+    </message>
+    <message>
+        <source>The check looks for mods made for another loader, mods installed twice, required mods that are missing and a Java that does not fit, and offers to fix them. Only worlds changed since their last backup are saved; the instance editor's Worlds › Backups restores them.</source>
+        <translation>Проверка находит моды для другого загрузчика, повторно установленные моды, недостающие обязательные моды и неподходящую Java и предлагает исправить это. Сохраняются только миры, изменённые с последней копии; восстановить их можно в редакторе экземпляра: Миры › Копии.</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Список</translation>
+    </message>
+    <message>
+        <source>Cards</source>
+        <translation>Карточки</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>Избранное</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>Показать все</translation>
+    </message>
+    <message>
+        <source>No favorites here yet · Star a project to keep it for later</source>
+        <translation>Здесь пока нет избранного · Отметьте проект звездой, чтобы вернуться к нему</translation>
+    </message>
+    <message>
+        <source>Remove from Favorites</source>
+        <translation>Убрать из избранного</translation>
+    </message>
+    <message>
+        <source>Add to Favorites</source>
+        <translation>Добавить в избранное</translation>
+    </message>
+    <message>
+        <source>Import from launcher…</source>
+        <translation>Импорт из лаунчера…</translation>
+    </message>
+    <message>
+        <source>Check the mods before starting</source>
+        <translation>Проверьте моды перед запуском</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up. Starting anyway.</source>
+        <translation>Не удалось скопировать один из миров. Запуск продолжается.</translation>
+    </message>
+    <message>
+        <source>Worlds backed up</source>
+        <translation>Миры сохранены</translation>
+    </message>
+    <message>
+        <source>Launch cancelled</source>
+        <translation>Запуск отменён</translation>
+    </message>
+    <message>
+        <source>This instance now uses Java %1</source>
+        <translation>Теперь этот экземпляр использует Java %1</translation>
+    </message>
+    <message>
+        <source>Java %1 will be downloaded when the game starts</source>
+        <translation>Java %1 загрузится при запуске игры</translation>
+    </message>
+    <message>
+        <source>Could not change the mod files. Open the mods folder to fix them by hand.</source>
+        <translation>Не удалось изменить файлы модов. Откройте папку модов и исправьте вручную.</translation>
+    </message>
+    <message>
+        <source>Game crashed.</source>
+        <translation>Игра аварийно завершилась.</translation>
+    </message>
+    <message>
+        <source>The game crashed</source>
+        <translation>Игра аварийно завершилась</translation>
+    </message>
+    <message>
+        <source>Required mods are missing</source>
+        <translation>Не хватает обязательных модов</translation>
+    </message>
+    <message>
+        <source>%1, needed by %2</source>
+        <translation>%1 (требуется для %2)</translation>
+    </message>
+    <message>
+        <source>Install these mods, or remove the mods that need them:</source>
+        <translation>Установите эти моды или удалите те, которым они нужны:</translation>
+    </message>
+    <message>
+        <source>Install %1</source>
+        <translation>Установить %1</translation>
+    </message>
+    <message>
+        <source>Install missing mods</source>
+        <translation>Установить недостающие моды</translation>
+    </message>
+    <message>
+        <source>Two mods cannot be used together</source>
+        <translation>Два мода нельзя использовать вместе</translation>
+    </message>
+    <message>
+        <source>%1 does not work with another installed mod.</source>
+        <translation>%1 не работает с другим установленным модом.</translation>
+    </message>
+    <message>
+        <source>A mod is installed twice</source>
+        <translation>Мод установлен дважды</translation>
+    </message>
+    <message>
+        <source>Keep one copy of each mod. The newest file is kept, the others are disabled.</source>
+        <translation>Оставьте по одной копии каждого мода. Новейший файл остаётся, остальные отключаются.</translation>
+    </message>
+    <message>
+        <source>Keep the newest %1 and start again</source>
+        <translation>Оставить новейший %1 и запустить снова</translation>
+    </message>
+    <message>
+        <source>Keep the newest copy and start again</source>
+        <translation>Оставить новейшую копию и запустить снова</translation>
+    </message>
+    <message>
+        <source>Some mods are for another loader</source>
+        <translation>Некоторые моды — для другого загрузчика</translation>
+    </message>
+    <message>
+        <source>These files do not work with %1:</source>
+        <translation>Эти файлы не работают с %1:</translation>
+    </message>
+    <message>
+        <source>Disable them and start again</source>
+        <translation>Отключить их и запустить снова</translation>
+    </message>
+    <message>
+        <source>A mod could not change the game</source>
+        <translation>Мод не смог изменить игру</translation>
+    </message>
+    <message>
+        <source>The mods cannot load together</source>
+        <translation>Моды не могут загрузиться вместе</translation>
+    </message>
+    <message>
+        <source>A mod failed while the game was loading.</source>
+        <translation>Во время загрузки игры в моде произошла ошибка.</translation>
+    </message>
+    <message>
+        <source>This game needs another Java</source>
+        <translation>Этой игре нужна другая Java</translation>
+    </message>
+    <message>
+        <source>A mod or the game needs Java %1.</source>
+        <translation>Моду или игре нужна Java %1.</translation>
+    </message>
+    <message>
+        <source>Use Java %1 and start again</source>
+        <translation>Использовать Java %1 и запустить снова</translation>
+    </message>
+    <message>
+        <source>The game ran out of memory</source>
+        <translation>Игре не хватило памяти</translation>
+    </message>
+    <message>
+        <source>%1 MiB is allocated now.</source>
+        <translation>Сейчас выделено %1 МиБ.</translation>
+    </message>
+    <message>
+        <source>Allocate %1 GB and start again</source>
+        <translation>Выделить %1 ГБ и запустить снова</translation>
+    </message>
+    <message>
+        <source>This computer has no more memory to give. Remove some mods or lower the render distance.</source>
+        <translation>У этого компьютера больше нет свободной памяти. Удалите часть модов или уменьшите дальность прорисовки.</translation>
+    </message>
+    <message>
+        <source>Not enough free memory for the game</source>
+        <translation>Недостаточно свободной памяти для игры</translation>
+    </message>
+    <message>
+        <source>The game asked for %1 MiB, more than this computer has free now.</source>
+        <translation>Игра запросила %1 МиБ — больше, чем сейчас свободно на этом компьютере.</translation>
+    </message>
+    <message>
+        <source>The graphics driver stopped the game</source>
+        <translation>Графический драйвер остановил игру</translation>
+    </message>
+    <message>
+        <source>Update the graphics driver. On a laptop, make sure the game uses the dedicated graphics.</source>
+        <translation>Обновите графический драйвер. На ноутбуке убедитесь, что игра использует дискретную видеокарту.</translation>
+    </message>
+    <message>
+        <source>NeoForge stopped at the same startup timing fault twice</source>
+        <translation>NeoForge дважды остановился на одной и той же ошибке при запуске</translation>
+    </message>
+    <message>
+        <source>Start again</source>
+        <translation>Запустить снова</translation>
+    </message>
+    <message>
+        <source>Java could not start the game</source>
+        <translation>Java не смогла запустить игру</translation>
+    </message>
+    <message>
+        <source>No known cause was found. The crash report says what the game was doing.</source>
+        <translation>Известная причина не найдена. В отчёте о сбое указано, что делала игра.</translation>
+    </message>
+    <message>
+        <source>Crash report</source>
+        <translation>Отчёт о сбое</translation>
+    </message>
+    <message>
+        <source>Game log</source>
+        <translation>Журнал игры</translation>
+    </message>
+    <message>
+        <source>Java crash log</source>
+        <translation>Журнал сбоя Java</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up.</source>
+        <translation>Не удалось скопировать один из миров.</translation>
+    </message>
+    <message>
+        <source>This instance has no worlds yet.</source>
+        <translation>В этом экземпляре пока нет миров.</translation>
+    </message>
+    <message>
+        <source>Backed up 1 world.</source>
+        <translation>Скопирован 1 мир.</translation>
+    </message>
+    <message>
+        <source>Backed up %1 worlds.</source>
+        <translation>Скопировано миров: %1.</translation>
+    </message>
+    <message>
+        <source>Close the game before restoring a world.</source>
+        <translation>Закройте игру перед восстановлением мира.</translation>
+    </message>
+    <message>
+        <source>World restored</source>
+        <translation>Мир восстановлен</translation>
+    </message>
+    <message>
+        <source>Close the game before undoing an update.</source>
+        <translation>Закройте игру перед отменой обновления.</translation>
+    </message>
+    <message>
+        <source>The last update was undone</source>
+        <translation>Последнее обновление отменено</translation>
+    </message>
+    <message>
+        <source>Some files could not be put back</source>
+        <translation>Некоторые файлы не удалось вернуть</translation>
+    </message>
+    <message>
+        <source>Finish the current installation before importing.</source>
+        <translation>Дождитесь окончания текущей установки перед импортом.</translation>
+    </message>
+    <message>
+        <source>Imported 1 instance</source>
+        <translation>Импортирован 1 экземпляр</translation>
+    </message>
+    <message>
+        <source>Imported %1 instances</source>
+        <translation>Импортировано экземпляров: %1</translation>
+    </message>
+    <message>
+        <source>Imported %1, could not import: %2</source>
+        <translation>Импортировано: %1, не удалось: %2</translation>
+    </message>
+    <message>
+        <source>Importing %1 (%2 of %3)…</source>
+        <translation>Импорт %1 (%2 из %3)…</translation>
+    </message>
+    <message>
+        <source>This backup is not available.</source>
+        <translation>Эта копия недоступна.</translation>
+    </message>
+    <message>
+        <source>Could not back up the current world first.</source>
+        <translation>Не удалось сначала скопировать текущий мир.</translation>
+    </message>
+    <message>
+        <source>Could not move the current world aside.</source>
+        <translation>Не удалось убрать текущий мир.</translation>
+    </message>
+    <message>
+        <source>Could not unpack the backup.</source>
+        <translation>Не удалось распаковать копию.</translation>
+    </message>
+    <message>
+        <source>Favorited</source>
+        <translation>В избранном</translation>
+    </message>
+    <message>
+        <source>Favorite</source>
+        <translation>В избранное</translation>
+    </message>
+    <message>
+        <source>1 mod</source>
+        <translation>1 мод</translation>
+    </message>
+    <message>
+        <source>1 world</source>
+        <translation>1 мир</translation>
+    </message>
+    <message>
+        <source>Startup animation</source>
+        <translation>Анимация запуска</translation>
+    </message>
+    <message>
         <source>Use startup animation</source>
         <translation>Использовать анимацию запуска</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Окно</translation>
+    </message>
+    <message>
+        <source>Home cards</source>
+        <translation>Карточки на главной</translation>
+    </message>
+    <message>
+        <source>Download page</source>
+        <translation>Страница загрузок</translation>
+    </message>
+    <message>
+        <source>Memory and Java</source>
+        <translation>Память и Java</translation>
     </message>
     <message>
         <source>Popular</source>
@@ -3634,6 +4238,250 @@
     <message>
         <source>Show Details…</source>
         <translation>Показать подробности…</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed. The instance is back as it was before.</source>
+        <translation>Синхронизация %1 прервалась при закрытии лаунчера. Экземпляр возвращён в прежнее состояние.</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed, and not everything could be put back. This is tried again at the next start.</source>
+        <translation>Синхронизация %1 прервалась при закрытии лаунчера, и не всё удалось вернуть. Попытка повторится при следующем запуске.</translation>
+    </message>
+    <message>
+        <source>Not saved yet. Trying again…</source>
+        <translation>Ещё не сохранено. Повторная попытка…</translation>
+    </message>
+    <message>
+        <source>This picture can’t be read or copied. The background stays as it is.</source>
+        <translation>Это изображение нельзя прочитать или скопировать. Фон остаётся прежним.</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.webp *.bmp)</source>
+        <translation>Изображения (*.png *.jpg *.jpeg *.webp *.bmp)</translation>
+    </message>
+    <message>
+        <source>Choose pictures</source>
+        <translation>Выберите изображения</translation>
+    </message>
+    <message>
+        <source>Choose a folder with pictures</source>
+        <translation>Выберите папку с изображениями</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report</source>
+        <translation>Экспорт отчёта диагностики</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>Файлы Zip (*.zip)</translation>
+    </message>
+    <message>
+        <source>Diagnostic report</source>
+        <translation>Отчёт диагностики</translation>
+    </message>
+    <message>
+        <source>The report could not be saved:</source>
+        <translation>Не удалось сохранить отчёт:</translation>
+    </message>
+    <message>
+        <source>Saved. Nothing has been sent: pass the file on yourself.</source>
+        <translation>Сохранено. Ничего не отправлено: передайте файл сами.</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>Сохранено</translation>
+    </message>
+    <message>
+        <source>Slideshow</source>
+        <translation>Слайд-шоу</translation>
+    </message>
+    <message>
+        <source>Ultra Performance</source>
+        <translation>Максимальная производительность</translation>
+    </message>
+    <message>
+        <source>Settings for glass, glow and HDR are hidden while this is on, and keep their values.</source>
+        <translation>Пока режим включён, настройки стекла, свечения и HDR скрыты, но их значения сохраняются.</translation>
+    </message>
+    <message>
+        <source>Uses the least memory: no Liquid Glass, glow, HDR or start-up animation, and only the open page is kept.</source>
+        <translation>Меньше всего памяти: без Liquid Glass, свечения, HDR и анимации запуска, хранится только открытая страница.</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report…</source>
+        <translation>Экспорт отчёта диагностики…</translation>
+    </message>
+    <message>
+        <source>Preparing…</source>
+        <translation>Подготовка…</translation>
+    </message>
+    <message>
+        <source>For finding a fault: the launcher's logs and settings, this computer's graphics and memory, and which card pictures can be read. Names, addresses and keys are left out, and so are accounts, worlds and pictures. It is only saved on this computer; nothing is sent.</source>
+        <translation>Для поиска неисправностей: журналы и настройки лаунчера, сведения о графике и памяти компьютера и о том, какие изображения карточек читаются. Имена, адреса и ключи не включаются, как и аккаунты, миры и изображения. Отчёт сохраняется только на этом компьютере, ничего не отправляется.</translation>
+    </message>
+    <message>
+        <source>Choose pictures…</source>
+        <translation>Выбрать изображения…</translation>
+    </message>
+    <message>
+        <source>Choose folder…</source>
+        <translation>Выбрать папку…</translation>
+    </message>
+    <message>
+        <source>No pictures chosen yet: the background stays as it is.</source>
+        <translation>Изображения не выбраны: фон остаётся прежним.</translation>
+    </message>
+    <message>
+        <source>%1 pictures</source>
+        <translation>Изображений: %1</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>Предыдущее</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>Следующее</translation>
+    </message>
+    <message>
+        <source>No pictures found here now. The last one stays.</source>
+        <translation>Изображений здесь нет. Остаётся последнее.</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 из %2</translation>
+    </message>
+    <message>
+        <source>Include subfolders</source>
+        <translation>Включать вложенные папки</translation>
+    </message>
+    <message>
+        <source>Change every</source>
+        <translation>Интервал смены</translation>
+    </message>
+    <message>
+        <source>1 minute</source>
+        <translation>1 минута</translation>
+    </message>
+    <message>
+        <source>5 minutes</source>
+        <translation>5 минут</translation>
+    </message>
+    <message>
+        <source>10 minutes</source>
+        <translation>10 минут</translation>
+    </message>
+    <message>
+        <source>30 minutes</source>
+        <translation>30 минут</translation>
+    </message>
+    <message>
+        <source>1 hour</source>
+        <translation>1 час</translation>
+    </message>
+    <message>
+        <source>6 hours</source>
+        <translation>6 часов</translation>
+    </message>
+    <message>
+        <source>1 day</source>
+        <translation>1 день</translation>
+    </message>
+    <message>
+        <source>Each start</source>
+        <translation>При запуске</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>Порядок</translation>
+    </message>
+    <message>
+        <source>By name</source>
+        <translation>По имени</translation>
+    </message>
+    <message>
+        <source>Newest first</source>
+        <translation>Сначала новые</translation>
+    </message>
+    <message>
+        <source>Oldest first</source>
+        <translation>Сначала старые</translation>
+    </message>
+    <message>
+        <source>Random</source>
+        <translation>Случайно</translation>
+    </message>
+    <message>
+        <source>As chosen</source>
+        <translation>Как выбраны</translation>
+    </message>
+    <message>
+        <source>Pause on battery power</source>
+        <translation>Пауза при работе от батареи</translation>
+    </message>
+    <message>
+        <source>Next background</source>
+        <translation>Следующий фон</translation>
+    </message>
+    <message>
+        <source>Other instances use files of this one: %1</source>
+        <translation>Другие экземпляры используют файлы этого: %1</translation>
+    </message>
+    <message>
+        <source>Could not move the instance to the Recycle Bin. Close the programs that use its files and try again.</source>
+        <translation>Не удалось переместить экземпляр в корзину. Закройте программы, использующие его файлы, и повторите попытку.</translation>
+    </message>
+    <message>
+        <source>Moved to the Recycle Bin: %1</source>
+        <translation>Перемещено в корзину: %1</translation>
+    </message>
+    <message>
+        <source>instance</source>
+        <translation>экземпляр</translation>
+    </message>
+    <message>
+        <source>Close the game and finish installations first.</source>
+        <translation>Сначала закройте игру и дождитесь окончания установок.</translation>
+    </message>
+    <message>
+        <source>The instance settings could not be saved. The instance's folder may be read-only, or the disk may be full.</source>
+        <translation>Не удалось сохранить настройки экземпляра. Возможно, его папка доступна только для чтения или диск заполнен.</translation>
+    </message>
+    <message>
+        <source>The update was not started: the current versions could not be saved first.</source>
+        <translation>Обновление не начато: не удалось сначала сохранить текущие версии.</translation>
+    </message>
+    <message>
+        <source>Close the game before backing up its worlds.</source>
+        <translation>Закройте игру перед копированием её миров.</translation>
+    </message>
+    <message>
+        <source>The previous world is still in the saves folder: %1</source>
+        <translation>Прежний мир остался в папке saves: %1</translation>
+    </message>
+    <message>
+        <source>The Quick Download card is hidden. “Show Quick Download cards” brings it back.</source>
+        <translation>Карточка быстрой загрузки будет скрыта. Вернуть её можно пунктом «Показать карточки быстрой загрузки».</translation>
+    </message>
+    <message>
+        <source>Looking for other launchers…</source>
+        <translation>Поиск других лаунчеров…</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached, so some of these files may be there after all.</source>
+        <translation>Modrinth или CurseForge недоступны, поэтому некоторые из этих файлов всё же могут там быть.</translation>
+    </message>
+    <message>
+        <source>This name is already used by the launcher. Choose another one.</source>
+        <translation>Это имя уже используется лаунчером. Выберите другое.</translation>
+    </message>
+    <message>
+        <source>Show in folder</source>
+        <translation>Показать в папке</translation>
+    </message>
+    <message>
+        <source>Copying %1…</source>
+        <translation>Копирование %1…</translation>
     </message>
 </context>
 </TS>

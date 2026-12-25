@@ -158,6 +158,10 @@ void InstanceTask::downloadFiles(MinecraftInstance* inst)
             return;
         }
         if (!task->wasSuccessful()) {
+            if (m_requireGameFiles && m_gameFilesAborted) {
+                emitAborted();
+                return;
+            }
             if (m_requireGameFiles) {
                 emitFailed(tr("Could not download game files: %1").arg(task->failReason()));
                 return;
@@ -182,6 +186,8 @@ bool InstanceTask::abort()
     }
 
     if (m_gameFilesTask) {
+        // Kept here: the task ends in different states, depending on what it was doing.
+        m_gameFilesAborted = true;
         return m_gameFilesTask->abort();
     }
 

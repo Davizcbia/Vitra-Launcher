@@ -1,8 +1,10 @@
 // One-tap downloads (Main.qml, quickJobs): the functions themselves, with a stand-in bridge and
 // release lookup. Nothing is downloaded.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
-const qml = fs.readFileSync(path.join(__dirname, '../Main.qml'), 'utf8').replace(/\r\n/g, '\n');
-const start = qml.indexOf('    function canQuickDownload(entry)'), end = qml.indexOf('    Connections {', start);
+const root = path.join(__dirname, '..');
+const files = fs.readdirSync(root, { recursive: true }).map(String).filter(f => f.endsWith('.qml') && !/^(backup|tests)/.test(f));
+const qml = files.map(f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n')).find(t => t.includes('function canQuickDownload(entry)')) || '';
+const start = qml.indexOf('function canQuickDownload(entry)'), end = qml.indexOf('Connections {', start);
 assert(start > 0 && end > start);
 let later = [], log = [], find = null, accept = true;
 const c = vm.createContext({

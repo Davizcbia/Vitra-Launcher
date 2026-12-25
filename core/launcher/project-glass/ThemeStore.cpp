@@ -99,15 +99,24 @@ QString encodeWallpaper(QImage image, QString& error)
     }
     error = pgTr("Theme wallpaper is too large (maximum 16 MB)."); return {};
 }
+// "data:image/…;base64,…" of a size that is allowed.
+bool embedded(const QString& source, QString& error)
+{
+    if (!source.startsWith("data:image/png;base64,") && !source.startsWith("data:image/jpeg;base64,")) {
+        error = pgTr("Theme wallpaper must be embedded in the theme file."); return false;
+    }
+    if (source.size() - source.indexOf(',') - 1 > (MaxImage + 2) / 3 * 4) {
+        error = pgTr("Theme wallpaper is too large (maximum 16 MB)."); return false;
+    }
+    return true;
+}
 QString embeddedImage(const QString& source, bool allowLocal, QString& error)
 {
     QByteArray bytes;
     bool local = false;
-    if (source.startsWith("data:image/png;base64,") || source.startsWith("data:image/jpeg;base64,")) {
+    if (source.startsWith("data:")) {
+        if (!embedded(source, error)) return {};
         const auto encoded = source.mid(source.indexOf(',') + 1).toLatin1();
-        if (encoded.size() > (MaxImage + 2) / 3 * 4) {
-            error = pgTr("Theme wallpaper is too large (maximum 16 MB)."); return {};
-        }
         const auto decoded = QByteArray::fromBase64Encoding(encoded, QByteArray::AbortOnBase64DecodingErrors);
         if (!decoded) { error = pgTr("Invalid theme wallpaper."); return {}; }
         bytes = decoded.decoded;
@@ -167,9 +176,18 @@ QVariantMap entry(const QString& id, const QJsonObject& document, bool official)
     result.insert("id",id); result.insert("builtIn",official);
     return result;
 }
+// appearance.background of a theme, and the theme with another picture in it.
+QJsonObject backgroundOf(const QJsonObject& document) { return document.value("appearance").toObject().value("background").toObject(); }
+QJsonObject withImage(QJsonObject document, const QString& image)
+{
+    auto appearance = document.value("appearance").toObject();
+    auto background = appearance.value("background").toObject();
+    background.insert("image", image); appearance.insert("background", background); document.insert("appearance", appearance);
+    return document;
+}
 }
 
-QJsonObject ThemeStore::normalize(const QJsonObject& input, QString& error)
+QJsonObject ThemeStore::normalize(const QJsonObject& input, QString& error, bool checkPicture)
 {
     auto invalid = [&error](const QString& reason) { error = reason; return QJsonObject{}; };
     if (input.value("format") != "vitra-theme" || input.value("version") != 1)
@@ -190,7 +208,9 @@ QJsonObject ThemeStore::normalize(const QJsonObject& input, QString& error)
     if (!QStringList{"gradient","image"}.contains(kind)) return invalid(pgTr("Invalid theme background."));
     QJsonObject cleanBackground{{"kind",kind}};
     if (kind == "image") {
-        const QString image = embeddedImage(background.value("image").toString(), false, error);
+        QString image = background.value("image").toString();
+        if (checkPicture) image = embeddedImage(image, false, error);
+        else embedded(image, error);
         if (!error.isEmpty()) return {};
         const QString placement = background.value("placement").toString("Fill");
         if (!QStringList{"Fill","Fit","Stretch","Tile","Center"}.contains(placement))
@@ -254,11 +274,7 @@ ThemeStore::ThemeStore(const QString& dataRoot, QObject* parent)
     static const QRegularExpression id(QStringLiteral("^[0-9a-f-]{36}\\.json$"));
     for (const auto& info : QDir(m_directory).entryInfoList({"*.json"}, QDir::Files | QDir::NoSymLinks, QDir::Name)) {
         if (!id.match(info.fileName()).hasMatch() || m_custom.size() >= 64) continue;
-        QString error;
-        const auto raw = readJson(info.filePath(),error);
-        const auto document = error.isEmpty() ? normalize(raw,error) : QJsonObject{};
-        if (error.isEmpty()) m_custom.insert(info.baseName(),document);
-        else m_error = pgTr("Some saved themes could not be loaded.");
+        m_custom.insert(info.baseName(),{});
     }
 }
 QString ThemeStore::catImage(const QString& id) const
@@ -272,42 +288,96 @@ QString ThemeStore::catImage(const QString& id) const
     else if (std::abs(now.daysTo(QDate(now.year(),11,1))) <= 12) suffix="-bday";
     return "qrc:/backgrounds/" + id + suffix;
 }
+QString ThemeStore::file(const QString& id) const { return QDir(m_directory).filePath(id+".json"); }
+// The theme without its picture, so that a start does not read all of the big file.
+QString ThemeStore::lightFile(const QString& id) const { return QDir(m_directory).filePath("wallpapers/"+id+".json"); }
+// The picture's own file, named by its content and written when it is not there yet; empty if that fails.
+QString ThemeStore::wallpaperFile(const QString& embedded) const
+{
+    const QByteArray bytes=QByteArray::fromBase64(embedded.mid(embedded.indexOf(',')+1).toLatin1());
+    const QString folder=QDir(m_directory).filePath("wallpapers");
+    const QString extension=embedded.startsWith("data:image/jpeg")?QStringLiteral(".jpg"):QStringLiteral(".png");
+    const QString path=QDir(folder).filePath(QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex())+extension);
+    if (bytes.isEmpty()) return {};
+    if (QFileInfo(path).size()==bytes.size()) return path;
+    QSaveFile file(path);
+    if (!QDir().mkpath(folder) || !file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()) return {};
+    return path;
+}
+QJsonObject ThemeStore::lighten(const QString& id, const QJsonObject& document) const
+{
+    if (backgroundOf(document).value("kind")!="image") return document;
+    const QString picture=wallpaperFile(backgroundOf(document).value("image").toString());
+    if (picture.isEmpty()) return document; // As it is: large, but complete.
+    const QFileInfo source(file(id));
+    writeJson(lightFile(id),{{"size",source.size()},{"changed",source.lastModified().toMSecsSinceEpoch()},
+        {"theme",withImage(document,QFileInfo(picture).fileName())}});
+    return withImage(document,QUrl::fromLocalFile(picture).toString());
+}
+QJsonObject ThemeStore::load(const QString& id) const
+{
+    QString error;
+    const QFileInfo source(file(id));
+    if (QFile::exists(lightFile(id))) {
+        const auto light=readJson(lightFile(id),error);
+        const auto theme=light.value("theme").toObject();
+        const QString picture=QDir(m_directory).filePath("wallpapers/"+backgroundOf(theme).value("image").toString());
+        if (light.value("size").toInteger()==source.size() && light.value("changed").toInteger()==source.lastModified().toMSecsSinceEpoch() &&
+            QFileInfo(picture).isFile()) return withImage(theme,QUrl::fromLocalFile(picture).toString());
+        error.clear();
+    }
+    const auto raw=readJson(source.filePath(),error);
+    const auto document=error.isEmpty()?normalize(raw,error,false):QJsonObject{};
+    return error.isEmpty()?lighten(id,document):QJsonObject{};
+}
+QJsonObject ThemeStore::document(const QString& id) const
+{
+    if (m_official.contains(id)) return m_official.value(id);
+    const auto it=m_custom.find(id);
+    if (it==m_custom.end()) return {};
+    if (it->isEmpty()) *it=load(id);
+    if (!it->isEmpty()) return *it;
+    m_custom.erase(it); m_error=pgTr("Some saved themes could not be loaded.");
+    return {};
+}
 QVariantList ThemeStore::themes() const
 {
     QVariantList result;
     for (auto it=m_official.begin();it!=m_official.end();++it) result.append(entry(it.key(),it.value(),true));
-    for (auto it=m_custom.begin();it!=m_custom.end();++it) result.append(entry(it.key(),it.value(),false));
+    for (const auto& id : m_custom.keys())
+        if (const auto saved=document(id); !saved.isEmpty()) result.append(entry(id,saved,false));
     return result;
 }
 QVariantMap ThemeStore::theme(const QString& id) const
 {
-    if (m_official.contains(id)) return entry(id,m_official.value(id),true);
-    if (m_custom.contains(id)) return entry(id,m_custom.value(id),false);
-    return {};
+    const auto found=document(id);
+    return found.isEmpty()?QVariantMap{}:entry(id,found,m_official.contains(id));
 }
 void ThemeStore::fail(const QString& error) { m_error=error; emit changed(); }
+void ThemeStore::succeed()
+{
+    if (m_error.isEmpty()) return;
+    m_error.clear(); emit changed();
+}
 QVariantMap ThemeStore::store(const QJsonObject& document)
 {
     if (m_custom.size() >= 64) { fail(pgTr("The theme library is full (maximum 64 custom themes).")); return {}; }
     const QString id=QUuid::createUuid().toString(QUuid::WithoutBraces);
-    if (!QDir().mkpath(m_directory) || !writeJson(QDir(m_directory).filePath(id+".json"),document)) {
+    if (!QDir().mkpath(m_directory) || !writeJson(file(id),document)) {
         fail(pgTr("Cannot save theme.")); return {};
     }
-    m_custom.insert(id,document); m_error.clear(); emit changed();
+    m_custom.insert(id,lighten(id,document)); m_error.clear(); emit changed();
     return entry(id,document,false);
 }
 QVariantMap ThemeStore::saveTheme(const QVariantMap& document)
 {
     auto raw=QJsonObject::fromVariantMap(document);
-    auto appearance=raw.value("appearance").toObject();
-    auto background=appearance.value("background").toObject();
     QString error;
-    if (background.value("kind")=="image") {
-        background.insert("image",embeddedImage(background.value("image").toString(),true,error));
+    if (backgroundOf(raw).value("kind")=="image") {
+        raw=withImage(raw,embeddedImage(backgroundOf(raw).value("image").toString(),true,error));
         if (!error.isEmpty()) { fail(error); return {}; }
-        appearance.insert("background",background); raw.insert("appearance",appearance);
     }
-    const auto clean=normalize(raw,error);
+    const auto clean=normalize(raw,error,false);
     if (!error.isEmpty()) { fail(error); return {}; }
     return store(clean);
 }
@@ -322,33 +392,32 @@ QVariantMap ThemeStore::importTheme(const QUrl& source)
 }
 bool ThemeStore::exportTheme(const QString& id, const QUrl& destination)
 {
-    const auto document=m_official.contains(id)?m_official.value(id):m_custom.value(id);
-    if (document.isEmpty() || !destination.isLocalFile() || !writeJson(destination.toLocalFile(),document)) {
+    // The file, not document(): with the picture in it.
+    QString error;
+    const auto complete=m_custom.contains(id)?readJson(file(id),error):m_official.value(id);
+    if (complete.isEmpty() || !destination.isLocalFile() || !writeJson(destination.toLocalFile(),complete)) {
         fail(pgTr("Cannot export theme.")); return false;
     }
-    m_error.clear(); emit changed(); return true;
+    succeed(); return true;
 }
 bool ThemeStore::removeTheme(const QString& id)
 {
-    if (!m_custom.contains(id) || !QFile::remove(QDir(m_directory).filePath(id+".json"))) {
+    if (!m_custom.contains(id) || !QFile::remove(file(id))) {
         fail(pgTr("Cannot remove theme.")); return false;
     }
+    QFile::remove(lightFile(id)); // The picture stays: it may be the background now.
     m_custom.remove(id); m_error.clear(); emit changed(); return true;
 }
 QString ThemeStore::wallpaperForTheme(const QString& id)
 {
-    const auto document=m_official.contains(id)?m_official.value(id):m_custom.value(id);
-    const auto background=document.value("appearance").toObject().value("background").toObject();
+    auto background=backgroundOf(document(id));
     if (background.value("kind")!="image") { fail(pgTr("Invalid theme background.")); return {}; }
-    const QString image=background.value("image").toString();
-    const QByteArray bytes=QByteArray::fromBase64(image.mid(image.indexOf(',')+1).toLatin1());
-    const QString folder=QDir(m_directory).filePath("wallpapers");
-    const QString extension=image.startsWith("data:image/jpeg")?QStringLiteral(".jpg"):QStringLiteral(".png");
-    const QString path=QDir(folder).filePath(QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex())+extension);
-    QSaveFile file(path);
-    if (bytes.isEmpty() || !QDir().mkpath(folder) || !file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()) {
-        fail(pgTr("Cannot save theme wallpaper.")); return {};
+    if (!QFileInfo(QUrl(background.value("image").toString()).toLocalFile()).isFile() && m_custom.contains(id)) {
+        m_custom.insert(id,{}); // Removed since, or it could not be written: once more from the theme's file.
+        background=backgroundOf(document(id));
     }
-    m_error.clear(); emit changed();
-    return QUrl::fromLocalFile(path).toString();
+    const QString image=background.value("image").toString();
+    if (!QUrl(image).isLocalFile()) { fail(pgTr("Cannot save theme wallpaper.")); return {}; }
+    succeed();
+    return image;
 }

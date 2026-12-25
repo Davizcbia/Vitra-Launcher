@@ -7,6 +7,9 @@
 #include <QClipboard>
 #include <QSaveFile>
 #include <QFile>
+#include <QFileInfo>
+#include <QDateTime>
+#include <QHash>
 #include <QDir>
 #include <QDesktopServices>
 #include <QStandardPaths>
@@ -66,10 +69,25 @@ public:
     explicit MacWindowMetrics(QObject *parent = nullptr) : QObject(parent) {}
     Q_INVOKABLE bool requestDeleteConfirmation() { if(!m_deleteConfirm)return false; m_deleteConfirm();return true; }
     void setDeleteConfirmationHandler(std::function<void()> handler) { m_deleteConfirm=std::move(handler); }
+    // The colour that fills the space around a picture. Bindings ask again for every step of a
+    // slider and for every card: a picture is decoded once, until its file changes.
     Q_INVOKABLE QString artworkTint(const QUrl &source)const {
         QString path=source.isLocalFile()?source.toLocalFile():source.toString();
         if(path.startsWith("qrc:"))path=path.mid(3);
-        const QImage image=path.isEmpty()?QImage():QImage(path);if(image.isNull())return QStringLiteral("#80466E41");
+        qint64 size=0,changed=0;
+        if(source.isLocalFile()){const QFileInfo file(path);size=file.size();changed=file.lastModified().toMSecsSinceEpoch();}
+        const auto known=m_tints.constFind(path);
+        if(known!=m_tints.cend() && known->size==size && known->changed==changed)return known->colour;
+        if(m_tints.size()>=2000)m_tints.clear();
+        const QString colour=measureTint(path);
+        m_tints.insert(path,{size,changed,colour});
+        return colour;
+    }
+    static QString measureTint(const QString &path) {
+        const QImage image=path.isEmpty()?QImage():QImage(path);
+        return image.isNull()?QStringLiteral("#80466E41"):measureTint(image);
+    }
+    static QString measureTint(const QImage &image) {
         // Artwork that carries its own solid background (four opaque corners of
         // one colour, e.g. Forge's navy square, unlike a photo): its edge
         // colour, fully opaque, so the fill around it continues that background.
@@ -146,29 +164,6 @@ public:
         const QByteArray bytes=text.toUtf8();
         if (file.write(bytes)!=bytes.size()) { file.cancelWriting(); return false; }
         return file.commit();
-    }
-    Q_INVOKABLE bool openInstanceFolder(const QString &key,const QString &configuration) {
-        QString safe;
-        for (QChar c:key) if(c.isLetterOrNumber() || c==QLatin1Char('-') || c==QLatin1Char('_')) safe+=c;
-        if(safe.isEmpty())return false;
-        const QString path=QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)+QStringLiteral("/instances/")+safe;
-        if(!QDir().mkpath(path))return false;
-        if(!writeTextFile(QUrl::fromLocalFile(path+QStringLiteral("/instance.json")),configuration))return false;
-        return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
-    }
-    Q_INVOKABLE bool writeLaunchShortcut(const QUrl &url,const QString &key) {
-        if(!url.isLocalFile() || key.isEmpty())return false;
-        QString path=url.toLocalFile();
-        if(!path.endsWith(QStringLiteral(".command")))path+=QStringLiteral(".command");
-        auto quote=[](QString value) {
-            value.replace(QChar(39),QString(QChar(39))+QChar(34)+QChar(39)+QChar(34)+QChar(39));
-            return QString(QChar(39))+value+QChar(39);
-        };
-        const QString script=QStringLiteral("#!/bin/sh\nexec ")+quote(QCoreApplication::applicationFilePath())+
-            QStringLiteral(" --launch-instance ")+quote(key)+QLatin1Char('\n');
-        if(!writeTextFile(QUrl::fromLocalFile(path),script))return false;
-        return QFile::setPermissions(path,QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner|
-            QFileDevice::ReadGroup|QFileDevice::ExeGroup|QFileDevice::ReadOther|QFileDevice::ExeOther);
     }
     bool nativeAccountGlass() const { return m_nativeAccountGlass; }
     void setNativeAccountGlass(bool enabled) {
@@ -353,6 +348,8 @@ signals:
     void launchRequested();
 
 private:
+    struct Tint { qint64 size,changed; QString colour; };
+    mutable QHash<QString,Tint> m_tints;
     std::function<void(QObject *,bool)> m_editorGlassUpdater;
     bool m_nativeAccountGlass = false;
     std::function<void(QObject *, bool)> m_accountGlassUpdater;

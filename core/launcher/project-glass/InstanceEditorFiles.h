@@ -38,11 +38,20 @@ inline QVariantList entries(const QString &path,const QString &kind,QStringList 
     }
     return result;
 }
-inline QString tail(const QString &path,qint64 limit,QStringList &errors) {
-    QFile file(path);if(!file.exists())return {};
-    if(!file.open(QIODevice::ReadOnly)){errors.append("Cannot read "+path+": "+file.errorString());return {};}
+inline QString tail(QFile &file,qint64 limit) {
     const bool shortened=file.size()>limit;if(shortened)file.seek(file.size()-limit);
     return (shortened?QStringLiteral("[Showing the end of this log]\n"):QString())+QString::fromUtf8(file.read(limit));
+}
+// The newest older logs and crash reports, each under its name.
+inline QString otherLogs(const QString &game) {
+    QString other;
+    for(const auto &directory:{QDir(game).filePath("logs"),QDir(game).filePath("crash-reports")}) {
+        for(const auto &info:QDir(directory).entryInfoList({"*.log","*.txt"},QDir::Files,QDir::Time).mid(0,6)) {
+            QFile file(info.filePath());if(info.fileName()=="latest.log" || !file.open(QIODevice::ReadOnly))continue;
+            other+="\n—— "+info.fileName()+" ——\n"+tail(file,128*1024);
+        }
+    }
+    return other;
 }
 inline QVariantList components(const QString &root,QStringList &errors) {
     QFile file(QDir(root).filePath("mmc-pack.json"));if(!file.exists())return {};
@@ -114,15 +123,7 @@ inline QVariantMap snapshot(const QString &root,const QMap<QString,QString> &fol
     }
     const QString game=folders.value("game");data.remove("game");
     data.insert("components",components(root,errors));
-    data.insert("minecraftLog",tail(QDir(game).filePath("logs/latest.log"),512*1024,errors));
-    QString other;
-    for(const auto &directory:{QDir(game).filePath("logs"),QDir(game).filePath("crash-reports")}) {
-        for(const auto &file:QDir(directory).entryInfoList({"*.log","*.txt"},QDir::Files,QDir::Time).mid(0,6)) {
-            if(file.fileName()=="latest.log")continue;
-            other+="\n—— "+file.fileName()+" ——\n"+tail(file.filePath(),128*1024,errors);
-        }
-    }
-    data.insert("otherLogs",other);data.insert("servers",servers(QDir(game).filePath("servers.dat"),errors));
+    data.insert("servers",servers(QDir(game).filePath("servers.dat"),errors));
     data.insert("error",errors.join('\n'));return data;
 }
 }

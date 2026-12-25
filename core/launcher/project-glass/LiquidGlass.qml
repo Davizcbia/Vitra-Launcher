@@ -87,24 +87,37 @@ Item {
     SceneRect { id: sceneTracker; surface: glass.surface; viewport: glass.viewport }
     readonly property vector4d sceneRect: sceneTracker.rect
 
+    // What the shader makes of the pointer: nothing at strength 0, only a press with
+    // fixed reflection. Whatever it does not use must not change here: each change
+    // draws the glass, and the page captures it is in, again.
+    readonly property bool observesPointer: !reducedMotion && !lite && interactionStrength > 0 && !externalInteractionEnabled
+    readonly property bool followsPointer: observesPointer && !staticReflection
+    // With fixed reflection: where the last press is or was; the dent fades there.
+    property point pressPoint: Qt.point(width / 2, height / 2)
     // Observe before child MouseAreas accept the press. A passive grab does
     // not consume clicks or prevent the existing drag/scroll handlers.
     Item {
         parent: glass.surface
         anchors.fill: parent
         z: 10000
-        visible: glass.visible && !glass.lite
-        HoverHandler { id: hover; enabled: !glass.reducedMotion && !glass.lite }
-        PointHandler { id: press; target: null; enabled: !glass.reducedMotion && !glass.lite }
+        visible: glass.visible && glass.observesPointer
+        HoverHandler { id: hover; enabled: glass.followsPointer }
+        PointHandler {
+            id: press
+            target: null; enabled: glass.observesPointer
+            onPointChanged: if (active) glass.pressPoint = point.position
+        }
     }
     property real hoverAmount: reducedMotion ? 0 : (externalInteractionEnabled ? externalInteraction.z : (hover.hovered ? 1 : 0))
     property real pressAmount: reducedMotion ? 0 : (externalInteractionEnabled ? externalInteraction.w : (press.active ? 1 : 0))
-    property real pointerX: externalInteractionEnabled && !reducedMotion ? externalInteraction.x : (press.active ? press.point.position.x : hover.hovered ? hover.point.position.x : width / 2)
-    property real pointerY: externalInteractionEnabled && !reducedMotion ? externalInteraction.y : (press.active ? press.point.position.y : hover.hovered ? hover.point.position.y : height / 2)
+    property real pointerX: externalInteractionEnabled && !reducedMotion ? externalInteraction.x : !followsPointer ? pressPoint.x : press.active ? press.point.position.x : hover.hovered ? hover.point.position.x : width / 2
+    property real pointerY: externalInteractionEnabled && !reducedMotion ? externalInteraction.y : !followsPointer ? pressPoint.y : press.active ? press.point.position.y : hover.hovered ? hover.point.position.y : height / 2
     Behavior on hoverAmount { enabled: !glass.reducedMotion; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
     Behavior on pressAmount { enabled: !glass.reducedMotion; NumberAnimation { duration: 230; easing.type: Easing.OutBack; easing.overshoot: 0.7 } }
-    Behavior on pointerX { enabled: !glass.reducedMotion; NumberAnimation { duration: glass.responseTime; easing.type: Easing.OutCubic } }
-    Behavior on pointerY { enabled: !glass.reducedMotion; NumberAnimation { duration: glass.responseTime; easing.type: Easing.OutCubic } }
+    // With fixed reflection nothing shows before a press: its point is taken at once.
+    readonly property bool pointerGlides: !reducedMotion && (followsPointer || externalInteractionEnabled || pressAmount !== 0)
+    Behavior on pointerX { enabled: glass.pointerGlides; NumberAnimation { duration: glass.responseTime; easing.type: Easing.OutCubic } }
+    Behavior on pointerY { enabled: glass.pointerGlides; NumberAnimation { duration: glass.responseTime; easing.type: Easing.OutCubic } }
 
     ShaderEffect {
         objectName: "liquidGlassShader"

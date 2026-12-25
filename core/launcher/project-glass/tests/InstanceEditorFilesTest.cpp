@@ -27,9 +27,10 @@ int main(int argc,char **argv) {
     assert(data.value("resourcePacks").toList().size()==1 && data.value("shaderPacks").toList().size()==1);
     assert(data.value("worlds").toList().size()==1 && data.value("screenshots").toList().size()==1);
     assert(data.value("components").toList().size()==2);
-    assert(data.value("minecraftLog").toString().startsWith("[Showing the end"));
-    assert(data.value("minecraftLog").toString().endsWith("LAST LOG LINE"));
-    assert(data.value("otherLogs").toString().contains("actual crash report"));
+    QFile log(game+"/logs/latest.log");assert(log.open(QIODevice::ReadOnly));
+    const QString tail=InstanceEditorFiles::tail(log,512*1024);
+    assert(tail.startsWith("[Showing the end") && tail.endsWith("LAST LOG LINE"));
+    assert(InstanceEditorFiles::otherLogs(game).contains("actual crash report"));
     assert(data.value("servers").toList()[0].toMap().value("address")=="one.example");
     assert(data.value("error").toString().isEmpty());
     // Unknown root fields and server metadata survive additions/removals.

@@ -372,6 +372,9 @@ void InstanceImportTask::processMultiMC()
     // UUID is carried over on export, but this is a distinct instance, so give it its own
     instance.regenerateUuid();
 
+    // Shortcuts named in the pack are files of another computer or of another instance.
+    instance.setShortcuts({});
+
     // set a new nice name
     instance.setName(name());
 

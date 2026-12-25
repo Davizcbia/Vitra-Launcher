@@ -172,6 +172,10 @@ class SettingsObject : public QObject {
 
     virtual void suspendSave() = 0;
     virtual void resumeSave() = 0;
+
+    /// False while a change could not be written to disk; the next save tries again.
+    virtual bool isSaved() const { return true; }
+
    signals:
     /*!
      * \brief Signal emitted when one of this SettingsObject object's settings changes.

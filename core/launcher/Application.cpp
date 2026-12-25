@@ -93,6 +93,7 @@
 #include <QTimer>
 #include <QCommandLineParser>
 #include <QDebug>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFileInfo>
 #include <QFileOpenEvent>
@@ -116,6 +117,7 @@
 #include "net/HttpMetaCache.h"
 
 #include "updater/ExternalUpdater.h"
+#include <QProcess>
 
 #include "tools/JProfiler.h"
 #include "tools/JVisualVM.h"
@@ -129,6 +131,7 @@
 #include <DesktopServices.h>
 #include <FileSystem.h>
 #include <LocalPeer.h>
+#include "updater/prismupdater/InstallFiles.h"
 #ifdef PROJECTGLASS_NATIVE_FRONTEND
 #include "project-glass/StartupWarmup.h"
 #endif
@@ -267,11 +270,7 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context, const QSt
 
 std::tuple<QDateTime, QString, QString, QString, QString> readLockFile(const QString& path)
 {
-    auto res = FS::read(path);
-    if (!res) {
-        qFatal("Failed to read lock file: %s", res.error().toUtf8().constData());
-    }
-    auto contents = QString(res.value());
+    auto contents = QString(FS::read(path).value_or(QByteArray()));
     auto lines = contents.split('\n');
 
     QDateTime timestamp;
@@ -430,6 +429,9 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 #endif
     }
 
+    // A relative one starts from the current folder, which is about to change.
+    dataPath = QDir::cleanPath(QDir::current().absoluteFilePath(dataPath));
+
     if (!FS::ensureFolderPathExists(dataPath)) {
         showFatalErrorMessage(
             "The launcher data folder could not be created.",
@@ -510,9 +512,25 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                 m_status = Application::Succeeded;
                 return;
             }
-            std::cerr << "Unable to redirect command to already running instance\n";
-            // C function not Qt function - event loop not started yet
-            ::exit(1);
+            // It may be closing, with some work to finish first. Then this one takes its place.
+            const bool plain = m_instanceIdToLaunch.isEmpty() && m_urlsToImport.isEmpty();
+            for (QDeadlineTimer end(10000); !end.hasExpired() && m_peerInstance->isClient();) {
+                QThread::msleep(100);
+                // Or it was only busy. Nothing but this is sent again: the first message may have arrived after all.
+                if (plain && m_peerInstance->sendMessage(ApplicationMessage{ "activate", {} }.serialize(), 1000)) {
+                    m_status = Application::Succeeded;
+                    return;
+                }
+            }
+            if (m_peerInstance->isClient()) {
+                std::cerr << "Unable to redirect command to already running instance\n";
+                showFatalErrorMessage("The launcher does not respond.",
+                                      "The launcher is already running, but does not respond.\n"
+                                      "\n"
+                                      "Wait a moment and start it again, or end it in the task manager first.");
+                // C function not Qt function - event loop not started yet
+                ::exit(1);
+            }
         }
     }
 
@@ -526,8 +544,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     {
         static const QString s_baseLogFile = BuildConfig.LAUNCHER_NAME + "-%0.log";
         static const QString s_logBase = FS::PathCombine("logs", s_baseLogFile);
+        // A fault is often reported some starts later (Diagnostics.h).
+        constexpr int logsKept = 10;
         if (FS::ensureFolderPathExists("logs")) {  // if this did not fail
-            for (auto i = 0; i <= 4; i++) {
+            for (auto i = 0; i < logsKept; i++) {
                 if (auto oldName = s_baseLogFile.arg(i);
                     QFile::exists(oldName)) {  // do not pointlessly delete new files if the old ones are not there
                     FS::move(oldName, s_logBase.arg(i));
@@ -535,7 +555,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             }
         }
 
-        for (auto i = 4; i > 0; i--) {
+        for (auto i = logsKept - 1; i > 0; i--) {
             FS::move(s_logBase.arg(i - 1), s_logBase.arg(i));
         }
 
@@ -711,8 +731,14 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
         m_settings->registerSetting("ConsoleFont", resolvedDefaultMonospace);
         m_settings->registerSetting("ConsoleFontSize", defaultSize);
+#ifdef PROJECTGLASS_NATIVE_FRONTEND
+        // Only Prism's console window reads this log; the Vitra editor reads latest.log.
+        m_settings->registerSetting("ConsoleMaxLines", 10000);
+        m_settings->registerSetting("ConsoleOverflowStop", false);
+#else
         m_settings->registerSetting("ConsoleMaxLines", 100000);
         m_settings->registerSetting("ConsoleOverflowStop", true);
+#endif
 
         logModel->setMaxLines(getConsoleMaxLines(settings()));
         logModel->setStopOnOverflow(shouldStopOnConsoleOverflow(settings()));
@@ -1125,9 +1151,37 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     {
         auto updateLogPath = FS::PathCombine(m_dataPath, "logs", "prism_launcher_update.log");
 
-        auto updateLock = QFileInfo(FS::PathCombine(m_dataPath, ".prism_launcher_update.lock"));
-        if (updateLock.exists()) {
-            auto [timestamp, from, to, target, lockDataPath] = readLockFile(updateLock.absoluteFilePath());
+        const auto lockPath = QFileInfo(FS::PathCombine(m_dataPath, ".prism_launcher_update.lock")).absoluteFilePath();
+        // The updater removes this lock when it is done. With the marker, the new version is being put in place;
+        // without it the installed one has not been touched yet.
+        bool leftHalfDone = false;
+        if (QFile::exists(lockPath)) {
+            const QDir unpacked(FS::PathCombine(m_dataPath, "prism_launcher_update_release"));
+            const bool installing = unpacked.exists(InstallFiles::Unpacked);
+            QLockFile running(FS::PathCombine(m_dataPath, InstallFiles::Running));
+            const bool atWork = InstallFiles::heldByOther(running, 500);
+            running.unlock();
+            const auto startUpdater = [&unpacked, this] {
+                return QProcess::startDetached(unpacked.absoluteFilePath(updaterBinaryName()), { "-d", m_dataPath }, unpacked.absolutePath());
+            };
+            bool leave = atWork;
+            if (atWork && installing) {
+                startUpdater();  // It says so, and leaves: a message here would hold the files that are being replaced.
+            } else if (installing) {
+                // Cut off (power cut, killed): the updater finishes that or puts the old version back, and starts
+                // the launcher. Tried only once, or the two could go on starting each other.
+                leave = !FS::read(lockPath).value_or("RETRIED").contains("RETRIED") && FS::append(lockPath, "RETRIED=1\n") && startUpdater();
+                leftHalfDone = !leave;
+            } else if (!atWork) {
+                FS::deletePath(lockPath);
+            }
+            if (leave) {
+                QMetaObject::invokeMethod(this, []() { exit(0); }, Qt::QueuedConnection);
+                return;
+            }
+        }
+        if (leftHalfDone) {
+            auto [timestamp, from, to, target, lockDataPath] = readLockFile(lockPath);
             auto infoMsg = tr("This installation has a update lock file present at: %1\n"
                               "\n"
                               "Timestamp: %2\n"
@@ -1142,23 +1196,22 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                               "for details on the last update attempt.\n"
                               "\n"
                               "To delete this lock and proceed select \"Ignore\" below.")
-                               .arg(updateLock.absoluteFilePath())
+                               .arg(lockPath)
                                .arg(timestamp.toString(Qt::ISODate), from, to, target, lockDataPath)
                                .arg(updateLogPath);
+            if (const auto backup = FS::read(FS::PathCombine(m_dataPath, ".prism_launcher_update_backup_path.txt"))) {
+                infoMsg += "\n\n" + tr("The previous version is in:") + "\n" + QDir::toNativeSeparators(QString::fromUtf8(*backup).trimmed());
+            }
             auto msgBox = QMessageBox(QMessageBox::Warning, tr("Update In Progress"), infoMsg, QMessageBox::Ignore | QMessageBox::Abort);
             msgBox.setDefaultButton(QMessageBox::Abort);
             msgBox.setModal(true);
-            auto maybeRes = FS::read(updateLogPath);
-            if (!maybeRes) {
-                qFatal("Failed to read update log: %s", maybeRes.error().toUtf8().constData());
-            }
-            msgBox.setDetailedText(maybeRes.value());
+            msgBox.setDetailedText(QString::fromUtf8(FS::read(updateLogPath).value_or(QByteArray())));
             msgBox.setMinimumWidth(460);
             msgBox.adjustSize();
             auto res = msgBox.exec();
             switch (res) {
                 case QMessageBox::Ignore: {
-                    FS::deletePath(updateLock.absoluteFilePath());
+                    FS::deletePath(lockPath);
                     break;
                 }
                 case QMessageBox::Abort:
@@ -1184,11 +1237,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             auto msgBox = QMessageBox(QMessageBox::Warning, tr("Update Failed"), infoMsg, QMessageBox::Ignore | QMessageBox::Abort);
             msgBox.setDefaultButton(QMessageBox::Abort);
             msgBox.setModal(true);
-            auto maybeRes = FS::read(updateLogPath);
-            if (!maybeRes) {
-                qFatal("Failed to read update log: %s", maybeRes.error().toUtf8().constData());
-            }
-            msgBox.setDetailedText(maybeRes.value());
+            msgBox.setDetailedText(QString::fromUtf8(FS::read(updateLogPath).value_or(QByteArray())));
             msgBox.setMinimumWidth(460);
             msgBox.adjustSize();
             auto res = msgBox.exec();
@@ -1219,11 +1268,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                                .arg(updateLogPath);
             auto* msgBox = new QMessageBox(QMessageBox::Information, tr("Update Succeeded"), infoMsg, QMessageBox::Ok);
             msgBox->setDefaultButton(QMessageBox::Ok);
-            auto res = FS::read(updateLogPath);
-            if (!res) {
-                qFatal("Failed to read update log: %s", res.error().toUtf8().constData());
-            }
-            msgBox->setDetailedText(res.value());
+            msgBox->setDetailedText(QString::fromUtf8(FS::read(updateLogPath).value_or(QByteArray())));
             msgBox->setAttribute(Qt::WA_DeleteOnClose);
             msgBox->setMinimumWidth(460);
             msgBox->adjustSize();
@@ -1436,13 +1481,37 @@ bool Application::event(QEvent* event)
     return QApplication::event(event);
 }
 
+#ifdef PROJECTGLASS_NATIVE_FRONTEND
+// Installs that were cut off leave their staging folder in <instances>/.tmp, often
+// several GB. One a running copy of the launcher works on is newer than a day.
+static void removeStagingLeftovers(const QStringList& instanceDirs)
+{
+    auto* worker = QThread::create([instanceDirs] {
+        const QRegularExpression stagingName("^[0-9a-f]{6}$");
+        const auto limit = QDateTime::currentDateTime().addDays(-1);
+        for (const auto& dir : instanceDirs) {
+            for (const auto& staging : QDir(FS::PathCombine(dir, ".tmp")).entryInfoList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot)) {
+                auto newest = staging.lastModified();
+                for (const auto& entry : QDir(staging.absoluteFilePath()).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot)) {
+                    newest = qMax(newest, entry.lastModified());
+                }
+                if (stagingName.match(staging.fileName()).hasMatch() && !staging.isSymLink() && newest < limit) {
+                    FS::deletePath(staging.absoluteFilePath());
+                }
+            }
+        }
+    });
+    QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start(QThread::IdlePriority);
+}
+#endif
+
 void Application::performMainStartupAction()
 {
     m_status = Application::Initialized;
 #ifdef PROJECTGLASS_NATIVE_FRONTEND
     // Vitra owns the main window; core services are initialized. The updater
-    // (started below for the Widgets window) starts once the interface is up,
-    // since an "On launch" check runs synchronously.
+    // (started below for the Widgets window) starts once the interface is up.
     QTimer::singleShot(2000, this, [this] {
         if (!updaterEnabled())
             return;
@@ -1454,6 +1523,11 @@ void Application::performMainStartupAction()
 #else
         m_updater.reset(new PrismExternalUpdater(nullptr, m_rootPath, m_dataPath));
 #endif
+        emit projectGlassUpdaterReady();
+    });
+    QTimer::singleShot(15000, this, [this] {
+        removeStagingLeftovers(QStringList{ m_settings->get("InstanceDir").toString() } +
+                               m_settings->get("AdditionalInstanceDirs").toStringList());
     });
     return;
 #endif
@@ -1577,6 +1651,12 @@ void Application::messageReceived(const QByteArray& message)
             qWarning() << "Received" << command << "message without a zip path/URL.";
             return;
         }
+#ifdef PROJECTGLASS_NATIVE_FRONTEND
+        if (const auto file = normalizeImportUrl(url); file.isLocalFile()) {
+            emit projectGlassImportRequested(file);
+            return;
+        }
+#endif
         if (!m_mainWindow) {
             showMainWindow(false);
         }
@@ -1589,37 +1669,58 @@ void Application::messageReceived(const QByteArray& message)
         bool offline = received.args["offline_enabled"] == "true";
         QString offlineName = received.args["offline_name"];
 
-        MinecraftInstance* instance = nullptr;
-        if (!id.isEmpty()) {
-            instance = instances()->getInstanceById(id);
-            if (!instance) {
-                qWarning() << "Launch command requires an valid instance ID. " << id << "resolves to nothing.";
-                return;
-            }
-        } else {
-            qWarning() << "Launch command called without an instance ID...";
-            return;
-        }
-
-        MinecraftTarget::Ptr serverObject = nullptr;
-        if (!server.isEmpty()) {
-            serverObject = std::make_shared<MinecraftTarget>(MinecraftTarget::parse(server, false));
-        } else if (!world.isEmpty()) {
-            serverObject = std::make_shared<MinecraftTarget>(MinecraftTarget::parse(world, true));
-        }
-        MinecraftAccountPtr accountObject;
-        if (!profile.isEmpty()) {
-            accountObject = accounts()->getAccountByProfileName(profile);
-            if (!accountObject) {
-                qWarning() << "Launch command requires the specified profile to be valid. " << profile
-                           << "does not resolve to any account.";
-                return;
-            }
-        }
-
-        launch(instance, offline ? LaunchMode::Offline : LaunchMode::Normal, serverObject, accountObject, offlineName);
+        launchFromCommandLine(id, server, world, profile, offline, offlineName);
     } else {
         qWarning() << "Received invalid message" << message;
+    }
+}
+
+void Application::launchFromCommandLine(const QString& id,
+                                        const QString& server,
+                                        const QString& world,
+                                        const QString& profile,
+                                        bool offline,
+                                        const QString& offlineName)
+{
+    auto* instance = id.isEmpty() ? nullptr : instances()->getInstanceById(id);
+    if (!instance) {
+        qWarning() << "Launch command requires an valid instance ID. " << id << "resolves to nothing.";
+        return;
+    }
+#ifdef PROJECTGLASS_NATIVE_FRONTEND
+    // The interface checks the mods and backs the worlds up first, as for its own Launch button.
+    if (server.isEmpty() && world.isEmpty() && profile.isEmpty() && !offline) {
+        emit projectGlassLaunchRequested(instance->id());
+        return;
+    }
+#endif
+    MinecraftTarget::Ptr target;
+    if (!server.isEmpty()) {
+        target = std::make_shared<MinecraftTarget>(MinecraftTarget::parse(server, false));
+    } else if (!world.isEmpty()) {
+        target = std::make_shared<MinecraftTarget>(MinecraftTarget::parse(world, true));
+    }
+    MinecraftAccountPtr account;
+    if (!profile.isEmpty()) {
+        account = accounts()->getAccountByProfileName(profile);
+        if (!account) {
+            qWarning() << "Launch command requires the specified profile to be valid. " << profile << "does not resolve to any account.";
+            return;
+        }
+    }
+    launch(instance, offline ? LaunchMode::Offline : LaunchMode::Normal, target, account, offlineName);
+}
+
+void Application::runCommandLine()
+{
+    if (!m_instanceIdToLaunch.isEmpty()) {
+        launchFromCommandLine(std::exchange(m_instanceIdToLaunch, {}), m_serverToJoin, m_worldToJoin, m_profileToUse, m_launchOffline,
+                              m_offlineName);
+    }
+    for (const auto& url : std::exchange(m_urlsToImport, {})) {
+        if (url.isLocalFile()) {
+            emit projectGlassImportRequested(url);
+        }
     }
 }
 
@@ -1669,6 +1770,10 @@ bool Application::launch(MinecraftInstance* instance,
             }
         }
         auto& controller = extras.controller;
+        // Still signing in: replacing it would delete an object that is waiting in a dialog.
+        if (controller) {
+            return false;
+        }
         controller = std::make_unique<LaunchController>();
         controller->setInstance(instance);
         controller->setLaunchMode(mode);
@@ -1775,6 +1880,13 @@ void Application::controllerFinished()
             QMetaObject::invokeMethod(extras.window, &QWidget::close, Qt::QueuedConnection);
         }
     }
+#ifdef PROJECTGLASS_NATIVE_FRONTEND
+    // The task stays with the instance until the next launch; its log is only for that window.
+    if (auto* task = controller->instance()->getLaunchTask(); task && !extras.window) {
+        task->getLogModel()->clear();
+        task->getLogModel()->setMaxLines(1);
+    }
+#endif
     extras.controller.reset();
     subRunningInstance();
 

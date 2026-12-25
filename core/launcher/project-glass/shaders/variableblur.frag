@@ -82,6 +82,34 @@ void main() {
         vec2 stepUv = direction * stride * ptToUv;
         vec4 sum = sceneAt(uv);
         float total = 1.0;
+        float along = dot(uv, direction), across = float(n) * dot(stepUv, direction);
+        // A wide blur of one texture: every texel once, two with one fetch between them,
+        // half the reads. The weights are those of the taps below to within 1/255 of any
+        // picture from 24 texels on (a narrower one would show the difference). Not near the
+        // texture's ends (pass 1 repeats a mix of the last texels there, pass 2 leaves taps
+        // out), nor for two textures composited tap by tap.
+        bool pairs = reachTexels >= 24.0 && reachTexels <= 96.0 && (layered < 0.5 || layered > 1.5)
+                     && along - across >= 0.0 && along + across <= 1.0;
+        if (pairs) {
+            float at = dot(uv * sourceTexels, direction) - 0.5;   // whole at texel centres
+            float off = at - floor(at + 0.5);
+            vec2 unit = direction * texel;
+            vec2 centre = uv - off * unit;
+            float kt = k * (reach * reach) / (reachTexels * reachTexels);
+            total = exp(kt * off * off);
+            sum = sceneAt(centre) * total;
+            for (int i = 1; i <= 49; ++i) {
+                float x = 2.0 * float(i) - 1.0;
+                if (x > reachTexels + 1.5) break;
+                vec4 d = vec4(x - off, x + 1.0 - off, x + off, x + 1.0 + off);
+                vec4 w = exp(kt * d * d) * clamp(vec4(reachTexels + 1.0) - d, 0.0, 1.0);
+                vec2 two = vec2(w.x + w.y, w.z + w.w);
+                vec2 mid = vec2(x) + vec2(w.y, w.w) / max(two, vec2(1e-6));
+                sum += sceneAt(centre + mid.x * unit) * two.x + sceneAt(centre - mid.y * unit) * two.y;
+                total += two.x + two.y;
+            }
+            n = 0;
+        }
         // The same taps as -n..n, in pairs out from the centre: the loop ends
         // at n instead of running all 193 (a constant bound, for GLSL ES 100).
         for (int i = 1; i <= 96; ++i) {

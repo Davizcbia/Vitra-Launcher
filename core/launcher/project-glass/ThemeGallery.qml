@@ -57,7 +57,7 @@ Item {
                             GradientStop { position: 1; color: card.background.kind === "gradient" ? card.background.stops[card.background.stops.length-1].color : "#243344" }
                         }
                     }
-                    Image { anchors.fill: parent; visible: card.background.kind === "image"; source: visible ? card.background.image : ""; fillMode: Image.PreserveAspectCrop; sourceSize.width: 400 }
+                    Image { anchors.fill: parent; visible: card.background.kind === "image"; source: visible ? card.background.image : ""; fillMode: Image.PreserveAspectCrop; sourceSize.width: 400; asynchronous: true }
                     Rectangle { x: 10; y: 12; width: 28; height: 76; radius: 8; color: card.appearance.mode === "Light" ? "#99FFFFFF" : "#55202028" }
                     Rectangle { x: 46; y: 18; width: parent.width-62; height: 12; radius: 6; color: card.appearance.mode === "Light" ? "#88000000" : "#88FFFFFF" }
                     Rectangle { x: 46; y: 38; width: (parent.width-62)*0.7; height: 7; radius: 3.5; color: card.appearance.mode === "Light" ? "#33000000" : "#55FFFFFF" }

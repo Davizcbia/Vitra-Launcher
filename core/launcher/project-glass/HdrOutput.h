@@ -28,7 +28,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QSettings>
+#include "SettingsStore.h"
 #include <QTimer>
 #include <QHash>
 #include <atomic>
@@ -47,15 +47,20 @@ class HdrOutput final : public QObject {
 public:
     explicit HdrOutput(QObject *parent = nullptr) : QObject(parent)
     {
-        QSettings settings;
 #ifdef Q_OS_WIN
-        m_requested = settings.value(QStringLiteral("ProjectGlassPrototype091/hdrOutput"), true).toBool()
+        m_requested = SettingsStore::value(QStringLiteral("ProjectGlassPrototype091/hdrOutput"), true).toBool()
                       && qEnvironmentVariableIsEmpty("QSG_RHI_HDR")
                       && qEnvironmentVariable("VITRA_HDR") != QLatin1String("0");
 #endif
-        m_gamma22 = settings.value(QStringLiteral("ProjectGlassPrototype091/hdrGamma22"), true).toBool();
+        m_gamma22 = SettingsStore::value(QStringLiteral("ProjectGlassPrototype091/hdrGamma22"), true).toBool();
         m_poll.setInterval(1000);
-        connect(&m_poll, &QTimer::timeout, this, &HdrOutput::poll);
+        m_poll.setTimerType(Qt::VeryCoarseTimer);
+        connect(&m_poll, &QTimer::timeout, this, [this] {
+            if (m_window && m_window->isExposed())
+                poll();
+            else
+                m_poll.stop();
+        });
     }
 
     bool supported() const
@@ -153,6 +158,7 @@ Item {
         poll();
         setActive(m_displayHdr);
         m_poll.start();
+        window->installEventFilter(this);
         connect(window, &QWindow::screenChanged, this, &HdrOutput::poll);
 
         // The swap chain's actual format, read on the render thread.
@@ -175,6 +181,9 @@ Item {
 signals:
     void stateChanged();
     void gamma22Changed();
+
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override;
 
 private:
     void adoptChildren()

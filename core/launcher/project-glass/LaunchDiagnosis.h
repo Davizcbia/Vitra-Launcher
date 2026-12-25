@@ -90,8 +90,9 @@ inline Result analyze(const QString& report, const QString& log, const QString& 
     //                 "... requires any version of fabric-api, which is missing!"
     static const QRegularExpression fabricMissing(QStringLiteral(
         "Mod '([^'\\n]+)' \\(([^)\\n]+)\\)[^\\n]*? requires [^\\n]*? of (?:mod )?(?:'([^'\\n]+)' \\(([^)\\n]+)\\)|([A-Za-z0-9_.\\-]+)),? which is missing"));
-    // Forge / NeoForge: "Mod ID: 'architectury', Requested by: 'rei', Expected range: ..."
-    static const QRegularExpression forgeMissing(QStringLiteral("Mod ID: '([^']+)', Requested by: '([^']+)'"));
+    // Forge / NeoForge: "Mod ID: 'architectury', Requested by: 'rei', Expected range: '[9.1.12,)', Actual version: '[MISSING]'".
+    // The same line with a version at the end is about a mod that is there, in the wrong version.
+    static const QRegularExpression forgeMissing(QStringLiteral("Mod ID: '([^']+)', Requested by: '([^']+)'(?:, Expected range: '[^'\\n]*', Actual version: '([^'\\n]*)')?"));
     // NeoForge crash report: "Mod rei requires architectury 9.0 or above ... Currently, architectury is not installed"
     static const QRegularExpression neoMissing(QStringLiteral("Mod (\\S+) requires (\\S+)[^\\n]*\\n?[^\\n]*Currently, \\2 is not installed"));
     auto addMissing = [&result](const QString& id, const QString& name, const QString& by) {
@@ -108,7 +109,9 @@ inline Result analyze(const QString& report, const QString& log, const QString& 
     }
     for (auto it = forgeMissing.globalMatch(all); it.hasNext();) {
         const auto m = it.next();
-        addMissing(m.captured(1), {}, m.captured(2));
+        const QString installed = m.captured(3);
+        if (installed.isEmpty() || installed == "[MISSING]") addMissing(m.captured(1), {}, m.captured(2));
+        else addUnique(result.issues, m.captured(0));
     }
     for (auto it = neoMissing.globalMatch(all); it.hasNext();) {
         const auto m = it.next();

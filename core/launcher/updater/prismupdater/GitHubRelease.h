@@ -34,7 +34,8 @@ struct GitHubReleaseAsset {
     QString name;
     QString label;
     QString content_type;
-    int size;
+    int size = 0;
+    QString digest;  // "sha256:…", missing on old releases
     QDateTime created_at;
     QDateTime updated_at;
     QString browser_download_url;

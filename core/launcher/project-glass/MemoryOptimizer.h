@@ -4,6 +4,7 @@
 #ifdef Q_OS_WIN
 #include <QCoreApplication>
 #include <QDir>
+#include <QList>
 #include <string>
 #include <qt_windows.h>
 #include <psapi.h>
@@ -22,12 +23,13 @@ namespace MemoryOptimizer {
 #ifdef Q_OS_WIN
 inline constexpr bool supported(){return true;}
 inline quint64 availableBytes(){MEMORYSTATUSEX status{};status.dwLength=sizeof(status);return GlobalMemoryStatusEx(&status)?status.ullAvailPhys:0;}
-inline void trimUserProcesses(){
+// keep: the games this launcher is running, which would stutter while their memory comes back.
+inline void trimUserProcesses(const QList<quint32> &keep){
     DWORD ids[4096];DWORD bytes=0;
     if(!EnumProcesses(ids,sizeof(ids),&bytes))return;
     const DWORD self=GetCurrentProcessId();
     for(DWORD i=0;i<bytes/sizeof(DWORD);++i) {
-        if(ids[i]==0 || ids[i]==self)continue;
+        if(ids[i]==0 || ids[i]==self || keep.contains(ids[i]))continue;
         // Fails for other users' and elevated processes: they are skipped.
         if(HANDLE process=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|PROCESS_SET_QUOTA,FALSE,ids[i])) {EmptyWorkingSet(process);CloseHandle(process);}
     }
@@ -45,7 +47,9 @@ inline bool enablePrivilege(const wchar_t *name){
                   AdjustTokenPrivileges(token,FALSE,&privileges,0,nullptr,nullptr) && GetLastError()==ERROR_SUCCESS;
     CloseHandle(token);return ok;
 }
-inline bool purgeSystemLists(){
+// gameRunning: without emptying the working sets. The elevated copy has it from its command line.
+inline constexpr wchar_t gameRunningFlag[]=L"--pg-game-running";
+inline bool purgeSystemLists(bool gameRunning=wcsstr(GetCommandLineW(),gameRunningFlag)!=nullptr){
     // NtSetSystemInformation(SystemMemoryListInformation = 80) commands:
     // 2 empty all working sets, 3 flush the modified list, 4 purge the standby list.
     using SetInformation=LONG(NTAPI *)(INT,PVOID,ULONG);
@@ -53,14 +57,15 @@ inline bool purgeSystemLists(){
     if(!set || !enablePrivilege(L"SeProfileSingleProcessPrivilege"))return false;
     if(enablePrivilege(L"SeIncreaseQuotaPrivilege"))SetSystemFileCacheSize(static_cast<SIZE_T>(-1),static_cast<SIZE_T>(-1),0);
     bool ok=true;
-    for(int command:{2,3,4})ok=set(80,&command,sizeof(command))>=0 && ok;
+    for(int command:{2,3,4})if(command!=2 || !gameRunning)ok=set(80,&command,sizeof(command))>=0 && ok;
     return ok;
 }
 // Starts the elevated copy (UAC prompt, from the UI thread); null if declined.
-inline HANDLE startElevatedPurge(){
+inline HANDLE startElevatedPurge(bool gameRunning){
     const std::wstring exe=QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString();
+    const std::wstring arguments=std::wstring(L"--pg-optimize-memory")+(gameRunning?L" "+std::wstring(gameRunningFlag):std::wstring());
     SHELLEXECUTEINFOW info{};info.cbSize=sizeof(info);info.fMask=SEE_MASK_NOCLOSEPROCESS;
-    info.lpVerb=L"runas";info.lpFile=exe.c_str();info.lpParameters=L"--pg-optimize-memory";info.nShow=SW_HIDE;
+    info.lpVerb=L"runas";info.lpFile=exe.c_str();info.lpParameters=arguments.c_str();info.nShow=SW_HIDE;
     return ShellExecuteExW(&info) ? info.hProcess : nullptr;
 }
 inline bool waitForPurge(HANDLE process){

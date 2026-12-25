@@ -26,15 +26,19 @@
 #include <QDir>
 #include <QMessageBox>
 #include <QProcess>
-#include <QElapsedTimer>
+#include <QRegularExpression>
 #include <QSettings>
+#include <QThread>
 #include <QTimer>
 #include <algorithm>
 #include <memory>
 
 #include "StringUtils.h"
 
+#include "Application.h"
 #include "BuildConfig.h"
+#include "FileSystem.h"
+#include "project-glass/PgTranslate.h"
 #include "Version.h"
 
 #include "ui/LauncherSkin.h"
@@ -56,17 +60,98 @@ class PrismExternalUpdater::Private {
     QDateTime lastCheck;
     std::unique_ptr<QSettings> settings;
 
+    std::function<QString()> quitBlocker;
+    // The running check, and whether the user is waiting for it. A check asked
+    // for while an automatic one runs takes that one over.
+    std::unique_ptr<QProcess> check;
+    bool askedFor = false;
+    QTimer checkLimit;
+    std::unique_ptr<LauncherSkin::Progress> progress;
+    // An update found during a game or an installation: its dialog waits.
+    QTimer offerLater;
+    bool offering = false;
+
     QWidget* parent{};
+
+    void prepare(QProcess& proc, const QStringList& arguments) const
+    {
+        auto exeName = QStringLiteral("%1_updater").arg(BuildConfig.LAUNCHER_APP_BINARY_NAME);
+#ifdef Q_OS_WIN32
+        exeName.append(".exe");
+
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("__COMPAT_LAYER", "RUNASINVOKER");
+        proc.setProcessEnvironment(env);
+#else
+        exeName = QString("bin/%1").arg(exeName);
+#endif
+        proc.setProgram(appDir.absoluteFilePath(exeName));
+        proc.setArguments(QStringList{ "--dir", dataDir.absolutePath() } + arguments + (allowBeta ? QStringList{ "--pre-release" } : QStringList{}));
+    }
+
+    void tell(QMessageBox::Icon icon, const QString& title, const QString& text, const QString& details = {}) const
+    {
+        QMessageBox msgBox(icon, title, text, QMessageBox::Ok, parent);
+        msgBox.setDetailedText(details);
+        msgBox.setMinimumWidth(460);
+        msgBox.adjustSize();
+        msgBox.exec();
+    }
+
+    QString quitBlocked() const
+    {
+        if (quitBlocker) {
+            return quitBlocker();
+        }
+        return APPLICATION->updatesAreAllowed() ? QString() : pgTr("Close the game and finish installations first.");
+    }
 };
 
+namespace {
+
+// Each update leaves the unpacked package and a full copy of the version before.
+// The newest copy stays; it is the one named in the updater's note.
+void removeUpdateLeftovers(const QString& appDir, const QString& dataDir)
+{
+    auto* worker = QThread::create([appDir, dataDir] {
+        if (QFile::exists(FS::PathCombine(dataDir, ".prism_launcher_update.lock"))) {
+            return;  // an update is running, or was cut off
+        }
+        const QFileInfo release(FS::PathCombine(dataDir, "prism_launcher_update_release"));
+        if (release.isDir() && !release.isSymLink() && !release.isJunction()) {
+            FS::deletePath(release.absoluteFilePath());
+        }
+        const auto note = FS::read(FS::PathCombine(dataDir, ".prism_launcher_update_backup_path.txt"));
+        const QFileInfo newest(note ? QString::fromUtf8(note.value()).trimmed() : QString());
+        const bool newestThere = !newest.filePath().isEmpty() && newest.isDir();
+        static const QRegularExpression ownName("^backup_\\d[^/]*-[^/]*$");
+        for (const auto& old : QDir(appDir).entryInfoList({ "backup_*" }, QDir::Dirs | QDir::NoDotAndDotDot)) {
+            if (!ownName.match(old.fileName()).hasMatch() || old.isSymLink() || old.isJunction()) {
+                continue;
+            }
+            const bool whole = QFile::exists(FS::PathCombine(old.absoluteFilePath(), "manifest.txt")) &&
+                              QFile::exists(FS::PathCombine(old.absoluteFilePath(), Application::updaterBinaryName()));
+            // A partial one was cut off while it was made: the program it is of was not touched yet.
+            if (old.fileName().endsWith(".partial") || (whole && newestThere && old != newest)) {
+                FS::deletePath(old.absoluteFilePath());
+            }
+        }
+    });
+    QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start(QThread::IdlePriority);
+}
+
+}  // namespace
+
 PrismExternalUpdater::PrismExternalUpdater(QWidget* parent, const QString& appDir, const QString& dataDir)
-    : priv(new PrismExternalUpdater::Private())
+    : priv(std::make_unique<Private>())
 {
     priv->appDir = QDir(appDir);
     priv->dataDir = QDir(dataDir);
     auto settingsFile = priv->dataDir.absoluteFilePath("prismlauncher_update.cfg");
     priv->settings = std::make_unique<QSettings>(settingsFile, QSettings::Format::IniFormat);
-    priv->allowBeta = priv->settings->value("allow_beta", false).toBool();
+    // Older versions saved it as "auto_beta" and never read that again.
+    priv->allowBeta = priv->settings->value("allow_beta", priv->settings->value("auto_beta", false)).toBool();
     priv->autoCheck = priv->settings->value("auto_check", true).toBool();
     priv->showAlerts = priv->settings->value("show_alerts", true).toBool();
     priv->availableTag = priv->settings->value("available_tag").toString();
@@ -90,21 +175,37 @@ PrismExternalUpdater::PrismExternalUpdater(QWidget* parent, const QString& appDi
         priv->lastCheck = QDateTime::fromString(lastCheck.toString(), Qt::ISODate);
     }
     priv->parent = parent;
-    connectTimer();
+    priv->updateTimer.setSingleShot(true);
+    connect(&priv->updateTimer, &QTimer::timeout, this, [this] { checkForUpdates(false); });
+    priv->checkLimit.setSingleShot(true);
+    connect(&priv->checkLimit, &QTimer::timeout, this, [this] { checkFinished(-1, {}, {}, tr("Updater failed to close 60 seconds")); });
+    priv->offerLater.setSingleShot(true);
+    connect(&priv->offerLater, &QTimer::timeout, this, [this] {
+        if (!priv->availableTag.isEmpty()) {
+            offerUpdate(priv->availableName, priv->availableTag, priv->availableNotes, false);
+        }
+    });
     resetAutoCheckTimer();
     if (priv->autoCheck && priv->updateInterval == 0) {  // "On Launch", unless automatic checks are off
         checkForUpdates(false);
     }
+    // The updater that started this launcher may still be closing.
+    QTimer::singleShot(60000, this, [appDir, dataDir] { removeUpdateLeftovers(appDir, dataDir); });
 }
 
 PrismExternalUpdater::~PrismExternalUpdater()
 {
-    if (priv->updateTimer.isActive()) {
-        priv->updateTimer.stop();
+    if (priv->check) {
+        priv->check->disconnect(this);
+        priv->check->kill();
+        priv->check->waitForFinished(1000);
     }
-    disconnectTimer();
     priv->settings->sync();
-    delete priv;
+}
+
+void PrismExternalUpdater::setQuitBlocker(std::function<QString()> reason)
+{
+    priv->quitBlocker = std::move(reason);
 }
 
 void PrismExternalUpdater::checkForUpdates()
@@ -112,151 +213,90 @@ void PrismExternalUpdater::checkForUpdates()
     checkForUpdates(true);
 }
 
-void PrismExternalUpdater::checkForUpdates(bool triggeredByUser) const
+void PrismExternalUpdater::checkForUpdates(bool triggeredByUser)
 {
-    // Automatic checks with alerts off stay silent: no error dialogs either.
-    const bool quiet = !triggeredByUser && !priv->showAlerts;
-    LauncherSkin::Progress progress(tr("Checking for updates..."), 0, priv->parent);
-    progress.setWindowModality(Qt::ApplicationModal);
-    progress.adjustSize();
+    if (triggeredByUser && !priv->askedFor) {
+        priv->askedFor = true;
+        priv->progress = std::make_unique<LauncherSkin::Progress>(tr("Checking for updates..."), 0, priv->parent);
+        priv->progress->setWindowModality(Qt::ApplicationModal);
+        priv->progress->adjustSize();
+    }
     if (triggeredByUser) {
-        progress.show();
+        priv->progress->show();  // also when it was closed and the user asks again
     }
-    QCoreApplication::processEvents();
-
-    QProcess proc;
-    auto exeName = QStringLiteral("%1_updater").arg(BuildConfig.LAUNCHER_APP_BINARY_NAME);
-#ifdef Q_OS_WIN32
-    exeName.append(".exe");
-
-    auto env = QProcessEnvironment::systemEnvironment();
-    env.insert("__COMPAT_LAYER", "RUNASINVOKER");
-    proc.setProcessEnvironment(env);
-#else
-    exeName = QString("bin/%1").arg(exeName);
-#endif
-
-    QStringList args = { "--check-only", "--dir", priv->dataDir.absolutePath(), "--debug" };
-    if (priv->allowBeta) {
-        args.append("--pre-release");
-    }
-
-    proc.start(priv->appDir.absoluteFilePath(exeName), args);
-    if (auto resultStart = proc.waitForStarted(5000); !resultStart) {
-        auto err = proc.error();
-        qDebug() << "Failed to start updater after 5 seconds."
-                 << "reason:" << err << proc.errorString();
-        auto msgBox =
-            QMessageBox(QMessageBox::Information, tr("Update Check Failed"),
-                        tr("Failed to start after 5 seconds\nReason: %1.").arg(proc.errorString()), QMessageBox::Ok, priv->parent);
-        msgBox.setMinimumWidth(460);
-        msgBox.adjustSize();
-        if (!quiet)
-            msgBox.exec();
-        priv->lastCheck = QDateTime::currentDateTime();
-        priv->settings->setValue("last_check", priv->lastCheck.toString(Qt::ISODate));
-        priv->settings->sync();
-        resetAutoCheckTimer();
+    if (priv->check) {
         return;
     }
-    QCoreApplication::processEvents();
+    priv->check = std::make_unique<QProcess>();
+    auto* proc = priv->check.get();
+    connect(proc, &QProcess::finished, this, [this, proc](int exitCode, QProcess::ExitStatus status) {
+        const auto output = proc->readAllStandardOutput(), errors = proc->readAllStandardError();
+        checkFinished(exitCode, output, errors, status == QProcess::NormalExit ? QString() : proc->errorString());
+    });
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {  // the only one without finished()
+            checkFinished(-1, {}, {}, proc->errorString());
+        }
+    });
+    priv->prepare(*proc, { "--check-only", "--debug" });
+    priv->checkLimit.start(60000);
+    proc->start();
+}
 
-    // Asked for by the user: keep the progress bar moving meanwhile.
-    QElapsedTimer waited;
-    waited.start();
-    while (triggeredByUser && proc.state() != QProcess::NotRunning && waited.elapsed() < 60000) {
-        proc.waitForFinished(12);
-        QCoreApplication::processEvents();
-    }
-    if (proc.state() != QProcess::NotRunning && (triggeredByUser || !proc.waitForFinished(60000))) {
-        proc.kill();
-        auto err = proc.error();
-        auto output = proc.readAll();
-        qDebug() << "Updater failed to close after 60 seconds."
-                 << "reason:" << err << proc.errorString();
-        auto msgBox =
-            QMessageBox(QMessageBox::Information, tr("Update Check Failed"),
-                        tr("Updater failed to close 60 seconds\nReason: %1.").arg(proc.errorString()), QMessageBox::Ok, priv->parent);
-        msgBox.setDetailedText(output);
-        msgBox.setMinimumWidth(460);
-        msgBox.adjustSize();
-        if (!quiet)
-            msgBox.exec();
-        priv->lastCheck = QDateTime::currentDateTime();
-        priv->settings->setValue("last_check", priv->lastCheck.toString(Qt::ISODate));
-        priv->settings->sync();
-        resetAutoCheckTimer();
+void PrismExternalUpdater::checkFinished(int exitCode, const QByteArray& output, const QByteArray& errors, const QString& failure)
+{
+    if (!priv->check) {
         return;
     }
-
-    auto exitCode = proc.exitCode();
-
-    auto stdOutput = proc.readAllStandardOutput();
-    auto stdError = proc.readAllStandardError();
-
-    progress.hide();
-    QCoreApplication::processEvents();
-
-    switch (exitCode) {
-        case 0:
-            // no update available
-            setAvailableUpdate({}, {}, {});
-            if (triggeredByUser) {
-                qDebug() << "No update available";
-                auto msgBox = QMessageBox(QMessageBox::Information, tr("No Update Available"), tr("You are running the latest version."),
-                                          QMessageBox::Ok, priv->parent);
-                msgBox.setMinimumWidth(460);
-                msgBox.adjustSize();
-                msgBox.exec();
-            }
-            break;
-        case 1:
-            // there was an error
-            {
-                qDebug() << "Updater subprocess error" << qPrintable(stdError);
-                auto msgBox = QMessageBox(QMessageBox::Warning, tr("Update Check Error"),
-                                          tr("There was an error running the update check."), QMessageBox::Ok, priv->parent);
-                msgBox.setDetailedText(QString(stdError));
-                msgBox.setMinimumWidth(460);
-                msgBox.adjustSize();
-                if (!quiet)
-                    msgBox.exec();
-            }
-            break;
-        case 100:
-            // update available
-            {
-                auto [firstLine, remainder1] = StringUtils::splitFirst(stdOutput, '\n');
-                auto [secondLine, remainder2] = StringUtils::splitFirst(remainder1, '\n');
-                auto [thirdLine, releaseNotes] = StringUtils::splitFirst(remainder2, '\n');
-                auto versionName = StringUtils::splitFirst(firstLine, ": ").second.trimmed();
-                auto versionTag = StringUtils::splitFirst(secondLine, ": ").second.trimmed();
-                auto releaseTimestamp = QDateTime::fromString(StringUtils::splitFirst(thirdLine, ": ").second.trimmed(), Qt::ISODate);
-                qDebug() << "Update available:" << versionName << versionTag << releaseTimestamp;
-                qDebug() << "Update release notes:" << releaseNotes;
-
-                offerUpdate(versionName, versionTag, releaseNotes, triggeredByUser);
-            }
-            break;
-        default:
-            // unknown error code
-            {
-                qDebug() << "Updater exited with unknown code" << exitCode;
-                auto msgBox = QMessageBox(QMessageBox::Information, tr("Unknown Update Error"),
-                                          tr("The updater exited with an unknown condition.\nExit Code: %1").arg(QString::number(exitCode)),
-                                          QMessageBox::Ok, priv->parent);
-                auto detailTxt = tr("StdOut: %1\nStdErr: %2").arg(QString(stdOutput)).arg(QString(stdError));
-                msgBox.setDetailedText(detailTxt);
-                msgBox.setMinimumWidth(460);
-                msgBox.adjustSize();
-                if (!quiet)
-                    msgBox.exec();
-            }
+    // Called by the process itself: it goes once its signal has returned.
+    auto* proc = priv->check.release();
+    proc->disconnect(this);
+    if (proc->state() != QProcess::NotRunning) {
+        connect(proc, &QProcess::finished, proc, &QObject::deleteLater);
+        proc->kill();
+    } else {
+        proc->deleteLater();
     }
+    priv->checkLimit.stop();
+    const bool triggeredByUser = std::exchange(priv->askedFor, false);
+    priv->progress.reset();
+
+    // Also after a failure, or the next check would follow at once.
     priv->lastCheck = QDateTime::currentDateTime();
     priv->settings->setValue("last_check", priv->lastCheck.toString(Qt::ISODate));
     priv->settings->sync();
     resetAutoCheckTimer();
+
+    if (!failure.isEmpty()) {
+        qWarning() << "Update check failed:" << failure;
+        if (triggeredByUser) {
+            priv->tell(QMessageBox::Information, tr("Update Check Failed"), failure);
+        }
+    } else if (exitCode == 0) {
+        qDebug() << "No update available";
+        setAvailableUpdate({}, {}, {});
+        if (triggeredByUser) {
+            priv->tell(QMessageBox::Information, tr("No Update Available"), tr("You are running the latest version."));
+        }
+    } else if (exitCode == 100) {
+        const auto [firstLine, remainder1] = StringUtils::splitFirst(output, '\n');
+        const auto [secondLine, remainder2] = StringUtils::splitFirst(remainder1, '\n');
+        const auto [thirdLine, releaseNotes] = StringUtils::splitFirst(remainder2, '\n');
+        const auto versionName = StringUtils::splitFirst(firstLine, ": ").second.trimmed();
+        const auto versionTag = StringUtils::splitFirst(secondLine, ": ").second.trimmed();
+        qDebug() << "Update available:" << versionName << versionTag << thirdLine;
+        offerUpdate(versionName, versionTag, releaseNotes, triggeredByUser);
+    } else {
+        qWarning() << "Update check failed with code" << exitCode << qPrintable(QString::fromUtf8(errors));
+        if (triggeredByUser && exitCode == 1) {
+            priv->tell(QMessageBox::Warning, tr("Update Check Error"), tr("There was an error running the update check."),
+                       QString::fromUtf8(errors));
+        } else if (triggeredByUser) {
+            priv->tell(QMessageBox::Information, tr("Unknown Update Error"),
+                       tr("The updater exited with an unknown condition.\nExit Code: %1").arg(exitCode),
+                       tr("StdOut: %1\nStdErr: %2").arg(QString::fromUtf8(output), QString::fromUtf8(errors)));
+        }
+    }
 }
 
 bool PrismExternalUpdater::getAutomaticallyChecksForUpdates()
@@ -293,7 +333,7 @@ void PrismExternalUpdater::setUpdateCheckInterval(double seconds)
 void PrismExternalUpdater::setBetaAllowed(bool allowed)
 {
     priv->allowBeta = allowed;
-    priv->settings->setValue("auto_beta", allowed);
+    priv->settings->setValue("allow_beta", allowed);
     priv->settings->sync();
 }
 
@@ -320,7 +360,7 @@ void PrismExternalUpdater::offerAvailableUpdate()
         offerUpdate(priv->availableName, priv->availableTag, priv->availableNotes, true);
 }
 
-void PrismExternalUpdater::setAvailableUpdate(const QString& versionName, const QString& versionTag, const QString& releaseNotes) const
+void PrismExternalUpdater::setAvailableUpdate(const QString& versionName, const QString& versionTag, const QString& releaseNotes)
 {
     if (priv->availableTag == versionTag && priv->availableName == versionName)
         return;
@@ -337,20 +377,18 @@ void PrismExternalUpdater::setAvailableUpdate(const QString& versionName, const 
         priv->settings->setValue("available_notes", releaseNotes);
     }
     priv->settings->sync();
-    emit const_cast<PrismExternalUpdater*>(this)->availableVersionChanged();
+    emit availableVersionChanged();
 }
 
-void PrismExternalUpdater::resetAutoCheckTimer() const
+void PrismExternalUpdater::resetAutoCheckTimer()
 {
     if (priv->autoCheck && priv->updateInterval > 0) {
-        auto now = QDateTime::currentDateTime();
-
         qint64 timeoutMs = 0;
 
         if (priv->lastCheck.isValid()) {
-            const qint64 diff = priv->lastCheck.secsTo(now);
-            const qint64 secsLeft = std::max<qint64>(priv->updateInterval - diff, 0);
-            timeoutMs = secsLeft * 1000;
+            const auto interval = static_cast<qint64>(priv->updateInterval);
+            // Not longer than the interval, should the clock have been wrong at the last check.
+            timeoutMs = std::clamp<qint64>(interval - priv->lastCheck.secsTo(QDateTime::currentDateTime()), 0, interval) * 1000;
         }
 
         timeoutMs = std::min(timeoutMs, static_cast<qint64>(INT_MAX));
@@ -364,95 +402,62 @@ void PrismExternalUpdater::resetAutoCheckTimer() const
     }
 }
 
-void PrismExternalUpdater::connectTimer()
+void PrismExternalUpdater::offerUpdate(QString versionName, QString versionTag, QString releaseNotes, const bool triggeredByUser)
 {
-    connect(&priv->updateTimer, &QTimer::timeout, this, &PrismExternalUpdater::autoCheckTimerFired);
-}
-
-void PrismExternalUpdater::disconnectTimer()
-{
-    disconnect(&priv->updateTimer, &QTimer::timeout, this, &PrismExternalUpdater::autoCheckTimerFired);
-}
-
-void PrismExternalUpdater::autoCheckTimerFired() const
-{
-    qDebug() << "Auto update Timer fired";
-    checkForUpdates(false);
-}
-
-void PrismExternalUpdater::offerUpdate(const QString& versionName,
-                                       const QString& versionTag,
-                                       const QString& releaseNotes,
-                                       const bool triggeredByUser) const
-{
-    priv->settings->beginGroup("skip");
-    auto shouldSkip = !triggeredByUser && priv->settings->value(versionTag, false).toBool();
-    priv->settings->endGroup();
-
-    if (shouldSkip) {
+    priv->offerLater.stop();
+    const QString skipKey = "skip/" + versionTag;
+    if (!triggeredByUser && priv->settings->value(skipKey, false).toBool()) {
         // A skipped version is not offered, nor badged.
         setAvailableUpdate({}, {}, {});
-        if (triggeredByUser) {
-            auto msgBox = QMessageBox(QMessageBox::Information, tr("No Update Available"), tr("There are no new updates available."),
-                                      QMessageBox::Ok, priv->parent);
-            msgBox.setMinimumWidth(460);
-            msgBox.adjustSize();
-            msgBox.exec();
-        }
         return;
     }
 
     setAvailableUpdate(versionName, versionTag, releaseNotes);
-    if (!triggeredByUser && !priv->showAlerts) {
-        qDebug() << "Update alerts are off; recorded" << versionTag << "for the badge";
-        return;
+    if (!triggeredByUser) {
+        if (!priv->showAlerts) {
+            qDebug() << "Update alerts are off; recorded" << versionTag << "for the badge";
+            return;
+        }
+        if (!priv->quitBlocked().isEmpty()) {
+            priv->offerLater.start(60000);
+            return;
+        }
     }
 
+    if (priv->offering) {
+        return;  // its dialog is still open from an earlier check
+    }
+    priv->offering = true;
     UpdateAvailableDialog dlg(BuildConfig.printableVersionString(), versionName, releaseNotes);
-
-    auto result = dlg.exec();
+    const auto result = dlg.exec();
+    priv->offering = false;
     qDebug() << "offer dlg result" << result;
 
-    priv->settings->beginGroup("skip");
     if (result == UpdateAvailableDialog::Skip) {
-        priv->settings->setValue(versionTag, true);
-        priv->settings->endGroup();
+        priv->settings->setValue(skipKey, true);
         setAvailableUpdate({}, {}, {});
-        priv->settings->beginGroup("skip");
     } else {
-        if (result == UpdateAvailableDialog::Install) {
-            performUpdate(versionTag);
-        }
-        priv->settings->remove(versionTag);
+        priv->settings->remove(skipKey);
     }
-    priv->settings->endGroup();
     priv->settings->sync();
+    if (result == UpdateAvailableDialog::Install) {
+        performUpdate(versionTag);
+    }
 }
 
-void PrismExternalUpdater::performUpdate(const QString& versionTag) const
+void PrismExternalUpdater::performUpdate(const QString& versionTag)
 {
-    QProcess proc;
-    auto exeName = QStringLiteral("%1_updater").arg(BuildConfig.LAUNCHER_APP_BINARY_NAME);
-#ifdef Q_OS_WIN32
-    exeName.append(".exe");
-
-    auto env = QProcessEnvironment::systemEnvironment();
-    env.insert("__COMPAT_LAYER", "RUNASINVOKER");
-    proc.setProcessEnvironment(env);
-#else
-    exeName = QString("bin/%1").arg(exeName);
-#endif
-
-    QStringList args = { "--dir", priv->dataDir.absolutePath(), "--install-version", versionTag };
-    if (priv->allowBeta) {
-        args.append("--pre-release");
+    // Quitting now would lose the game's play time, or an installation.
+    if (const auto reason = priv->quitBlocked(); !reason.isEmpty()) {
+        priv->tell(QMessageBox::Information, pgTr("Updates"), reason);
+        return;
     }
-
-    proc.setProgram(priv->appDir.absoluteFilePath(exeName));
-    proc.setArguments(args);
-    auto result = proc.startDetached();
-    if (!result) {
-        qDebug() << "Failed to start updater:" << proc.error() << proc.errorString();
+    QProcess proc;
+    priv->prepare(proc, { "--install-version", versionTag });
+    if (!proc.startDetached()) {
+        qWarning() << "Failed to start updater:" << proc.error() << proc.errorString();
+        priv->tell(QMessageBox::Warning, pgTr("Update Failed"), proc.errorString());
+        return;
     }
     QCoreApplication::exit();
 }

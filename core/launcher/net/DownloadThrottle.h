@@ -9,7 +9,9 @@
 // shared by every Net::Request: one token bucket refilled at the limit, with
 // at most 250 ms of burst. A request that finds the bucket empty leaves the
 // data in its (bounded) reply buffer and reads again shortly, so TCP slows the
-// sender instead of anything being dropped. Main thread only, like Request.
+// sender instead of anything being dropped. The requests waiting for their turn
+// share what is in the bucket: taking all of it, the first in line would leave
+// nothing for the others until their servers give up. Main thread only, like Request.
 namespace Net::DownloadThrottle {
 
 inline constexpr int retryMs = 25;
@@ -22,6 +24,7 @@ inline constexpr qint64 tailBytes = 4 * replyBufferBytes;
 struct Bucket {
     QElapsedTimer clock;
     double tokens = 0;
+    int waiting = 0;
 };
 
 inline Bucket& bucket()
@@ -30,7 +33,15 @@ inline Bucket& bucket()
     return instance;
 }
 
-// How many of `wanted` bytes may be read now at `limitKiB` KiB/s.
+// Held by a request from the moment it finds the bucket empty until it asks again.
+struct Turn {
+    Turn() { ++bucket().waiting; }
+    ~Turn() { --bucket().waiting; }
+    Q_DISABLE_COPY_MOVE(Turn)
+};
+
+// How many of `wanted` bytes a request that is not waiting may read now at
+// `limitKiB` KiB/s.
 inline qint64 take(qint64 wanted, int limitKiB)
 {
     auto& b = bucket();
@@ -39,9 +50,10 @@ inline qint64 take(qint64 wanted, int limitKiB)
         b.clock.start();
         b.tokens = rate * 0.1;
     }
-    const double elapsed = b.clock.restart() / 1000.0;
+    const double elapsed = static_cast<double>(b.clock.nsecsElapsed()) / 1e9;
+    b.clock.restart();
     b.tokens = std::min(b.tokens + elapsed * rate, rate * 0.25);
-    const qint64 allowed = std::clamp<qint64>(static_cast<qint64>(b.tokens), 0, wanted);
+    const qint64 allowed = std::clamp<qint64>(static_cast<qint64>(b.tokens / (b.waiting + 1)), 0, wanted);
     b.tokens -= static_cast<double>(allowed);
     return allowed;
 }

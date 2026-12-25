@@ -106,7 +106,7 @@ void INISettingsObject::doSave()
         m_doSave = true;
     } else {
         qDebug() << "Saving INI settings to" << m_filePath;
-        m_ini.saveFile(m_filePath);
+        m_doSave = !m_ini.saveFile(m_filePath);
     }
 }
 

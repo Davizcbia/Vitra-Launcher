@@ -31,11 +31,11 @@
 #include <QFlag>
 #include <QIcon>
 #include <QLocalSocket>
+#include <QLockFile>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QUrl>
 #include <memory>
-#include <optional>
 
 #include "QObjectPtr.h"
 #include "net/Request.h"
@@ -59,6 +59,7 @@ class PrismUpdaterApp : public QApplication {
     void fail(const QString& reason);
     void abort(const QString& reason);
     void showFatalErrorMessage(const QString& title, const QString& content);
+    void giveUp(const QString& title, const QString& content);
 
     bool loadPrismVersionFromExe(const QString& exePath);
 
@@ -79,13 +80,16 @@ class PrismUpdaterApp : public QApplication {
     void performUpdate(const GitHubRelease& release);
     void performInstall(const QFileInfo& file);
     void unpackAndInstall(const QFileInfo& archive);
-    void backupAppDir();
-    std::optional<QDir> unpackArchive(const QFileInfo& archive);
+    QString backupAppDir(const QString& release, QString& backup);
+    QString unpackArchive(const QString& archive, const QString& folder);
 
     QFileInfo downloadAsset(const GitHubReleaseAsset& asset);
     bool callAppImageUpdate();
 
-    void moveAndFinishUpdate(const QDir& target);
+    void moveAndFinishUpdate(const QString& target);
+    static QString missingFile(const QString& root, const QStringList& files);
+    QString waitUntilFree(const QString& root, const QStringList& files);
+    bool startLauncher(const QString& root);
 
    public slots:
     void downloadError(const QString& reason);
@@ -107,12 +111,12 @@ class PrismUpdaterApp : public QApplication {
     QString m_prismExecutable;
     QUrl m_prismRepoUrl;
     Version m_userSelectedVersion;
-    bool m_checkOnly;
-    bool m_forceUpdate;
-    bool m_printOnly;
-    bool m_selectUI;
-    bool m_allowDowngrade;
-    bool m_allowPreRelease;
+    bool m_checkOnly = false;
+    bool m_forceUpdate = false;
+    bool m_printOnly = false;
+    bool m_selectUI = false;
+    bool m_allowDowngrade = false;
+    bool m_allowPreRelease = false;
 
     QString m_updateLogPath;
 
@@ -125,6 +129,8 @@ class PrismUpdaterApp : public QApplication {
     QString m_prismGitCommit;
 
     GitHubRelease m_installRelease;
+
+    std::unique_ptr<QLockFile> m_running;  // InstallFiles::Running
 
     Status m_status = Status::Starting;
     std::unique_ptr<QNetworkAccessManager> m_network;

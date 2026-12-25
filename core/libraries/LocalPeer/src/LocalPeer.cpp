@@ -198,7 +198,11 @@ void LocalPeer::receiveConnection()
     }
 
     while (socket->bytesAvailable() < static_cast<int>(sizeof(quint32))) {
-        socket->waitForReadyRead();
+        // It gave up or was ended before it said anything: nothing would ever come.
+        if (socket->state() == QLocalSocket::UnconnectedState || !socket->waitForReadyRead(2000)) {
+            delete socket;
+            return;
+        }
     }
     QDataStream ds(socket);
     QByteArray uMsg;

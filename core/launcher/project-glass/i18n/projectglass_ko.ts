@@ -97,7 +97,7 @@
     </message>
     <message>
         <source>Custom</source>
-        <translation>관습</translation>
+        <translation>사용자 지정</translation>
     </message>
     <message>
         <source>Custom color</source>
@@ -117,7 +117,7 @@
     </message>
     <message>
         <source>Launch</source>
-        <translation>시작하다</translation>
+        <translation>실행</translation>
     </message>
     <message>
         <source>System: </source>
@@ -256,12 +256,12 @@
         <translation>월드 폴더 추가</translation>
     </message>
     <message>
-        <source>Delete instance configuration?</source>
-        <translation>인스턴스 구성을 삭제하시겠어요?</translation>
+        <source>Delete this instance?</source>
+        <translation>이 인스턴스를 삭제할까요?</translation>
     </message>
     <message>
-        <source>The launcher configuration will be removed. Referenced files are kept.</source>
-        <translation>실행기 구성이 제거됩니다. 참조된 파일은 보관됩니다.</translation>
+        <source>“%1” goes to the Recycle Bin with its worlds, mods and settings.</source>
+        <translation>"%1"이(가) 월드, 모드, 설정과 함께 휴지통으로 이동합니다.</translation>
     </message>
     <message>
         <source>Stay open</source>
@@ -733,7 +733,7 @@
     </message>
     <message>
         <source>Restart to apply</source>
-        <translation>적용하려면 다시 시작하세요.</translation>
+        <translation>다시 시작하여 적용</translation>
     </message>
     <message>
         <source>Background</source>
@@ -2312,6 +2312,10 @@
         <translation>다른 컴퓨터의 목록이 유효하지 않습니다.</translation>
     </message>
     <message>
+        <source>Remove %1</source>
+        <translation>%1 제거</translation>
+    </message>
+    <message>
         <source>The shared instance has no Minecraft version.</source>
         <translation>공유 인스턴스에 Minecraft 버전이 없습니다.</translation>
     </message>
@@ -2528,8 +2532,16 @@
         <translation>다운로드할 %1(%2MB)</translation>
     </message>
     <message>
+        <source>%1 replaced with another version</source>
+        <translation>%1개를 다른 버전으로 교체함</translation>
+    </message>
+    <message>
         <source>%1 extra mods moved to a backup folder</source>
         <translation>%1개의 추가 모드가 백업 폴더로 이동되었습니다</translation>
+    </message>
+    <message>
+        <source>%1 already match</source>
+        <translation>%1개는 이미 일치함</translation>
     </message>
     <message>
         <source>Not available for download, add these yourself: %1</source>
@@ -2988,6 +3000,10 @@
         <translation>업데이트</translation>
     </message>
     <message>
+        <source>Update %1</source>
+        <translation>%1 업데이트</translation>
+    </message>
+    <message>
         <source>Select all</source>
         <translation>모두 선택</translation>
     </message>
@@ -3000,6 +3016,10 @@
         <translation>파일을 추가하려면 여기에 드롭하세요.</translation>
     </message>
     <message>
+        <source>Drop files to add them to %1</source>
+        <translation>파일을 놓아 %1에 추가</translation>
+    </message>
+    <message>
         <source>World folders (with level.dat)</source>
         <translation>월드 폴더(level.dat 포함)</translation>
     </message>
@@ -3008,8 +3028,16 @@
         <translation>한 번에 여러 개</translation>
     </message>
     <message>
+        <source>Add to %1</source>
+        <translation>%1에 추가</translation>
+    </message>
+    <message>
         <source>Added %1 files</source>
         <translation>%1파일을추가했습니다</translation>
+    </message>
+    <message>
+        <source>Added %1</source>
+        <translation>%1 추가됨</translation>
     </message>
     <message>
         <source>Skipped %1 (unsupported, unreadable or already installed): %2</source>
@@ -3348,8 +3376,612 @@
         <translation>텍스트 그림자</translation>
     </message>
     <message>
+        <source>HDR output</source>
+        <translation>HDR 출력</translation>
+    </message>
+    <message>
+        <source>HDR · 16-bit · SDR white %1 nits</source>
+        <translation>HDR · 16비트 · SDR 흰색 %1니트</translation>
+    </message>
+    <message>
+        <source>HDR is off in Windows</source>
+        <translation>Windows에서 HDR이 꺼져 있음</translation>
+    </message>
+    <message>
+        <source>SDR content curve</source>
+        <translation>SDR 콘텐츠 곡선</translation>
+    </message>
+    <message>
+        <source>Spotlight-style download search</source>
+        <translation>Spotlight 스타일 다운로드 검색</translation>
+    </message>
+    <message>
+        <source>Gamma 2.2</source>
+        <translation>Gamma 2.2</translation>
+    </message>
+    <message>
+        <source>sRGB</source>
+        <translation>sRGB</translation>
+    </message>
+    <message>
+        <source>Performance mode</source>
+        <translation>성능 모드</translation>
+    </message>
+    <message>
+        <source>Importing %1…</source>
+        <translation>%1 가져오는 중…</translation>
+    </message>
+    <message>
+        <source>Could not copy the game folder.</source>
+        <translation>게임 폴더를 복사할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Mods folder</source>
+        <translation>모드 폴더</translation>
+    </message>
+    <message>
+        <source>Start Again</source>
+        <translation>다시 시작</translation>
+    </message>
+    <message>
+        <source>This game needs Java %1</source>
+        <translation>이 게임에는 Java %1이(가) 필요합니다</translation>
+    </message>
+    <message>
+        <source>%1 is a %2 mod</source>
+        <translation>%1은(는) %2 모드입니다</translation>
+    </message>
+    <message>
+        <source>%1 is installed %2 times</source>
+        <translation>%1이(가) %2개 설치되어 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 is missing</source>
+        <translation>%1이(가) 없습니다</translation>
+    </message>
+    <message>
+        <source>Java %1 is set for this instance.</source>
+        <translation>이 인스턴스는 Java %1(으)로 설정되어 있습니다.</translation>
+    </message>
+    <message>
+        <source>Needed by %1</source>
+        <translation>%1에 필요</translation>
+    </message>
+    <message>
+        <source>Use Java %1</source>
+        <translation>Java %1 사용</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>사용 안 함</translation>
+    </message>
+    <message>
+        <source>Keep Newest</source>
+        <translation>최신 항목 유지</translation>
+    </message>
+    <message>
+        <source>Check before starting</source>
+        <translation>시작 전 검사</translation>
+    </message>
+    <message>
+        <source>Ready to start</source>
+        <translation>시작할 준비 완료</translation>
+    </message>
+    <message>
+        <source>These would probably stop the game while it loads.</source>
+        <translation>이 문제로 인해 게임이 로딩 중에 멈출 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Nothing found that would stop the game.</source>
+        <translation>게임을 멈추게 할 문제가 없습니다.</translation>
+    </message>
+    <message>
+        <source>Start Anyway does not ask again until the mods change.</source>
+        <translation>"그래도 시작"을 선택하면 모드가 바뀔 때까지 다시 묻지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Start Anyway</source>
+        <translation>그래도 시작</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>시작</translation>
+    </message>
+    <message>
+        <source>Choose a launcher or instance folder</source>
+        <translation>런처 또는 인스턴스 폴더 선택</translation>
+    </message>
+    <message>
+        <source>No instances found in this folder.</source>
+        <translation>이 폴더에서 인스턴스를 찾을 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>MultiMC / Prism</source>
+        <translation>MultiMC / Prism</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL (isolated)</source>
+        <translation>공식 / HMCL / PCL(격리)</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL</source>
+        <translation>공식 / HMCL / PCL</translation>
+    </message>
+    <message>
+        <source>Import from Another Launcher</source>
+        <translation>다른 런처에서 가져오기</translation>
+    </message>
+    <message>
+        <source>Instances of the official launcher, HMCL, PCL, MultiMC, Prism and the CurseForge app. Mods, worlds, packs and settings are copied; the originals stay as they are.</source>
+        <translation>공식 런처, HMCL, PCL, MultiMC, Prism 및 CurseForge 앱의 인스턴스를 가져옵니다. 모드, 월드, 팩, 설정은 복사되며 원본은 그대로 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>No other launcher found in the usual places. Choose its folder below.</source>
+        <translation>일반적인 위치에서 다른 런처를 찾지 못했습니다. 아래에서 폴더를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>%1 mods</source>
+        <translation>모드 %1개</translation>
+    </message>
+    <message>
+        <source>%1 worlds</source>
+        <translation>월드 %1개</translation>
+    </message>
+    <message>
+        <source>Choose Folder…</source>
+        <translation>폴더 선택…</translation>
+    </message>
+    <message>
+        <source>Import (%1)</source>
+        <translation>가져오기(%1)</translation>
+    </message>
+    <message>
+        <source>World Backups</source>
+        <translation>월드 백업</translation>
+    </message>
+    <message>
+        <source>Worlds changed since their last backup are saved before each launch. %1 kept per world.</source>
+        <translation>마지막 백업 이후 변경된 월드를 시작할 때마다 저장합니다. 월드당 %1개 유지.</translation>
+    </message>
+    <message>
+        <source>Automatic backups are off (Settings › Before launching).</source>
+        <translation>자동 백업이 꺼져 있습니다(설정 › 시작 전).</translation>
+    </message>
+    <message>
+        <source>Backing up worlds…</source>
+        <translation>월드 백업 중…</translation>
+    </message>
+    <message>
+        <source>No backups yet.</source>
+        <translation>아직 백업이 없습니다.</translation>
+    </message>
+    <message>
+        <source>The world as it is now is backed up first.</source>
+        <translation>현재 월드를 먼저 백업합니다.</translation>
+    </message>
+    <message>
+        <source>before a restore</source>
+        <translation>복원 전</translation>
+    </message>
+    <message>
+        <source>Restore Now</source>
+        <translation>지금 복원</translation>
+    </message>
+    <message>
+        <source>Open Folder</source>
+        <translation>폴더 열기</translation>
+    </message>
+    <message>
+        <source>Backing Up…</source>
+        <translation>백업 중…</translation>
+    </message>
+    <message>
+        <source>Back Up Now</source>
+        <translation>지금 백업</translation>
+    </message>
+    <message>
+        <source>Undo the last update?</source>
+        <translation>마지막 업데이트를 취소할까요?</translation>
+    </message>
+    <message>
+        <source>%1 files updated on %2 go back to their previous version. The new files are moved to the Trash.</source>
+        <translation>%2에 업데이트된 파일 %1개를 이전 버전으로 되돌립니다. 새 파일은 휴지통으로 이동합니다.</translation>
+    </message>
+    <message>
+        <source>Undo Update</source>
+        <translation>업데이트 취소</translation>
+    </message>
+    <message>
+        <source>Not found on Modrinth: %1</source>
+        <translation>Modrinth에서 찾을 수 없음: %1</translation>
+    </message>
+    <message>
+        <source>Missing mods installed</source>
+        <translation>누락된 모드를 설치했습니다</translation>
+    </message>
+    <message>
+        <source>Looking up %1…</source>
+        <translation>%1 찾는 중…</translation>
+    </message>
+    <message>
+        <source>Installing %1…</source>
+        <translation>%1 설치 중…</translation>
+    </message>
+    <message>
+        <source>Loading changelog…</source>
+        <translation>변경 내역 불러오는 중…</translation>
+    </message>
+    <message>
+        <source>Backups</source>
+        <translation>백업</translation>
+    </message>
+    <message>
+        <source>Restore default icon</source>
+        <translation>기본 아이콘 복원</translation>
+    </message>
+    <message>
+        <source>Download categories as a menu</source>
+        <translation>다운로드 분류를 메뉴로 표시</translation>
+    </message>
+    <message>
+        <source>Download cards</source>
+        <translation>다운로드 카드</translation>
+    </message>
+    <message>
+        <source>Download list density</source>
+        <translation>다운로드 목록 간격</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>넓게</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>좁게</translation>
+    </message>
+    <message>
+        <source>Bold text</source>
+        <translation>굵은 글꼴</translation>
+    </message>
+    <message>
+        <source>Before launching</source>
+        <translation>시작 전</translation>
+    </message>
+    <message>
+        <source>Check mods before launching</source>
+        <translation>시작 전에 모드 검사</translation>
+    </message>
+    <message>
+        <source>Back up worlds before launching</source>
+        <translation>시작 전에 월드 백업</translation>
+    </message>
+    <message>
+        <source>Backups kept per world</source>
+        <translation>월드별 백업 보관 개수</translation>
+    </message>
+    <message>
+        <source>The check looks for mods made for another loader, mods installed twice, required mods that are missing and a Java that does not fit, and offers to fix them. Only worlds changed since their last backup are saved; the instance editor's Worlds › Backups restores them.</source>
+        <translation>다른 로더용 모드, 중복 설치된 모드, 누락된 필수 모드, 맞지 않는 Java를 찾아 수정을 제안합니다. 마지막 백업 이후 변경된 월드만 저장하며, 인스턴스 편집기의 세계 › 백업에서 복원할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>목록</translation>
+    </message>
+    <message>
+        <source>Cards</source>
+        <translation>카드</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>즐겨찾기</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>모두 표시</translation>
+    </message>
+    <message>
+        <source>No favorites here yet · Star a project to keep it for later</source>
+        <translation>아직 즐겨찾기가 없습니다 · 별표를 눌러 나중을 위해 보관하세요</translation>
+    </message>
+    <message>
+        <source>Remove from Favorites</source>
+        <translation>즐겨찾기에서 제거</translation>
+    </message>
+    <message>
+        <source>Add to Favorites</source>
+        <translation>즐겨찾기에 추가</translation>
+    </message>
+    <message>
+        <source>Import from launcher…</source>
+        <translation>런처에서 가져오기…</translation>
+    </message>
+    <message>
+        <source>Check the mods before starting</source>
+        <translation>시작하기 전에 모드를 확인하세요</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up. Starting anyway.</source>
+        <translation>백업하지 못한 월드가 있습니다. 그래도 시작합니다.</translation>
+    </message>
+    <message>
+        <source>Worlds backed up</source>
+        <translation>월드 백업 완료</translation>
+    </message>
+    <message>
+        <source>Launch cancelled</source>
+        <translation>시작이 취소됨</translation>
+    </message>
+    <message>
+        <source>This instance now uses Java %1</source>
+        <translation>이제 이 인스턴스는 Java %1을(를) 사용합니다</translation>
+    </message>
+    <message>
+        <source>Java %1 will be downloaded when the game starts</source>
+        <translation>게임을 시작할 때 Java %1이(가) 다운로드됩니다</translation>
+    </message>
+    <message>
+        <source>Could not change the mod files. Open the mods folder to fix them by hand.</source>
+        <translation>모드 파일을 변경할 수 없습니다. 모드 폴더를 열어 직접 수정하세요.</translation>
+    </message>
+    <message>
+        <source>Game crashed.</source>
+        <translation>게임이 충돌했습니다.</translation>
+    </message>
+    <message>
+        <source>The game crashed</source>
+        <translation>게임이 충돌했습니다</translation>
+    </message>
+    <message>
+        <source>Required mods are missing</source>
+        <translation>필수 모드가 없습니다</translation>
+    </message>
+    <message>
+        <source>%1, needed by %2</source>
+        <translation>%1(%2에 필요)</translation>
+    </message>
+    <message>
+        <source>Install these mods, or remove the mods that need them:</source>
+        <translation>이 모드를 설치하거나, 이 모드가 필요한 모드를 제거하세요:</translation>
+    </message>
+    <message>
+        <source>Install %1</source>
+        <translation>%1 설치</translation>
+    </message>
+    <message>
+        <source>Install missing mods</source>
+        <translation>누락된 모드 설치</translation>
+    </message>
+    <message>
+        <source>Two mods cannot be used together</source>
+        <translation>함께 사용할 수 없는 모드가 두 개 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 does not work with another installed mod.</source>
+        <translation>%1은(는) 설치된 다른 모드와 함께 작동하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>A mod is installed twice</source>
+        <translation>모드가 중복 설치되어 있습니다</translation>
+    </message>
+    <message>
+        <source>Keep one copy of each mod. The newest file is kept, the others are disabled.</source>
+        <translation>모드마다 하나만 남깁니다. 최신 파일을 유지하고 나머지는 사용 중지합니다.</translation>
+    </message>
+    <message>
+        <source>Keep the newest %1 and start again</source>
+        <translation>최신 %1을(를) 유지하고 다시 시작</translation>
+    </message>
+    <message>
+        <source>Keep the newest copy and start again</source>
+        <translation>최신 항목을 유지하고 다시 시작</translation>
+    </message>
+    <message>
+        <source>Some mods are for another loader</source>
+        <translation>다른 로더용 모드가 있습니다</translation>
+    </message>
+    <message>
+        <source>These files do not work with %1:</source>
+        <translation>이 파일은 %1에서 작동하지 않습니다:</translation>
+    </message>
+    <message>
+        <source>Disable them and start again</source>
+        <translation>사용 중지하고 다시 시작</translation>
+    </message>
+    <message>
+        <source>A mod could not change the game</source>
+        <translation>모드가 게임을 수정하지 못했습니다</translation>
+    </message>
+    <message>
+        <source>The mods cannot load together</source>
+        <translation>모드를 함께 불러올 수 없습니다</translation>
+    </message>
+    <message>
+        <source>A mod failed while the game was loading.</source>
+        <translation>게임을 불러오는 중에 모드 오류가 발생했습니다.</translation>
+    </message>
+    <message>
+        <source>This game needs another Java</source>
+        <translation>이 게임에는 다른 버전의 Java가 필요합니다</translation>
+    </message>
+    <message>
+        <source>A mod or the game needs Java %1.</source>
+        <translation>모드 또는 게임에 Java %1이(가) 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Use Java %1 and start again</source>
+        <translation>Java %1을(를) 사용하여 다시 시작</translation>
+    </message>
+    <message>
+        <source>The game ran out of memory</source>
+        <translation>게임 메모리가 부족합니다</translation>
+    </message>
+    <message>
+        <source>%1 MiB is allocated now.</source>
+        <translation>현재 %1 MiB가 할당되어 있습니다.</translation>
+    </message>
+    <message>
+        <source>Allocate %1 GB and start again</source>
+        <translation>%1 GB를 할당하고 다시 시작</translation>
+    </message>
+    <message>
+        <source>This computer has no more memory to give. Remove some mods or lower the render distance.</source>
+        <translation>이 컴퓨터에는 더 할당할 메모리가 없습니다. 모드를 줄이거나 렌더 거리를 낮추세요.</translation>
+    </message>
+    <message>
+        <source>Not enough free memory for the game</source>
+        <translation>게임을 실행할 여유 메모리가 부족합니다</translation>
+    </message>
+    <message>
+        <source>The game asked for %1 MiB, more than this computer has free now.</source>
+        <translation>게임이 %1 MiB를 요청했지만 현재 이 컴퓨터의 여유 메모리보다 많습니다.</translation>
+    </message>
+    <message>
+        <source>The graphics driver stopped the game</source>
+        <translation>그래픽 드라이버가 게임을 중지시켰습니다</translation>
+    </message>
+    <message>
+        <source>Update the graphics driver. On a laptop, make sure the game uses the dedicated graphics.</source>
+        <translation>그래픽 드라이버를 업데이트하세요. 노트북에서는 게임이 외장 그래픽을 사용하는지 확인하세요.</translation>
+    </message>
+    <message>
+        <source>NeoForge stopped at the same startup timing fault twice</source>
+        <translation>NeoForge가 같은 시작 타이밍 오류로 두 번 멈췄습니다</translation>
+    </message>
+    <message>
+        <source>Start again</source>
+        <translation>다시 시작</translation>
+    </message>
+    <message>
+        <source>Java could not start the game</source>
+        <translation>Java가 게임을 시작하지 못했습니다</translation>
+    </message>
+    <message>
+        <source>No known cause was found. The crash report says what the game was doing.</source>
+        <translation>알려진 원인을 찾지 못했습니다. 충돌 보고서에서 게임이 무엇을 하고 있었는지 볼 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Crash report</source>
+        <translation>충돌 보고서</translation>
+    </message>
+    <message>
+        <source>Game log</source>
+        <translation>게임 로그</translation>
+    </message>
+    <message>
+        <source>Java crash log</source>
+        <translation>Java 충돌 로그</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up.</source>
+        <translation>백업하지 못한 월드가 있습니다.</translation>
+    </message>
+    <message>
+        <source>This instance has no worlds yet.</source>
+        <translation>이 인스턴스에는 아직 월드가 없습니다.</translation>
+    </message>
+    <message>
+        <source>Backed up 1 world.</source>
+        <translation>월드 1개를 백업했습니다.</translation>
+    </message>
+    <message>
+        <source>Backed up %1 worlds.</source>
+        <translation>월드 %1개를 백업했습니다.</translation>
+    </message>
+    <message>
+        <source>Close the game before restoring a world.</source>
+        <translation>월드를 복원하기 전에 게임을 종료하세요.</translation>
+    </message>
+    <message>
+        <source>World restored</source>
+        <translation>월드 복원 완료</translation>
+    </message>
+    <message>
+        <source>Close the game before undoing an update.</source>
+        <translation>업데이트를 취소하기 전에 게임을 종료하세요.</translation>
+    </message>
+    <message>
+        <source>The last update was undone</source>
+        <translation>마지막 업데이트를 취소했습니다</translation>
+    </message>
+    <message>
+        <source>Some files could not be put back</source>
+        <translation>일부 파일을 되돌리지 못했습니다</translation>
+    </message>
+    <message>
+        <source>Finish the current installation before importing.</source>
+        <translation>현재 설치를 마친 후 가져오세요.</translation>
+    </message>
+    <message>
+        <source>Imported 1 instance</source>
+        <translation>인스턴스 1개를 가져왔습니다</translation>
+    </message>
+    <message>
+        <source>Imported %1 instances</source>
+        <translation>인스턴스 %1개를 가져왔습니다</translation>
+    </message>
+    <message>
+        <source>Imported %1, could not import: %2</source>
+        <translation>%1개를 가져왔습니다. 가져오지 못함: %2</translation>
+    </message>
+    <message>
+        <source>Importing %1 (%2 of %3)…</source>
+        <translation>%1 가져오는 중(%2/%3)…</translation>
+    </message>
+    <message>
+        <source>This backup is not available.</source>
+        <translation>이 백업을 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Could not back up the current world first.</source>
+        <translation>현재 월드를 먼저 백업할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Could not move the current world aside.</source>
+        <translation>현재 월드를 옮길 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Could not unpack the backup.</source>
+        <translation>백업의 압축을 풀 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Favorited</source>
+        <translation>즐겨찾기됨</translation>
+    </message>
+    <message>
+        <source>Favorite</source>
+        <translation>즐겨찾기</translation>
+    </message>
+    <message>
+        <source>1 mod</source>
+        <translation>모드 1개</translation>
+    </message>
+    <message>
+        <source>1 world</source>
+        <translation>월드 1개</translation>
+    </message>
+    <message>
+        <source>Startup animation</source>
+        <translation>시작 애니메이션</translation>
+    </message>
+    <message>
         <source>Use startup animation</source>
         <translation>시작 애니메이션 사용</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>창</translation>
+    </message>
+    <message>
+        <source>Home cards</source>
+        <translation>홈 카드</translation>
+    </message>
+    <message>
+        <source>Download page</source>
+        <translation>다운로드 페이지</translation>
+    </message>
+    <message>
+        <source>Memory and Java</source>
+        <translation>메모리 및 Java</translation>
     </message>
     <message>
         <source>Popular</source>
@@ -3606,6 +4238,250 @@
     <message>
         <source>Show Details…</source>
         <translation>세부 정보 표시…</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed. The instance is back as it was before.</source>
+        <translation>런처가 종료되어 %1 동기화가 중단되었습니다. 인스턴스는 이전 상태로 복원되었습니다.</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed, and not everything could be put back. This is tried again at the next start.</source>
+        <translation>런처가 종료되어 %1 동기화가 중단되었고 일부는 되돌리지 못했습니다. 다음에 시작할 때 다시 시도합니다.</translation>
+    </message>
+    <message>
+        <source>Not saved yet. Trying again…</source>
+        <translation>아직 저장되지 않았습니다. 다시 시도 중…</translation>
+    </message>
+    <message>
+        <source>This picture can’t be read or copied. The background stays as it is.</source>
+        <translation>이 사진을 읽거나 복사할 수 없습니다. 배경은 그대로 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.webp *.bmp)</source>
+        <translation>이미지 (*.png *.jpg *.jpeg *.webp *.bmp)</translation>
+    </message>
+    <message>
+        <source>Choose pictures</source>
+        <translation>사진 선택</translation>
+    </message>
+    <message>
+        <source>Choose a folder with pictures</source>
+        <translation>사진 폴더 선택</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report</source>
+        <translation>진단 보고서 내보내기</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>Zip 파일 (*.zip)</translation>
+    </message>
+    <message>
+        <source>Diagnostic report</source>
+        <translation>진단 보고서</translation>
+    </message>
+    <message>
+        <source>The report could not be saved:</source>
+        <translation>보고서를 저장할 수 없습니다:</translation>
+    </message>
+    <message>
+        <source>Saved. Nothing has been sent: pass the file on yourself.</source>
+        <translation>저장했습니다. 아무것도 전송되지 않았으니 파일을 직접 전달하세요.</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>저장됨</translation>
+    </message>
+    <message>
+        <source>Slideshow</source>
+        <translation>슬라이드쇼</translation>
+    </message>
+    <message>
+        <source>Ultra Performance</source>
+        <translation>울트라 성능</translation>
+    </message>
+    <message>
+        <source>Settings for glass, glow and HDR are hidden while this is on, and keep their values.</source>
+        <translation>켜져 있는 동안 유리, 글로우, HDR 설정은 숨겨지며 값은 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Uses the least memory: no Liquid Glass, glow, HDR or start-up animation, and only the open page is kept.</source>
+        <translation>메모리를 가장 적게 사용합니다. Liquid Glass, 글로우, HDR, 시작 애니메이션이 없고 열린 페이지만 유지합니다.</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report…</source>
+        <translation>진단 보고서 내보내기…</translation>
+    </message>
+    <message>
+        <source>Preparing…</source>
+        <translation>준비 중…</translation>
+    </message>
+    <message>
+        <source>For finding a fault: the launcher's logs and settings, this computer's graphics and memory, and which card pictures can be read. Names, addresses and keys are left out, and so are accounts, worlds and pictures. It is only saved on this computer; nothing is sent.</source>
+        <translation>문제를 찾기 위한 보고서입니다. 런처의 로그와 설정, 이 컴퓨터의 그래픽과 메모리, 읽을 수 있는 카드 사진 정보가 들어 있습니다. 이름, 주소, 키는 물론 계정, 월드, 사진도 포함되지 않습니다. 이 컴퓨터에만 저장되며 아무것도 전송되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Choose pictures…</source>
+        <translation>사진 선택…</translation>
+    </message>
+    <message>
+        <source>Choose folder…</source>
+        <translation>폴더 선택…</translation>
+    </message>
+    <message>
+        <source>No pictures chosen yet: the background stays as it is.</source>
+        <translation>아직 선택한 사진이 없어 배경이 그대로 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>%1 pictures</source>
+        <translation>사진 %1장</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>이전 사진</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>다음 사진</translation>
+    </message>
+    <message>
+        <source>No pictures found here now. The last one stays.</source>
+        <translation>지금은 사진이 없습니다. 마지막 사진을 유지합니다.</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1/%2</translation>
+    </message>
+    <message>
+        <source>Include subfolders</source>
+        <translation>하위 폴더 포함</translation>
+    </message>
+    <message>
+        <source>Change every</source>
+        <translation>바꾸는 간격</translation>
+    </message>
+    <message>
+        <source>1 minute</source>
+        <translation>1분</translation>
+    </message>
+    <message>
+        <source>5 minutes</source>
+        <translation>5분</translation>
+    </message>
+    <message>
+        <source>10 minutes</source>
+        <translation>10분</translation>
+    </message>
+    <message>
+        <source>30 minutes</source>
+        <translation>30분</translation>
+    </message>
+    <message>
+        <source>1 hour</source>
+        <translation>1시간</translation>
+    </message>
+    <message>
+        <source>6 hours</source>
+        <translation>6시간</translation>
+    </message>
+    <message>
+        <source>1 day</source>
+        <translation>1일</translation>
+    </message>
+    <message>
+        <source>Each start</source>
+        <translation>시작할 때마다</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>순서</translation>
+    </message>
+    <message>
+        <source>By name</source>
+        <translation>이름순</translation>
+    </message>
+    <message>
+        <source>Newest first</source>
+        <translation>최신순</translation>
+    </message>
+    <message>
+        <source>Oldest first</source>
+        <translation>오래된순</translation>
+    </message>
+    <message>
+        <source>Random</source>
+        <translation>무작위</translation>
+    </message>
+    <message>
+        <source>As chosen</source>
+        <translation>선택한 순서</translation>
+    </message>
+    <message>
+        <source>Pause on battery power</source>
+        <translation>배터리 사용 시 일시 중지</translation>
+    </message>
+    <message>
+        <source>Next background</source>
+        <translation>다음 배경</translation>
+    </message>
+    <message>
+        <source>Other instances use files of this one: %1</source>
+        <translation>다른 인스턴스가 이 인스턴스의 파일을 사용합니다: %1</translation>
+    </message>
+    <message>
+        <source>Could not move the instance to the Recycle Bin. Close the programs that use its files and try again.</source>
+        <translation>인스턴스를 휴지통으로 옮길 수 없습니다. 파일을 사용하는 프로그램을 닫고 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>Moved to the Recycle Bin: %1</source>
+        <translation>휴지통으로 이동함: %1</translation>
+    </message>
+    <message>
+        <source>instance</source>
+        <translation>인스턴스</translation>
+    </message>
+    <message>
+        <source>Close the game and finish installations first.</source>
+        <translation>먼저 게임을 종료하고 설치를 마치세요.</translation>
+    </message>
+    <message>
+        <source>The instance settings could not be saved. The instance's folder may be read-only, or the disk may be full.</source>
+        <translation>인스턴스 설정을 저장할 수 없습니다. 인스턴스 폴더가 읽기 전용이거나 디스크가 가득 찼을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>The update was not started: the current versions could not be saved first.</source>
+        <translation>업데이트를 시작하지 않았습니다. 먼저 현재 버전을 저장할 수 없었습니다.</translation>
+    </message>
+    <message>
+        <source>Close the game before backing up its worlds.</source>
+        <translation>월드를 백업하기 전에 게임을 종료하세요.</translation>
+    </message>
+    <message>
+        <source>The previous world is still in the saves folder: %1</source>
+        <translation>이전 월드는 아직 saves 폴더에 있습니다: %1</translation>
+    </message>
+    <message>
+        <source>The Quick Download card is hidden. “Show Quick Download cards” brings it back.</source>
+        <translation>빠른 다운로드 카드가 숨겨집니다. "빠른 다운로드 카드 표시"(으)로 되돌릴 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Looking for other launchers…</source>
+        <translation>다른 런처를 찾는 중…</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached, so some of these files may be there after all.</source>
+        <translation>Modrinth 또는 CurseForge에 연결할 수 없어, 이 중 일부 파일은 실제로는 있을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>This name is already used by the launcher. Choose another one.</source>
+        <translation>런처에서 이미 사용하는 이름입니다. 다른 이름을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Show in folder</source>
+        <translation>폴더에서 보기</translation>
+    </message>
+    <message>
+        <source>Copying %1…</source>
+        <translation>%1 복사 중…</translation>
     </message>
 </context>
 </TS>

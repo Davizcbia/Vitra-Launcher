@@ -590,6 +590,7 @@ set(LINKEXE_SOURCES
 set(PRISMUPDATER_SOURCES
     updater/prismupdater/PrismUpdater.h
     updater/prismupdater/PrismUpdater.cpp
+    updater/prismupdater/InstallFiles.h
     updater/prismupdater/UpdaterDialogs.h
     updater/prismupdater/UpdaterDialogs.cpp
     updater/prismupdater/GitHubRelease.h

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import QtQuick
 
-// Cold start animation, drawn by shaders/startup.frag (described there): a
-// block of clear liquid glass opens on the desktop with the logo on it, fills
-// with the application icon's artwork, the desktop leans in around it while
-// the interface loads, and then a wave sweeps the interface out from under it. The same item is used twice with the same size, so both
-// draw the same picture:
+// Cold start animation, drawn by shaders/startup.frag (described there): a drop of glass
+// swells on the desktop with the logo in it and becomes the application icon, the desktop
+// leans in around it while the interface loads, and then a wave sweeps the interface out
+// from under it. The same item is used twice with the same size, so both draw the same
+// picture:
 //
 //   Splash.qml   parts one and two. A light, see-through window that shows
 //                within the first frames, while Main.qml is still being built.
@@ -22,7 +22,7 @@ import QtQuick
 ShaderEffect {
     id: scene
     // Seconds; the same values as T_ONE and T_TWO in startup.frag.
-    readonly property real phaseOne: 1.08
+    readonly property real phaseOne: 0.72
     readonly property real phaseTwo: 0.9
     property real time: 0
     property real reveal: 0
@@ -64,10 +64,8 @@ ShaderEffect {
         parent: scene; visible: false; smooth: true
         source: scene.darkMode ? "assets/app-icon-dark-256.png" : "assets/app-icon-light-256.png"
     }
-    property var mark: Image {
-        parent: scene; visible: false; smooth: true
-        source: "assets/logo/vitra-logo-mark.svg"; sourceSize: Qt.size(512, 512)
-    }
+    // How far each point is from the letters' outline (tools/logo_field.py).
+    property var field: Image { parent: scene; visible: false; smooth: true; source: "assets/logo/vitra-logo-field.png" }
     property var backdrop: Image {
         parent: scene; visible: false; smooth: true; cache: false
         source: scene.backdropSource

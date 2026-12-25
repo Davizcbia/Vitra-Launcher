@@ -84,4 +84,5 @@ class InstanceTask : public Task {
     ShouldDeleteSaves m_shouldDeleteSaves{};
 
     Task::Ptr m_gameFilesTask;
+    bool m_gameFilesAborted = false;
 };

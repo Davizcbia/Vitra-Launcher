@@ -3,6 +3,8 @@
 #include <QFuture>
 #include <QFutureWatcher>
 #include <QUrl>
+#include <atomic>
+#include <memory>
 #include "BaseInstance.h"
 #include "BaseVersion.h"
 #include "Filter.h"
@@ -16,6 +18,7 @@ class InstanceCopyTask : public InstanceTask {
     Q_OBJECT
    public:
     explicit InstanceCopyTask(BaseInstance* origInstance, const InstanceCopyPrefs& prefs);
+    ~InstanceCopyTask() override;
 
    protected:
     //! Entry point for tasks.
@@ -29,6 +32,7 @@ class InstanceCopyTask : public InstanceTask {
     BaseInstance* m_origInstance;
     QFuture<bool> m_copyFuture;
     QFutureWatcher<bool> m_copyFutureWatcher;
+    std::shared_ptr<std::atomic_bool> m_stop = std::make_shared<std::atomic_bool>(false);
     Filter m_matcher;
     bool m_keepPlaytime;
     bool m_useLinks = false;

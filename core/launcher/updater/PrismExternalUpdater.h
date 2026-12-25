@@ -24,6 +24,9 @@
 
 #include "ExternalUpdater.h"
 
+#include <functional>
+#include <memory>
+
 /*!
  * An implementation for the updater on Windows and linux that uses out external updater.
  */
@@ -39,7 +42,17 @@ class PrismExternalUpdater : public ExternalUpdater {
      * Check for updates manually, showing the user a progress bar and an alert if no updates are found.
      */
     void checkForUpdates() override;
-    void checkForUpdates(bool triggeredByUser) const;
+    /*!
+     * Returns at once; the updater's process does the work. Unless the user asked, nothing is shown
+     * but the dialog for an update that was found.
+     */
+    void checkForUpdates(bool triggeredByUser);
+
+    /*!
+     * Set by the frontend: why the launcher cannot quit for an update now, or an empty text.
+     * Until then only running games are known here.
+     */
+    void setQuitBlocker(std::function<QString()> reason);
 
     /*!
      * Indicates whether or not to check for updates automatically.
@@ -82,21 +95,16 @@ class PrismExternalUpdater : public ExternalUpdater {
     QString availableVersion() const override;
     void offerAvailableUpdate() override;
 
-    void resetAutoCheckTimer() const;
-    void disconnectTimer();
-    void connectTimer();
-
-    void offerUpdate(const QString& versionName, const QString& versionTag, const QString& releaseNotes, bool triggeredByUser) const;
-    void performUpdate(const QString& versionTag) const;
-
-   public slots:
-    void autoCheckTimerFired() const;
-
    private:
+    void resetAutoCheckTimer();
+    void checkFinished(int exitCode, const QByteArray& output, const QByteArray& errors, const QString& failure);
+    // By value: what is available can change while the dialog is open.
+    void offerUpdate(QString versionName, QString versionTag, QString releaseNotes, bool triggeredByUser);
+    void performUpdate(const QString& versionTag);
     // Records (or clears, with empty arguments) the update found by a check.
-    void setAvailableUpdate(const QString& versionName, const QString& versionTag, const QString& releaseNotes) const;
+    void setAvailableUpdate(const QString& versionName, const QString& versionTag, const QString& releaseNotes);
 
     class Private;
 
-    Private* priv;
+    std::unique_ptr<Private> priv;
 };

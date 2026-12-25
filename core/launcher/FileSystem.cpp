@@ -514,7 +514,8 @@ bool copy::operator()(const QString& offset, bool dryRun)
     }
 #endif
 
-    return err.value() == 0 && !thereWereErrors;
+    // `err` only tells about the last file.
+    return m_failedPaths.isEmpty() && !thereWereErrors;
 }
 
 /// qDebug print support for the LinkPair struct

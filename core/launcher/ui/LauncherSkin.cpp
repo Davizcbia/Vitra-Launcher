@@ -96,7 +96,8 @@ class BarMotion final : public QObject {
         m_clock.start();
         m_step.start();
         m_timer.setInterval(16);
-        connect(&m_timer, &QTimer::timeout, bar, qOverload<>(&QWidget::update));
+        // A hidden bar is never painted, so paint() could not stop the timer.
+        connect(&m_timer, &QTimer::timeout, this, [this] { m_bar->isVisible() ? m_bar->update() : m_timer.stop(); });
     }
     static BarMotion* of(QProgressBar* bar)
     {
@@ -128,7 +129,7 @@ class BarMotion final : public QObject {
         } else if (m_shown > 0) {
             p.drawRoundedRect(QRectF(track.x(), track.y(), std::max(6.0, track.width() * m_shown), 6), 3, 3);
         }
-        if (!m_bar->isVisible() || (!unknown && m_shown == target))
+        if (!unknown && m_shown == target)
             m_timer.stop();
         else if (!m_timer.isActive())
             m_timer.start();
@@ -278,7 +279,7 @@ class SkinFilter final : public QObject {
     static void dropLetter(QAbstractButton* button)
     {
         static const QRegularExpression letter(QStringLiteral("\\s*\\(&?[A-Z]\\)$"));
-        if (button->text().contains(letter) && button->window()->inherits("InstanceWindow"))
+        if (button->window()->inherits("InstanceWindow") && button->text().contains(letter))
             button->setText(button->text().remove(letter));
     }
     static bool hasRim(QAbstractButton* button)
@@ -668,23 +669,67 @@ void install()
     restore();
 }
 
-void setLook(const QString& accent, bool dark)
+namespace {
+
+void saveLook()
 {
-    if (const QColor color(accent); color.isValid())
-        look.accent = color;
-    look.dark = dark;
     QSettings settings(BuildConfig.LAUNCHER_NAME, BuildConfig.LAUNCHER_NAME);
     settings.setValue("DialogSkin/accent", look.accent.name());
-    settings.setValue("DialogSkin/dark", dark);
-    sheet = buildSheet();
+    settings.setValue("DialogSkin/dark", look.dark);
+}
+
+void applyLook(const Look& wanted)
+{
+    // The sheet's text holds all that can differ: accent, appearance and the fonts,
+    // which Frontend.cpp sets after install().
+    static bool applied = false;
+    look = wanted;
+    const QString next = buildSheet();
+    if (applied && next == sheet)
+        return;
+    applied = true;
+    sheet = next;
     // Prism's plain icons come in black and in white.
     if (const auto icons = QIcon::themeName(); icons == "flat" || icons == "flat_white")
-        QIcon::setThemeName(dark ? "flat_white" : "flat");
+        QIcon::setThemeName(look.dark ? "flat_white" : "flat");
     auto palette = qApp->palette();
     palette.setColor(QPalette::Link, look.accent);
     palette.setColor(QPalette::HighlightedText, onAccent());  // icons of selected rows (HintOverrideProxyStyle)
     qApp->setPalette(palette);
     restore();
+}
+
+}  // namespace
+
+void setLook(const QString& accent, bool dark)
+{
+    // While Main.qml loads, both pass through their defaults, and the colour
+    // picker changes the accent with every step: the sheet is built once they
+    // settle, and saved once they rest.
+    static Look wanted;
+    static QTimer *apply = nullptr, *save = nullptr;
+    if (!apply) {
+        wanted = look;
+        apply = new QTimer(qApp);
+        apply->setSingleShot(true);
+        save = new QTimer(qApp);
+        save->setSingleShot(true);
+        QObject::connect(apply, &QTimer::timeout, qApp, [] {
+            const Look before = look;
+            applyLook(wanted);
+            if (look.accent != before.accent || look.dark != before.dark)
+                save->start(500);
+        });
+        QObject::connect(save, &QTimer::timeout, qApp, saveLook);
+        QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [] {
+            if (save->isActive())
+                saveLook();
+        });
+    }
+    if (const QColor color(accent); color.isValid())
+        wanted.accent = color;
+    wanted.dark = dark;
+    apply->start(50);
 }
 
 void restore()
@@ -717,6 +762,11 @@ void Progress::setValue(int value)
     m_bar->setValue(value);
     if (m_bar->maximum() > 0 && value >= m_bar->maximum())
         hide();
+}
+
+void Progress::setMaximum(int maximum)
+{
+    m_bar->setMaximum(maximum);
 }
 
 }  // namespace LauncherSkin

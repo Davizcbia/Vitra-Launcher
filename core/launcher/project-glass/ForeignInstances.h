@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
+#include <QDebug>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QPointer>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QThread>
 #include <QVariantList>
 #include <QVariantMap>
 #include "PgTranslate.h"
 #include <atomic>
+#include <functional>
 #include <memory>
 #ifndef FOREIGN_SCAN_ONLY  // the scan alone, for tests outside the launcher
 #include "FileSystem.h"
@@ -53,16 +56,41 @@ inline int countEntries(const QString& dir, const QStringList& filters, QDir::Fi
 {
     return QDir(dir).entryList(filters, kind | QDir::NoDotAndDotDot).size();
 }
-inline QVariantMap describe(QVariantMap item)
-{
-    const QString game = item.value("gameDir").toString();
-    item["mods"] = countEntries(game + "/mods", { "*.jar" }, QDir::Files);
-    item["worlds"] = countEntries(game + "/saves", {}, QDir::Dirs);
-    return item;
-}
+// One search, on a worker thread.
+class Scan {
+   public:
+    // The launcher's own instance folders: what is in them is not offered.
+    explicit Scan(const QStringList& ownFolders)
+    {
+        for (const auto& folder : ownFolders) m_own << place(folder);
+    }
+    bool own(const QString& folder) const { return m_own.contains(place(folder), Qt::CaseInsensitive); }
+
+    QVariantMap describe(QVariantMap item)
+    {
+        // Versions that are not isolated share one game folder: list it once.
+        const QString game = item.value("gameDir").toString();
+        auto it = m_counts.constFind(game);
+        if (it == m_counts.cend())
+            it = m_counts.insert(game, { countEntries(game + "/mods", { "*.jar" }, QDir::Files), countEntries(game + "/saves", {}, QDir::Dirs) });
+        item["mods"] = it->first;
+        item["worlds"] = it->second;
+        return item;
+    }
+
+   private:
+    // The real path, through junctions and other links.
+    static QString place(const QString& folder)
+    {
+        const QString real = QFileInfo(folder).canonicalFilePath();
+        return real.isEmpty() ? QDir::cleanPath(folder) : real;
+    }
+    QStringList m_own;
+    QHash<QString, QPair<int, int>> m_counts;  // mods, worlds
+};
 
 // ---- Official launcher layout (also HMCL, PCL) ----
-inline QVariantMap versionFolder(const QString& minecraftRoot, const QString& folder)
+inline QVariantMap versionFolder(Scan& scan, const QString& minecraftRoot, const QString& folder)
 {
     const QString name = QFileInfo(folder).fileName();
     QFile file(QDir(folder).filePath(name + ".json"));
@@ -104,21 +132,32 @@ inline QVariantMap versionFolder(const QString& minecraftRoot, const QString& fo
     // Isolated versions keep their own game folder in the version folder.
     const QDir own(folder);
     const bool isolated = own.exists("mods") || own.exists("saves") || own.exists("config") || own.exists("options.txt");
-    return describe({ { "source", "Minecraft" }, { "name", name }, { "game", game }, { "loader", loader.isEmpty() ? QString("Vanilla") : loader },
+    return scan.describe({ { "source", "Minecraft" }, { "name", name }, { "game", game }, { "loader", loader.isEmpty() ? QString("Vanilla") : loader },
                       { "loaderVersion", loaderVersion }, { "path", folder }, { "gameDir", isolated ? folder : minecraftRoot }, { "kind", "create" } });
 }
-inline QVariantList minecraftFolder(const QString& root)
+inline QVariantList minecraftFolder(Scan& scan, const QString& root)
 {
     QVariantList found;
     for (const auto& dir : QDir(root + "/versions").entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
-        auto item = versionFolder(root, dir.absoluteFilePath());
+        auto item = versionFolder(scan, root, dir.absoluteFilePath());
         if (!item.isEmpty()) found << item;
     }
     return found;
 }
 
 // ---- MultiMC, PolyMC, Prism and other forks ----
-inline QVariantMap multiMcInstance(const QString& folder)
+inline QString configuredName(const QString& configFile)
+{
+    const QSettings settings(configFile, QSettings::IniFormat);
+    if (settings.contains("ConfigVersion")) return settings.value("name").toString();
+    // The older format is plain text, which QSettings would split at commas.
+    QFile file(configFile);
+    if (file.open(QIODevice::ReadOnly))
+        for (const auto& line : QString::fromUtf8(file.readAll()).split('\n'))
+            if (line.startsWith("name=")) return line.mid(5).trimmed();
+    return {};
+}
+inline QVariantMap multiMcInstance(Scan& scan, const QString& folder)
 {
     const QDir dir(folder);
     if (!dir.exists("instance.cfg") || !dir.exists("mmc-pack.json")) return {};
@@ -131,18 +170,15 @@ inline QVariantMap multiMcInstance(const QString& folder)
         const QString l = loaderFromComponent(o.value("uid").toString());
         if (!l.isEmpty()) { loader = l; loaderVersion = o.value("version").toString(); }
     }
-    QString name = dir.dirName();
-    QFile cfg(dir.filePath("instance.cfg"));
-    if (cfg.open(QIODevice::ReadOnly))
-        for (const auto& line : QString::fromUtf8(cfg.readAll()).split('\n'))
-            if (line.startsWith("name=")) name = line.mid(5).trimmed();
+    QString name = configuredName(dir.filePath("instance.cfg"));
+    if (name.isEmpty()) name = dir.dirName();
     const QString gameDir = dir.exists(".minecraft") ? dir.filePath(".minecraft") : dir.filePath("minecraft");
-    return describe({ { "source", "MultiMC" }, { "name", name }, { "game", game }, { "loader", loader }, { "loaderVersion", loaderVersion },
+    return scan.describe({ { "source", "MultiMC" }, { "name", name }, { "game", game }, { "loader", loader }, { "loaderVersion", loaderVersion },
                       { "path", folder }, { "gameDir", gameDir }, { "kind", "copy" } });
 }
 
 // ---- CurseForge app ----
-inline QVariantMap curseForgeInstance(const QString& folder)
+inline QVariantMap curseForgeInstance(Scan& scan, const QString& folder)
 {
     QFile file(QDir(folder).filePath("minecraftinstance.json"));
     if (!file.open(QIODevice::ReadOnly)) return {};
@@ -161,39 +197,38 @@ inline QVariantMap curseForgeInstance(const QString& folder)
         if (loader == "Forge" && loaderVersion == game) loaderVersion = id.section('-', 2);
     }
     if (game.isEmpty()) return {};
-    return describe({ { "source", "CurseForge" }, { "name", o.value("name").toString(QFileInfo(folder).fileName()) }, { "game", game },
+    return scan.describe({ { "source", "CurseForge" }, { "name", o.value("name").toString(QFileInfo(folder).fileName()) }, { "game", game },
                       { "loader", loader }, { "loaderVersion", loaderVersion }, { "path", folder }, { "gameDir", folder }, { "kind", "create" } });
 }
 
 // Whatever a chosen folder holds: a .minecraft, one of its version folders, a
 // MultiMC instance or instances folder, a CurseForge instance or Instances folder.
-inline QVariantList scanFolder(const QString& folder, const QString& ownInstances)
+inline QVariantList scanFolder(const QString& folder, const QStringList& ownFolders)
 {
+    Scan scan(ownFolders);
     QVariantList found;
     const QDir dir(folder);
-    auto own = [&ownInstances](const QString& path) {
-        return !ownInstances.isEmpty() && QDir::cleanPath(QFileInfo(path).absolutePath()).compare(QDir::cleanPath(ownInstances), Qt::CaseInsensitive) == 0;
-    };
-    if (dir.exists("versions")) found << minecraftFolder(folder);
-    if (dir.exists(".minecraft/versions")) found << minecraftFolder(dir.filePath(".minecraft"));
+    if (dir.exists("versions")) found << minecraftFolder(scan, folder);
+    if (dir.exists(".minecraft/versions")) found << minecraftFolder(scan, dir.filePath(".minecraft"));
     if (QFileInfo(folder).dir().dirName() == "versions") {
-        auto item = versionFolder(QFileInfo(folder).dir().absolutePath() + "/..", folder);
-        if (!item.isEmpty()) { item["gameDir"] = QDir::cleanPath(item.value("gameDir").toString()); found << item; }
+        auto item = versionFolder(scan, QDir::cleanPath(QFileInfo(folder).dir().absolutePath() + "/.."), folder);
+        if (!item.isEmpty()) found << item;
     }
-    if (auto item = multiMcInstance(folder); !item.isEmpty() && !own(folder)) found << item;
-    if (auto item = curseForgeInstance(folder); !item.isEmpty()) found << item;
-    if (found.isEmpty())
+    if (!scan.own(QFileInfo(folder).absolutePath()))
+        if (auto item = multiMcInstance(scan, folder); !item.isEmpty()) found << item;
+    if (auto item = curseForgeInstance(scan, folder); !item.isEmpty()) found << item;
+    if (found.isEmpty() && !scan.own(folder))
         for (const auto& child : dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
-            if (own(child.absoluteFilePath())) continue;
-            if (auto item = multiMcInstance(child.absoluteFilePath()); !item.isEmpty()) found << item;
-            else if (auto cf = curseForgeInstance(child.absoluteFilePath()); !cf.isEmpty()) found << cf;
+            if (auto item = multiMcInstance(scan, child.absoluteFilePath()); !item.isEmpty()) found << item;
+            else if (auto cf = curseForgeInstance(scan, child.absoluteFilePath()); !cf.isEmpty()) found << cf;
         }
     return found;
 }
 
 // The usual places of other launchers' data on this computer.
-inline QVariantList findInstalled(const QString& ownInstances)
+inline QVariantList findInstalled(const QStringList& ownFolders)
 {
+    Scan scan(ownFolders);
     QVariantList found;
     // Roaming AppData on Windows (GenericDataLocation is Local there); ~/.local/share elsewhere.
 #ifdef Q_OS_WIN
@@ -208,19 +243,19 @@ inline QVariantList findInstalled(const QString& ownInstances)
 #endif
     minecraftRoots.removeDuplicates();
     for (const auto& root : minecraftRoots)
-        if (QDir(root).exists("versions")) found << minecraftFolder(root);
+        if (QDir(root).exists("versions")) found << minecraftFolder(scan, root);
     const QStringList multiMc{ QDir(appData).filePath("PolyMC/instances"), QDir(appData).filePath("MultiMC/instances"),
                                QDir(appData).filePath("PrismLauncher/instances"), QDir(home).filePath(".local/share/PrismLauncher/instances"),
                                QDir(home).filePath("Library/Application Support/PrismLauncher/instances") };
     for (const auto& root : multiMc) {
-        if (!QDir(root).exists() || QDir::cleanPath(root).compare(QDir::cleanPath(ownInstances), Qt::CaseInsensitive) == 0) continue;
+        if (!QDir(root).exists() || scan.own(root)) continue;
         for (const auto& child : QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
-            if (auto item = multiMcInstance(child.absoluteFilePath()); !item.isEmpty()) found << item;
+            if (auto item = multiMcInstance(scan, child.absoluteFilePath()); !item.isEmpty()) found << item;
     }
     for (const auto& root : { QDir(home).filePath("curseforge/minecraft/Instances"), QDir(home).filePath("Documents/curseforge/minecraft/Instances"),
                               QDir(home).filePath("Documents/Curse/Minecraft/Instances") })
         for (const auto& child : QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
-            if (auto item = curseForgeInstance(child.absoluteFilePath()); !item.isEmpty()) found << item;
+            if (auto item = curseForgeInstance(scan, child.absoluteFilePath()); !item.isEmpty()) found << item;
     return found;
 }
 
@@ -237,31 +272,45 @@ inline bool skipped(const QString& relative)
     if (top.endsWith("-natives", Qt::CaseInsensitive) || relative.startsWith("essential/cache")) return true;
     return relative.endsWith(".jar") && !relative.contains('/');  // version jar beside the json
 }
-inline bool copyGameFolder(const QString& from, const QString& to, const std::atomic_bool& stop, bool versionFolder)
+// What a copy on a worker thread shares with its task, which can be gone before it ends.
+struct Copy {
+    std::atomic_bool stop{ false };
+    bool done = false;
+    QString failed;  // the file that could not be copied
+};
+// Linked folders are copied like others: the new instance shares nothing with the old one.
+inline void copyFolder(const QString& from, const QString& to, const std::function<bool(const QString&)>& skip, Copy& copy)
 {
     const QDir source(from);
-    QDirIterator it(from, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        if (stop) return false;
+    QDirIterator it(from, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot, QDirIterator::Subdirectories | QDirIterator::FollowSymlinks);
+    while (it.hasNext() && !copy.stop && copy.failed.isEmpty()) {
         const QString path = it.next();
         const QString relative = source.relativeFilePath(path);
-        if (skipped(relative)) continue;
-        if (versionFolder && relative.endsWith(".json") && !relative.contains('/')) continue;
+        // A running game holds its worlds' session.lock, and makes it anew.
+        if (relative.endsWith("/session.lock") || skip(relative)) continue;
         const QString target = QDir(to).filePath(relative);
         QDir().mkpath(QFileInfo(target).absolutePath());
         QFile::remove(target);
-        if (!QFile::copy(path, target)) return false;
+        if (!QFile::copy(path, target)) copy.failed = path;
     }
-    return true;
+    copy.done = !copy.stop && copy.failed.isEmpty();
+    // Here, not by the task on the interface thread: it can be many GB.
+    if (!copy.done) QDir(to).removeRecursively();
 }
 
 // Through InstanceList::wrapInstanceTask, like the other instance creations.
 #ifndef FOREIGN_SCAN_ONLY
 class ImportTask final : public InstanceTask {
    public:
-    // Not abortable while copying (the worker uses this task); the game file
-    // download after it is, through InstanceTask.
     explicit ImportTask(QVariantMap item) : m_item(std::move(item)) {}
+    ~ImportTask() override { m_copy->stop = true; }
+
+    bool abort() override
+    {
+        if (!m_copying) return InstanceTask::abort();
+        m_copy->stop = true;  // Ends as aborted once the worker has cleaned up.
+        return true;
+    }
 
    protected:
     void executeTask() override
@@ -284,29 +333,42 @@ class ImportTask final : public InstanceTask {
             components->saveNow();
         }
         const QString to = kind == "copy" ? m_stagingPath : m_instance->gameRoot();
-        auto* worker = QThread::create([this, from, to, kind, versionFolder] {
-            m_copied = kind == "copy" ? FS::copy(from, to)() : copyGameFolder(from, to, m_stop, versionFolder);
+        auto* worker = QThread::create([copy = m_copy, from, to, kind, versionFolder] {
+            const auto skip = [&kind, versionFolder](const QString& relative) {
+                if (kind == "copy") return relative.startsWith(".vitra-sync-tmp-");
+                return skipped(relative) || (versionFolder && relative.endsWith(".json") && !relative.contains('/'));
+            };
+            copyFolder(from, to, skip, *copy);
         });
-        QObject::connect(worker, &QThread::finished, this, [this, worker, kind] {
-            worker->deleteLater();
-            if (!m_copied) { emitFailed(pgTr("Could not copy the game folder.")); return; }
+        QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        QObject::connect(worker, &QThread::finished, this, [this, kind] {
+            m_copying = false;
+            setAbortable(false);
+            if (m_copy->stop) return emitAborted();
+            if (!m_copy->done) {
+                qWarning().noquote() << "Import: could not copy" << m_copy->failed;
+                return emitFailed(pgTr("Could not copy the game folder.") + " " + QDir::toNativeSeparators(m_copy->failed));
+            }
             if (kind == "copy") {
                 // The copy keeps the source's name unless it is renamed here.
                 MinecraftInstance copy(m_globalSettings, std::make_unique<INISettingsObject>(FS::PathCombine(m_stagingPath, "instance.cfg")), m_stagingPath);
                 copy.setName(name());
-                emitSucceeded();
-                return;
+                copy.regenerateUuid();  // a shortcut starts the instance with this id
+                copy.setShortcuts({});  // those of the other launcher are not ours to remove
+                return emitSucceeded();
             }
             downloadFiles(m_instance.get());
         });
+        m_copying = true;
+        setAbortable(true);
         worker->start();
     }
 
    private:
     QVariantMap m_item;
     std::unique_ptr<MinecraftInstance> m_instance;
-    std::atomic_bool m_stop{ false };
-    bool m_copied = false;
+    std::shared_ptr<Copy> m_copy = std::make_shared<Copy>();
+    bool m_copying = false;
 };
 #endif  // FOREIGN_SCAN_ONLY
 }  // namespace ForeignInstances

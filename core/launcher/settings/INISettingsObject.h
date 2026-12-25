@@ -48,6 +48,7 @@ class INISettingsObject : public SettingsObject {
 
     void suspendSave() override;
     void resumeSave() override;
+    bool isSaved() const override { return !m_doSave; }
 
    protected slots:
     virtual void changeSetting(const Setting& setting, QVariant value) override;

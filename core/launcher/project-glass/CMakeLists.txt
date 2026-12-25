@@ -10,7 +10,7 @@ find_package(Qt6 6.8 REQUIRED GLOBAL COMPONENTS Qml Quick QuickControls2 ShaderT
 target_compile_definitions(Launcher_logic PRIVATE PROJECTGLASS_NATIVE_FRONTEND)
 # windows.h must not define min/max: Qt headers follow it in the moc bundle.
 target_compile_definitions(${Launcher_Name} PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX>)
-target_sources(${Launcher_Name} PRIVATE Frontend.cpp PrismBridge.h InstanceSync.h SyncFiles.h ThemeStore.h ThemeStore.cpp InstanceEditorFiles.h ModrinthInstallTask.h ResourceUpdates.h ModpackDrop.h MacWindowMetrics.h ScreenColorPicker.h PgTranslate.h MemoryOptimizer.h LaunchDiagnosis.h InterfaceFont.h InterfaceFontInstall.h ModScan.h WorldBackups.h ForeignInstances.h HdrOutput.h HdrOutput.cpp SceneRect.h StartupWarmup.h)
+target_sources(${Launcher_Name} PRIVATE Frontend.cpp SettingsStore.h SettingsStore.cpp PersistentSettings.h PersistentSettings.cpp LateAnswer.h CardStore.h CardStore.cpp PictureStore.h PictureStore.cpp Wallpapers.h Wallpapers.cpp Diagnostics.h Diagnostics.cpp PrismBridge.h InstanceSync.h SyncFiles.h ThemeStore.h ThemeStore.cpp InstanceEditorFiles.h ModrinthInstallTask.h ResourceUpdates.h ModpackDrop.h MacWindowMetrics.h ScreenColorPicker.h PgTranslate.h MemoryOptimizer.h LaunchDiagnosis.h InterfaceFont.h InterfaceFontInstall.h ModScan.h WorldBackups.h ForeignInstances.h HdrOutput.h HdrOutput.cpp SceneRect.h StartupWarmup.h SymbolImages.h)
 target_include_directories(${Launcher_Name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # SceneRect.h listens to ancestor geometry changes (QQuickItemChangeListener).
 find_package(Qt6 REQUIRED COMPONENTS QuickPrivate)
@@ -21,12 +21,157 @@ if(APPLE)
     target_link_libraries(${Launcher_Name} PRIVATE "-framework Cocoa" "-framework QuartzCore")
 endif()
 qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX /qt/qml NO_GENERATE_QMLTYPES
-    QML_FILES Main.qml Splash.qml StartupScene.qml RoundedPanel.qml ThemeGallery.qml ContinuousClip.qml SidebarGlow.qml SidebarMaterial.qml GlassNavigation.qml GlassCategoryBar.qml LiquidGlass.qml GlassText.qml CardArtwork.qml GlassTuning.qml GlassLab.qml TranslationService.qml DownloadData.qml DownloadLogic.js CanvasLayout.js InstanceData.js)
+    QML_FILES
+        controls/BackdropText.qml
+        controls/ButtonRim.qml
+        controls/ColorHexField.qml
+        controls/ColorTrack.qml
+        controls/ColorValueBox.qml
+        controls/ConnectionButton.qml
+        controls/ConnectionField.qml
+        controls/GlassCheck.qml
+        controls/GlassHint.qml
+        controls/GlassMenu.qml
+        controls/GlassMenuItem.qml
+        controls/GlassMenuSeparator.qml
+        controls/GlassPane.qml
+        controls/GlassProgress.qml
+        controls/GlassSelect.qml
+        controls/GlassSelectMenu.qml
+        controls/GlassSheet.qml
+        controls/GlassSlider.qml
+        controls/GlassSurface.qml
+        controls/GlassSwitch.qml
+        controls/GlassThumb.qml
+        controls/GlassThumbBackdrop.qml
+        controls/GlassTint.qml
+        controls/GlisseSpring.qml
+        controls/GroupButton.qml
+        controls/GroupField.qml
+        controls/KeyModel.qml
+        controls/LazySheet.qml
+        controls/LazySlot.qml
+        controls/MenuMorphEffect.qml
+        controls/MenuPanel.qml
+        controls/NativeChevron.qml
+        controls/NotificationBadge.qml
+        controls/OnDemand.qml
+        controls/PageLoader.qml
+        controls/PaneEdgeBlur.qml
+        controls/PillFill.qml
+        controls/RoundedInstanceImage.qml
+        controls/ScrollEdgeBlur.qml
+        controls/SearchField.qml
+        controls/SheetBackground.qml
+        controls/SheetBar.qml
+        controls/SheetDim.qml
+        controls/SidebarControl.qml
+        controls/SpotlightSearchField.qml
+        controls/SymbolImage.qml
+        controls/TunedLiquidGlass.qml
+        controls/VariableBlur.qml
+        pages/AccountMenuRow.qml
+        pages/CanvasCard.qml
+        pages/CardSlot.qml
+        pages/CircleGlyphButton.qml
+        pages/CoreSettingField.qml
+        pages/DownloadCard.qml
+        pages/DownloadFilters.qml
+        pages/DownloadGet.qml
+        pages/DownloadGrid.qml
+        pages/DownloadPage.qml
+        pages/DownloadRow.qml
+        pages/DownloadShelf.qml
+        pages/DownloadShelves.qml
+        pages/DownloadTarget.qml
+        pages/DownloadToolbar.qml
+        pages/EditorAssetList.qml
+        pages/EditorAssetRow.qml
+        pages/EditorGlassPane.qml
+        pages/EditorLogBody.qml
+        pages/EditorSectionHeader.qml
+        pages/EditorState.qml
+        pages/InstallButton.qml
+        pages/InstanceEditorPage.qml
+        pages/LaunchCanvas.qml
+        pages/LoginStep.qml
+        pages/MemoryAllocation.qml
+        pages/PlacementRow.qml
+        pages/PreviewWallpaper.qml
+        pages/ProjectIntroduction.qml
+        pages/ProjectPage.qml
+        pages/ReleaseList.qml
+        pages/ReleaseListHeader.qml
+        pages/ReleaseRow.qml
+        pages/SettingsAppearance.qml
+        pages/SettingsBlock.qml
+        pages/SettingsCaption.qml
+        pages/SettingsDownloadPage.qml
+        pages/SettingsDownloads.qml
+        pages/SettingsField.qml
+        pages/SettingsGeneral.qml
+        pages/SettingsGlass.qml
+        pages/SettingsGlassPreview.qml
+        pages/SettingsGlassTuning.qml
+        pages/SettingsJava.qml
+        pages/SettingsLaunch.qml
+        pages/SettingsLayout.qml
+        pages/SettingsMemory.qml
+        pages/SettingsPage.qml
+        pages/SettingsRail.qml
+        pages/SettingsRow.qml
+        pages/SettingsSearch.qml
+        pages/SettingsSection.qml
+        pages/SettingsSlider.qml
+        pages/SettingsStorage.qml
+        pages/SettingsTextArea.qml
+        pages/SettingsUpdates.qml
+        pages/SettingsWindow.qml
+        pages/SlideshowOptions.qml
+        pages/ToolbarButton.qml
+        sheets/AccountMenu.qml
+        sheets/AccountSettingsSheet.qml
+        sheets/AccountsSheet.qml
+        sheets/CanvasMenu.qml
+        sheets/CardMenu.qml
+        sheets/ColorPicker.qml
+        sheets/CoreSheet.qml
+        sheets/CrashSheet.qml
+        sheets/DeleteInstanceSheet.qml
+        sheets/GroupManagerSheet.qml
+        sheets/ImportSheet.qml
+        sheets/InstanceSyncSheet.qml
+        sheets/LaunchCheckSheet.qml
+        sheets/LoginSheet.qml
+        sheets/QuickDownloadSheet.qml
+        sheets/RemoveThemeSheet.qml
+        sheets/ResourceUpdateSheet.qml
+        sheets/SaveGlassPresetSheet.qml
+        sheets/SaveThemeSheet.qml
+        sheets/ThemeLibrarySheet.qml
+        sheets/WorldBackupSheet.qml
+        shell/AccountButton.qml
+        shell/CaptionButtons.qml
+        shell/DownloadToast.qml
+        shell/InstanceFan.qml
+        shell/LaunchBar.qml
+        shell/ModpackDropArea.qml
+        shell/NoticePanel.qml
+        shell/ResizeDoneButton.qml
+        shell/SearchDock.qml
+        shell/SideBar.qml
+        shell/SideBarContents.qml
+        shell/SideBarAccount.qml
+        shell/TopBar.qml
+        shell/WindowBackground.qml
+        shell/WindowButtons.qml
+        shell/WindowDragStrip.qml
+        Main.qml NetPicture.qml Splash.qml StartupScene.qml RoundedPanel.qml ThemeGallery.qml ContinuousClip.qml SidebarGlow.qml SidebarMaterial.qml GlassNavigation.qml GlassCategoryBar.qml LiquidGlass.qml GlassText.qml CardArtwork.qml GlassTuning.qml TranslationService.qml DownloadData.qml DownloadLogic.js CanvasLayout.js InstanceData.js)
 
 # Windows Liquid Glass: the same shader the Glass Lab hot-reloads from shaders/.
 if(WIN32)
     # DWM corner/border attributes for the frameless window chrome (Frontend.cpp).
-    target_link_libraries(${Launcher_Name} PRIVATE dwmapi)
+    target_link_libraries(${Launcher_Name} PRIVATE dwmapi psapi)
     # HDR output (HdrOutput.h): QDxgiHdrInfo reports the display's HDR state and SDR white level.
     find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
     target_link_libraries(${Launcher_Name} PRIVATE Qt6::GuiPrivate)
@@ -37,7 +182,7 @@ endif()
 
 qt_add_shaders(${Launcher_Name} pg_contours
     PREFIX "/pgshaders" BASE "shaders" ${PG_SHADER_PRECOMPILE}
-    FILES shaders/continuousclip.frag shaders/continuousring.frag shaders/buttonrim.frag shaders/sidebarglow.frag shaders/sidebarblur.frag shaders/sidebarmaterial.frag shaders/menumorph.frag shaders/liquidunion.frag shaders/cardseam.frag shaders/cardfooter.frag shaders/startup.frag)
+    FILES shaders/continuousclip.frag shaders/continuousring.frag shaders/buttonrim.frag shaders/sidebarglow.frag shaders/sidebarblur.frag shaders/sidebarmaterial.frag shaders/menumorph.frag shaders/liquidunion.frag shaders/cardseam.frag shaders/cardfooter.frag shaders/startup.frag shaders/previewwall.frag)
 
 if(APPLE)
     target_compile_options(${Launcher_Name} PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
@@ -68,27 +213,13 @@ qt_add_resources(${Launcher_Name} project_glass_art PREFIX "/qt/qml/ProjectGlass
     assets/app-icon-dark-64.png
     assets/app-icon-dark-256.png
     # Cold start animation (StartupScene.qml).
-    assets/logo/vitra-logo-mark.svg
+    assets/logo/vitra-logo-field.png
     assets/default-account.svg
     assets/default-fabric.svg
     assets/default-forge.png
     assets/default-neoforge.svg
     assets/default-quilt.svg
     assets/default-vanilla.png
-    assets/test-adventure.svg
-    assets/test-builders.svg
-    assets/test-creative.svg
-    assets/test-explorer.svg
-    assets/test-fabric.svg
-    assets/test-factory.svg
-    assets/test-hardcore.svg
-    assets/test-legacy.svg
-    assets/test-neoforge.svg
-    assets/test-quilt.svg
-    assets/test-rebirth.svg
-    assets/test-redstone.svg
-    assets/test-skyblock.svg
-    assets/test-vanilla.svg
     # SF Symbols stand-ins for platforms without AppKit (see Frontend.cpp).
     assets/symbols/arrow.down.circle.svg
     assets/symbols/arrow.down.svg

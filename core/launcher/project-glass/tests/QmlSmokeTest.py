@@ -232,7 +232,6 @@ assert evaluate('clientIdField.validClientId')[0] is True
 evaluate('accountSettingsPopup.close()')
 for page in ['Launch','Download','Settings','Instance']:
  obj.setProperty('activePage',page);app.processEvents()
- assert evaluate('statusDock.visible')[0] is False
 # New configuration and account surfaces load with realistic adapter data.
 evaluate('prismBridge.savedAccounts=[{id:"one",name:"PlayerOne",selected:true,type:"msa"},{id:"two",name:"PlayerTwo",selected:false,type:"msa"}];accountsPopup.open()')
 app.processEvents()

@@ -26,8 +26,8 @@ QtObject {
     property bool dependencyBusy: false
     property var dependencyIds: []
     property bool vanillaValid: false
-    property var requests: ({})
-    property var cache: ({})
+    // Changelogs by "<provider>:<release>": { text, error }; not there while one is loading.
+    property var changelogs: ({})
     property string catalogueKey: ""
     // The query whose rows are in catalogue: behind catalogueKey while a new search keeps
     // the last results on screen until its own arrive (stale).
@@ -38,57 +38,124 @@ QtObject {
     property var releaseArgs: null
     // Messages from the "ProjectGlass" translation (see Main.qml's tr).
     function tr(text) { return qsTranslate("ProjectGlass", text) }
-    // Request identities isolate catalogues, project pages, loader changes, and retries.
+    // ---- Requests ----
+    // A channel (catalogue, project page, ...) has one request at a time: a new one takes the
+    // old one's place, whose answer then goes nowhere. Channels that ask for the same address
+    // share one flight. done(error, data) comes once, after the retries.
+    property var requests: ({}) // channel -> { url, done }
+    property var flights: ({})  // url -> { url, xhr, deadline, retryAt, tries, retries, patience }
     function cancel(channel) {
         var prior = requests[channel]
-        requests[channel] = null
-        if (prior) { prior.xhr.onreadystatechange = null; prior.xhr.abort() }
+        if (!prior) return
+        delete requests[channel]
+        var flight = flights[prior.url]
+        if (!flight || Object.keys(requests).some(function(c) { return requests[c].url === prior.url })) return
+        delete flights[prior.url]
+        hangUp(flight)
     }
     function request(channel, url, done) {
         cancel(channel)
         var cached = cache[url]
-        if (cached && Date.now() - cached.time < 120000) { done(null, cached.data); return }
+        if (cached && Date.now() - cached.time < cacheTime) { done(null, cached.data); return }
+        requests[channel] = { url: url, done: done }
+        if (flights[url]) return
+        // Someone waits for the answer to a tap: one quick retry, then the reason.
+        var tapped = channel === "quick" || channel === "missingMod"
+        flights[url] = { url: url, tries: 0, retries: tapped ? 1 : 2, patience: tapped ? 10 : 60 }
+        watchdog.start()
+        send(flights[url])
+    }
+    function send(flight) {
         var xhr = new XMLHttpRequest()
-        var state = { xhr: xhr, deadline: Date.now() + requestTimeout, fail: done }
-        requests[channel] = state
+        flight.xhr = xhr; flight.retryAt = 0; flight.tries++
+        flight.deadline = Date.now() + requestTimeout
         xhr.onreadystatechange = function() {
-            if (xhr.readyState !== XMLHttpRequest.DONE || requests[channel] !== state) return
-            requests[channel] = null
-            if (xhr.status < 200 || xhr.status >= 300) {
-                var reason = xhr.status === 429 ? tr("Too many requests. Wait a moment and retry.") : xhr.status ? tr("HTTP ") + xhr.status + tr(" · Please retry.") : tr("Network unavailable · Check your connection and retry.")
-                done(reason, null); return
-            }
-            var data
-            try { data = JSON.parse(xhr.responseText) }
-            catch (e) { done(tr("The server returned invalid JSON."), null); return }
-            var now = Date.now()
-            Object.keys(cache).forEach(function(key) { if (now - cache[key].time >= 120000) delete cache[key] })
-            var keys = Object.keys(cache).sort(function(a, b) { return cache[a].time - cache[b].time })
-            while (keys.length >= 48) delete cache[keys.shift()]
-            cache[url] = { time: now, data: data }
-            done(null, data)
+            if (flight.xhr !== xhr) return
+            // Every block that arrives moves the deadline: only silence ends a request.
+            if (xhr.readyState !== XMLHttpRequest.DONE) { flight.deadline = Date.now() + requestTimeout; return }
+            flight.xhr = null
+            if (xhr.status >= 200 && xhr.status < 300) arrived(flight.url, xhr.responseText)
+            else if (xhr.status) refused(flight, xhr.status, xhr.status === 429 ? tr("Too many requests. Wait a moment and retry.") : tr("HTTP ") + xhr.status + tr(" · Please retry."),
+                                         xhr.getResponseHeader("Retry-After") || (xhr.status === 429 ? xhr.getResponseHeader("X-Ratelimit-Reset") : ""))
+            else refused(flight, 0, tr("Network unavailable · Check your connection and retry."))
         }
         try {
-            xhr.open("GET", url)
+            xhr.open("GET", flight.url)
             xhr.setRequestHeader("User-Agent", "ProjectGlassPrototype/0.9.30")
             xhr.setRequestHeader("Accept", "application/json")
-            if (url.indexOf(curseForgeBase) === 0) xhr.setRequestHeader("x-api-key", curseForgeKey)
+            if (flight.url.indexOf(curseForgeBase) === 0) xhr.setRequestHeader("x-api-key", curseForgeKey)
             xhr.send()
-        } catch (e) { requests[channel] = null; done(tr("Could not start request: ") + e.message, null) }
+        } catch (e) { flight.xhr = null; settle(flight.url, tr("Could not start request: ") + e.message, null) }
+    }
+    function hangUp(flight) {
+        var xhr = flight.xhr
+        flight.xhr = null
+        if (xhr) { xhr.onreadystatechange = null; xhr.abort() }
+    }
+    function refused(flight, status, reason, asked) {
+        var pause = flight.tries <= flight.retries ? Logic.retryPause(status, flight.tries - 1, asked, flight.patience) : -1
+        if (pause < 0) settle(flight.url, reason, null)
+        else flight.retryAt = Date.now() + pause
+    }
+    function arrived(url, text) {
+        var data
+        try { data = JSON.parse(text) }
+        catch (e) { settle(url, tr("The server returned invalid JSON."), null); return }
+        keep(url, data, text.length)
+        settle(url, null, data)
+    }
+    // The answer for every channel that waits for it. A callback may cancel or start others.
+    function settle(url, error, data) {
+        delete flights[url]
+        Object.keys(requests).filter(function(c) { return requests[c].url === url })
+            .map(function(c) { return { channel: c, request: requests[c] } })
+            .forEach(function(waiting) {
+                if (requests[waiting.channel] !== waiting.request) return
+                delete requests[waiting.channel]
+                try { waiting.request.done(error, data) }
+                catch (e) { console.warn("Download answer not used:", waiting.channel, e, e.stack) }
+            })
     }
     property Timer watchdog: Timer {
         interval: 250; repeat: true
-        running: api.catalogueBusy || api.releaseBusy || api.quickVersionsBusy || api.dependencyBusy || api.shelvesBusy > 0 || api.quickBusy
         onTriggered: {
-            for (var channel in api.requests) {
-                var state = api.requests[channel]
-                if (state && Date.now() >= state.deadline) {
-                    api.cancel(channel)
-                    state.fail(tr("Request timed out · Please retry."), null)
+            var now = Date.now()
+            for (var url of Object.keys(api.flights)) {
+                var flight = api.flights[url]
+                if (!flight) continue
+                if (flight.retryAt) { if (now >= flight.retryAt) api.send(flight) }
+                else if (now >= flight.deadline) {
+                    api.hangUp(flight)
+                    // It was waited for already: once more at most.
+                    flight.tries++
+                    api.refused(flight, 0, api.tr("Request timed out · Please retry."))
                 }
             }
+            if (!Object.keys(api.flights).length) stop()
         }
     }
+    // Answers of the last two minutes: going back and forth asks nothing again. Up to 2 MB of
+    // JSON (several times that as objects), and none of it stays once the page is left alone.
+    readonly property int cacheTime: 120000
+    readonly property int cacheSize: 2 * 1024 * 1024
+    property var cache: ({})    // url -> { time, data, size }
+    function keep(url, data, size) {
+        if (size > cacheSize) return
+        cache[url] = { time: Date.now(), data: data, size: size }
+        var urls = Object.keys(cache).sort(function(a, b) { return cache[a].time - cache[b].time })
+        var total = urls.reduce(function(sum, u) { return sum + cache[u].size }, 0)
+        while (total > cacheSize) { total -= cache[urls[0]].size; delete cache[urls.shift()] }
+        cacheExpiry.start()
+    }
+    property Timer cacheExpiry: Timer {
+        interval: 30000; repeat: true
+        onTriggered: {
+            var now = Date.now()
+            for (var url of Object.keys(api.cache)) if (now - api.cache[url].time >= api.cacheTime) delete api.cache[url]
+            if (!Object.keys(api.cache).length) stop()
+        }
+    }
+    // ---- Catalogue ----
     function loadQuickVersions(force) {
         if (quickVersionsBusy || (!force && quickVersions.length)) return
         quickVersionsBusy = true; quickVersionsError = ""
@@ -105,11 +172,13 @@ QtObject {
     function invalidateCatalogue() {
         cancel("catalogue"); catalogueBusy = false; stale = false; catalogue = []; shownKey = ""; catalogueError = ""; hasMore = false; total = 0
     }
-    // The browse page's rows: "<provider>|<category>|<shelf>|<sort>" → { busy, error, rows }.
-    // Kept here, not in the rows' items: those come and go as the page scrolls.
+    // The browse page's rows: "<provider>|<category>|<shelf>|<sort>|<loader>@<game>" →
+    // { busy, loading, error, rows, time, used }. Kept here, not in the rows' items: those come
+    // and go as the page scrolls. busy: nothing to show yet; loading: also behind old rows.
     property var shelfStates: ({})
+    readonly property int shelfAge: 3600000 // older rows are asked for again as they are opened
+    readonly property int shelfLimit: 60    // about four pages of rows
     property int shelvesBusy: 0
-    property bool quickBusy: false  // a one-tap download is looking for its release (Main.qml)
     // Each row carries its category and provider, so a row still on screen while
     // those change never asks for the new category with its old tag.
     // fit: { loader, game }, either may be "" (any).
@@ -120,18 +189,33 @@ QtObject {
     function shelfKey(shelf, sort) { return shelf.provider + "|" + shelf.category + "|" + shelf.key + "|" + sort + "|" + shelf.loader + "@" + shelf.game }
     function setShelf(key, state) {
         var all = Object.assign({}, shelfStates)
-        all[key] = state; shelfStates = all
+        state.used = Date.now(); all[key] = state
+        // Rows of a page seen long ago go: every instance's version has rows of its own.
+        var keys = Object.keys(all)
+        if (keys.length > shelfLimit) keys.filter(function(k) { return !all[k].loading }).sort(function(a, b) { return all[a].used - all[b].used })
+            .slice(0, keys.length - shelfLimit).forEach(function(k) { delete all[k] })
+        shelfStates = all
     }
     function dropShelves() {
-        for (var channel in requests) if (channel.indexOf("shelf:") === 0) cancel(channel)
+        Object.keys(requests).forEach(function(channel) { if (channel.indexOf("shelf:") === 0) cancel(channel) })
         cache = {}; shelfStates = {}; shelvesBusy = 0
     }
+    // Asks for a row that is not there, failed or is old; called whenever one is opened.
     function loadShelf(shelf, sort) {
-        var category = shelf.category, key = shelfKey(shelf, sort)
-        if (shelfStates[key] && !shelfStates[key].error) return
+        var category = shelf.category, key = shelfKey(shelf, sort), old = shelfStates[key]
+        if (old) old.used = Date.now()
+        if (old && (old.loading || (!old.error && Date.now() - old.time < shelfAge))) return
         var limit = 30 // up to three lines of cards (Settings: Rows per section)
-        setShelf(key, { busy: true, error: "", rows: [] }); shelvesBusy++
-        function finish(error, rows) { shelvesBusy = Math.max(0, shelvesBusy - 1); setShelf(key, { busy: false, error: error || "", rows: rows || [] }) }
+        // Old rows stay as they are until the new ones are there (or could not be had).
+        var kept = old && !old.error ? old : null
+        if (kept) kept.loading = true
+        else setShelf(key, { busy: true, loading: true, error: "", rows: [], time: 0 })
+        shelvesBusy++
+        function finish(error, rows) {
+            shelvesBusy = Math.max(0, shelvesBusy - 1)
+            if (error && kept) kept.loading = false
+            else setShelf(key, { busy: false, loading: false, error: error || "", rows: rows || [], time: Date.now() })
+        }
         function load(url, parse) {
             request("shelf:" + key, url, function(error, data) {
                 if (error) { finish(error); return }
@@ -167,11 +251,11 @@ QtObject {
         var offset = append && catalogueKey === key ? nextOffset : 0
         catalogueArgs = { category: category, query: query, sort: sort, loader: loader || "All loaders", provider: source, shelf: shelf || null, game: game || "" }
         catalogueKey = key
-        if (!append) { if (!stale) catalogue = []; total = 0; hasMore = false; nextOffset = 0 }
+        if (!append) { if (!stale) { catalogue = []; shownKey = "" } total = 0; hasMore = false; nextOffset = 0 }
         catalogueBusy = true; catalogueError = ""
         if (curse && shelf && shelf.tag) {
             withCurseForgeShelf(category, shelf, "catalogue", function(error, id) {
-                if (error || id < 0) { catalogueBusy = false; if (stale) { stale = false; catalogue = [] } catalogueError = error; return }
+                if (error || id < 0) { catalogueBusy = false; if (stale) { stale = false; catalogue = []; shownKey = "" } catalogueError = error; return }
                 requestCatalogue(Logic.curseForgeSearchUrl(curseForgeBase, category, query, sort, offset, loader, id, 0, game), category, query, sort, append, curse, offset)
             })
             return
@@ -184,7 +268,7 @@ QtObject {
     function requestCatalogue(url, category, query, sort, append, curse, offset) {
         request("catalogue", url, function(error, data) {
             catalogueBusy = false
-            if (error) { if (stale) { stale = false; catalogue = [] } catalogueError = error; return }
+            if (error) { if (stale) { stale = false; catalogue = []; shownKey = "" } catalogueError = error; return }
             try {
                 var rows = category === "Versions" ? Logic.minecraftCatalogue(data, query, sort) : curse ? Logic.curseForgeProjects(data, category) : Logic.projects(data, category)
                 var page = category === "Versions" ? rows.length : curse ? data.data.length : data.hits.length
@@ -198,11 +282,16 @@ QtObject {
                 total = category === "Versions" ? rows.length : curse ? Math.min(Number(data.pagination && data.pagination.totalCount || 0), 10000) : Number(data.total_hits || 0)
                 nextOffset = offset + page
                 hasMore = category !== "Versions" && page > 0 && nextOffset < total
-            } catch (e) { catalogueError = tr("Could not read catalogue: ") + e.message }
+            } catch (e) {
+                if (stale) { stale = false; catalogue = []; shownKey = "" }
+                catalogueError = tr("Could not read catalogue: ") + e.message
+            }
         })
     }
+    // After a failed further page: that page again, the ones above stay.
     function retryCatalogue() {
-        if (catalogueArgs) loadCatalogue(catalogueArgs.category, catalogueArgs.query, catalogueArgs.sort, false, catalogueArgs.loader, catalogueArgs.provider, catalogueArgs.shelf, catalogueArgs.game)
+        var more = catalogue.length > 0 && hasMore && !stale && shownKey === catalogueKey
+        if (catalogueArgs) loadCatalogue(catalogueArgs.category, catalogueArgs.query, catalogueArgs.sort, more, catalogueArgs.loader, catalogueArgs.provider, catalogueArgs.shelf, catalogueArgs.game)
     }
     function closeReleases() {
         cancel("releases"); releases = []; releaseBusy = false; releaseError = ""; vanillaValid = false
@@ -246,7 +335,7 @@ QtObject {
         var curse = !game && entry.provider === "CurseForge"
         var url = game ? metadataBase + "/" + uid + "/index.json"
             : curse ? curseForgeBase + "/mods/" + encodeURIComponent(entry.projectId) + "/files?pageSize=50&index=0"
-            : modrinthBase + "/project/" + encodeURIComponent(entry.projectId) + "/version"
+            : Logic.modrinthAllVersionsUrl(modrinthBase, entry.projectId)
         // First verify that Minecraft / intermediary metadata contains the requested game.
         function getRows(fitting) {
             // CurseForge lists the newest 50 files of any version: a project with many of them
@@ -287,14 +376,27 @@ QtObject {
             })
         } else getRows()
     }
+    // A release's changelog, asked for when the release is chosen. A failed one can be asked again.
+    function changelogKey(release) { return release.provider + ":" + release.id }
+    function loadChangelog(entry, release) {
+        var key = changelogKey(release), known = changelogs[key]
+        if (known && !known.error) return
+        function show(state) { var all = Object.assign({}, changelogs); if (state) all[key] = state; else delete all[key]; changelogs = all }
+        if (known) show(null)
+        var curse = release.provider === "CurseForge"
+        var url = curse ? curseForgeBase + "/mods/" + encodeURIComponent(entry.projectId) + "/files/" + encodeURIComponent(release.id) + "/changelog"
+                        : modrinthBase + "/version/" + encodeURIComponent(release.id)
+        request("changelog", url, function(error, data) {
+            if (error) show({ text: "", error: error })
+            else show({ text: curse ? Logic.curseForgeDescription(data && data.data) : Logic.modrinthDescription(data && data.changelog), error: "" })
+        })
+    }
     // One-tap download: the release of entry that fits the instance best, or null.
     function findRelease(entry, loader, game, done) {
-        quickBusy = true
         var curse = entry.provider === "CurseForge"
         var url = curse ? Logic.curseForgeFilesUrl(curseForgeBase, entry.projectId, entry.category, loader, game)
                         : Logic.modrinthVersionsUrl(modrinthBase, entry.projectId, entry.category, loader, game)
         request("quick", url, function(error, data) {
-            quickBusy = false
             if (error) { done(error, null); return }
             var best = null
             try { best = Logic.bestRelease(Logic.projectRows(curse ? Logic.curseForgeVersions(data) : data, game, loader, entry.category)) }
@@ -302,7 +404,7 @@ QtObject {
             done("", best)
         })
     }
-    function dropFind() { cancel("quick"); quickBusy = false }
+    function dropFind() { cancel("quick") }
     // A new query: its results take the place of the ones shown when they arrive.
     function keepCatalogue() {
         cancel("catalogue"); catalogueBusy = false; catalogueError = ""; stale = catalogue.length > 0
@@ -310,5 +412,5 @@ QtObject {
     function retryReleases() {
         if (releaseArgs) loadReleases(releaseArgs.entry, releaseArgs.loader, releaseArgs.game, releaseArgs.targetLoader)
     }
-    Component.onDestruction: { cancel("catalogue"); cancel("releases") }
+    Component.onDestruction: Object.keys(requests).forEach(cancel)
 }

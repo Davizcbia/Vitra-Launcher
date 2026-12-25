@@ -117,7 +117,7 @@
     </message>
     <message>
         <source>Launch</source>
-        <translation>打ち上げ</translation>
+        <translation>起動</translation>
     </message>
     <message>
         <source>System: </source>
@@ -256,12 +256,12 @@
         <translation>ワールドフォルダーを追加</translation>
     </message>
     <message>
-        <source>Delete instance configuration?</source>
-        <translation>インスタンス構成を削除しますか?</translation>
+        <source>Delete this instance?</source>
+        <translation>このインスタンスを削除しますか?</translation>
     </message>
     <message>
-        <source>The launcher configuration will be removed. Referenced files are kept.</source>
-        <translation>ランチャー設定は削除されます。参照されたファイルは保持されます。</translation>
+        <source>“%1” goes to the Recycle Bin with its worlds, mods and settings.</source>
+        <translation>「%1」をワールド、MOD、設定と一緒にごみ箱に移動します。</translation>
     </message>
     <message>
         <source>Stay open</source>
@@ -733,7 +733,7 @@
     </message>
     <message>
         <source>Restart to apply</source>
-        <translation>適用するには再起動してください</translation>
+        <translation>再起動して適用</translation>
     </message>
     <message>
         <source>Background</source>
@@ -3376,8 +3376,612 @@
         <translation>テキストシャドウ</translation>
     </message>
     <message>
+        <source>HDR output</source>
+        <translation>HDR 出力</translation>
+    </message>
+    <message>
+        <source>HDR · 16-bit · SDR white %1 nits</source>
+        <translation>HDR · 16 ビット · SDR 白 %1 ニト</translation>
+    </message>
+    <message>
+        <source>HDR is off in Windows</source>
+        <translation>Windows で HDR がオフです</translation>
+    </message>
+    <message>
+        <source>SDR content curve</source>
+        <translation>SDR コンテンツのカーブ</translation>
+    </message>
+    <message>
+        <source>Spotlight-style download search</source>
+        <translation>Spotlight 風のダウンロード検索</translation>
+    </message>
+    <message>
+        <source>Gamma 2.2</source>
+        <translation>Gamma 2.2</translation>
+    </message>
+    <message>
+        <source>sRGB</source>
+        <translation>sRGB</translation>
+    </message>
+    <message>
+        <source>Performance mode</source>
+        <translation>パフォーマンスモード</translation>
+    </message>
+    <message>
+        <source>Importing %1…</source>
+        <translation>%1 をインポート中…</translation>
+    </message>
+    <message>
+        <source>Could not copy the game folder.</source>
+        <translation>ゲームフォルダーをコピーできませんでした。</translation>
+    </message>
+    <message>
+        <source>Mods folder</source>
+        <translation>MOD フォルダー</translation>
+    </message>
+    <message>
+        <source>Start Again</source>
+        <translation>もう一度起動</translation>
+    </message>
+    <message>
+        <source>This game needs Java %1</source>
+        <translation>このゲームには Java %1 が必要です</translation>
+    </message>
+    <message>
+        <source>%1 is a %2 mod</source>
+        <translation>%1 は %2 用の MOD です</translation>
+    </message>
+    <message>
+        <source>%1 is installed %2 times</source>
+        <translation>%1 が %2 個インストールされています</translation>
+    </message>
+    <message>
+        <source>%1 is missing</source>
+        <translation>%1 がありません</translation>
+    </message>
+    <message>
+        <source>Java %1 is set for this instance.</source>
+        <translation>このインスタンスには Java %1 が設定されています。</translation>
+    </message>
+    <message>
+        <source>Needed by %1</source>
+        <translation>%1 に必要</translation>
+    </message>
+    <message>
+        <source>Use Java %1</source>
+        <translation>Java %1 を使用</translation>
+    </message>
+    <message>
+        <source>Disable</source>
+        <translation>無効にする</translation>
+    </message>
+    <message>
+        <source>Keep Newest</source>
+        <translation>最新を残す</translation>
+    </message>
+    <message>
+        <source>Check before starting</source>
+        <translation>起動前のチェック</translation>
+    </message>
+    <message>
+        <source>Ready to start</source>
+        <translation>起動できます</translation>
+    </message>
+    <message>
+        <source>These would probably stop the game while it loads.</source>
+        <translation>これらの問題により、読み込み中にゲームが停止する可能性があります。</translation>
+    </message>
+    <message>
+        <source>Nothing found that would stop the game.</source>
+        <translation>ゲームを停止させる問題は見つかりませんでした。</translation>
+    </message>
+    <message>
+        <source>Start Anyway does not ask again until the mods change.</source>
+        <translation>「このまま起動」を選ぶと、MOD が変わるまで再度確認しません。</translation>
+    </message>
+    <message>
+        <source>Start Anyway</source>
+        <translation>このまま起動</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>起動</translation>
+    </message>
+    <message>
+        <source>Choose a launcher or instance folder</source>
+        <translation>ランチャーまたはインスタンスのフォルダーを選択</translation>
+    </message>
+    <message>
+        <source>No instances found in this folder.</source>
+        <translation>このフォルダーにインスタンスは見つかりませんでした。</translation>
+    </message>
+    <message>
+        <source>MultiMC / Prism</source>
+        <translation>MultiMC / Prism</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL (isolated)</source>
+        <translation>公式 / HMCL / PCL（分離）</translation>
+    </message>
+    <message>
+        <source>Official / HMCL / PCL</source>
+        <translation>公式 / HMCL / PCL</translation>
+    </message>
+    <message>
+        <source>Import from Another Launcher</source>
+        <translation>他のランチャーからインポート</translation>
+    </message>
+    <message>
+        <source>Instances of the official launcher, HMCL, PCL, MultiMC, Prism and the CurseForge app. Mods, worlds, packs and settings are copied; the originals stay as they are.</source>
+        <translation>公式ランチャー、HMCL、PCL、MultiMC、Prism、CurseForge アプリのインスタンスに対応します。MOD、ワールド、パック、設定はコピーされ、元のファイルはそのまま残ります。</translation>
+    </message>
+    <message>
+        <source>No other launcher found in the usual places. Choose its folder below.</source>
+        <translation>通常の場所に他のランチャーは見つかりませんでした。下でフォルダーを選択してください。</translation>
+    </message>
+    <message>
+        <source>%1 mods</source>
+        <translation>MOD %1 個</translation>
+    </message>
+    <message>
+        <source>%1 worlds</source>
+        <translation>ワールド %1 個</translation>
+    </message>
+    <message>
+        <source>Choose Folder…</source>
+        <translation>フォルダーを選択…</translation>
+    </message>
+    <message>
+        <source>Import (%1)</source>
+        <translation>インポート (%1)</translation>
+    </message>
+    <message>
+        <source>World Backups</source>
+        <translation>ワールドのバックアップ</translation>
+    </message>
+    <message>
+        <source>Worlds changed since their last backup are saved before each launch. %1 kept per world.</source>
+        <translation>前回のバックアップ以降に変わったワールドを起動のたびに保存します。ワールドごとに %1 個まで保持。</translation>
+    </message>
+    <message>
+        <source>Automatic backups are off (Settings › Before launching).</source>
+        <translation>自動バックアップはオフです（設定 › 起動前）。</translation>
+    </message>
+    <message>
+        <source>Backing up worlds…</source>
+        <translation>ワールドをバックアップ中…</translation>
+    </message>
+    <message>
+        <source>No backups yet.</source>
+        <translation>バックアップはまだありません。</translation>
+    </message>
+    <message>
+        <source>The world as it is now is backed up first.</source>
+        <translation>現在のワールドを先にバックアップします。</translation>
+    </message>
+    <message>
+        <source>before a restore</source>
+        <translation>復元前</translation>
+    </message>
+    <message>
+        <source>Restore Now</source>
+        <translation>今すぐ復元</translation>
+    </message>
+    <message>
+        <source>Open Folder</source>
+        <translation>フォルダーを開く</translation>
+    </message>
+    <message>
+        <source>Backing Up…</source>
+        <translation>バックアップ中…</translation>
+    </message>
+    <message>
+        <source>Back Up Now</source>
+        <translation>今すぐバックアップ</translation>
+    </message>
+    <message>
+        <source>Undo the last update?</source>
+        <translation>前回のアップデートを元に戻しますか?</translation>
+    </message>
+    <message>
+        <source>%1 files updated on %2 go back to their previous version. The new files are moved to the Trash.</source>
+        <translation>%2 に更新した %1 個のファイルを以前のバージョンに戻します。新しいファイルはごみ箱に移動します。</translation>
+    </message>
+    <message>
+        <source>Undo Update</source>
+        <translation>アップデートを元に戻す</translation>
+    </message>
+    <message>
+        <source>Not found on Modrinth: %1</source>
+        <translation>Modrinth で見つかりません: %1</translation>
+    </message>
+    <message>
+        <source>Missing mods installed</source>
+        <translation>不足していた MOD をインストールしました</translation>
+    </message>
+    <message>
+        <source>Looking up %1…</source>
+        <translation>%1 を検索中…</translation>
+    </message>
+    <message>
+        <source>Installing %1…</source>
+        <translation>%1 をインストール中…</translation>
+    </message>
+    <message>
+        <source>Loading changelog…</source>
+        <translation>変更履歴を読み込み中…</translation>
+    </message>
+    <message>
+        <source>Backups</source>
+        <translation>バックアップ</translation>
+    </message>
+    <message>
+        <source>Restore default icon</source>
+        <translation>既定のアイコンに戻す</translation>
+    </message>
+    <message>
+        <source>Download categories as a menu</source>
+        <translation>ダウンロードのカテゴリをメニューで表示</translation>
+    </message>
+    <message>
+        <source>Download cards</source>
+        <translation>ダウンロードカード</translation>
+    </message>
+    <message>
+        <source>Download list density</source>
+        <translation>ダウンロードリストの間隔</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>ゆったり</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>コンパクト</translation>
+    </message>
+    <message>
+        <source>Bold text</source>
+        <translation>太字</translation>
+    </message>
+    <message>
+        <source>Before launching</source>
+        <translation>起動前</translation>
+    </message>
+    <message>
+        <source>Check mods before launching</source>
+        <translation>起動前に MOD をチェック</translation>
+    </message>
+    <message>
+        <source>Back up worlds before launching</source>
+        <translation>起動前にワールドをバックアップ</translation>
+    </message>
+    <message>
+        <source>Backups kept per world</source>
+        <translation>ワールドごとに残すバックアップ数</translation>
+    </message>
+    <message>
+        <source>The check looks for mods made for another loader, mods installed twice, required mods that are missing and a Java that does not fit, and offers to fix them. Only worlds changed since their last backup are saved; the instance editor's Worlds › Backups restores them.</source>
+        <translation>別のローダー用の MOD、二重にインストールされた MOD、不足している前提 MOD、合わない Java を探し、修正を提案します。前回のバックアップ以降に変わったワールドだけを保存します。復元はインスタンスエディターの「世界 › バックアップ」で行えます。</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>リスト</translation>
+    </message>
+    <message>
+        <source>Cards</source>
+        <translation>カード</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>お気に入り</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>すべて表示</translation>
+    </message>
+    <message>
+        <source>No favorites here yet · Star a project to keep it for later</source>
+        <translation>お気に入りはまだありません · 星を付けると後で見つけやすくなります</translation>
+    </message>
+    <message>
+        <source>Remove from Favorites</source>
+        <translation>お気に入りから削除</translation>
+    </message>
+    <message>
+        <source>Add to Favorites</source>
+        <translation>お気に入りに追加</translation>
+    </message>
+    <message>
+        <source>Import from launcher…</source>
+        <translation>ランチャーからインポート…</translation>
+    </message>
+    <message>
+        <source>Check the mods before starting</source>
+        <translation>起動する前に MOD を確認してください</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up. Starting anyway.</source>
+        <translation>バックアップできないワールドがありますが、このまま起動します。</translation>
+    </message>
+    <message>
+        <source>Worlds backed up</source>
+        <translation>ワールドをバックアップしました</translation>
+    </message>
+    <message>
+        <source>Launch cancelled</source>
+        <translation>起動をキャンセルしました</translation>
+    </message>
+    <message>
+        <source>This instance now uses Java %1</source>
+        <translation>このインスタンスは Java %1 を使用します</translation>
+    </message>
+    <message>
+        <source>Java %1 will be downloaded when the game starts</source>
+        <translation>Java %1 はゲームの起動時にダウンロードされます</translation>
+    </message>
+    <message>
+        <source>Could not change the mod files. Open the mods folder to fix them by hand.</source>
+        <translation>MOD ファイルを変更できませんでした。MOD フォルダーを開いて手動で修正してください。</translation>
+    </message>
+    <message>
+        <source>Game crashed.</source>
+        <translation>ゲームがクラッシュしました。</translation>
+    </message>
+    <message>
+        <source>The game crashed</source>
+        <translation>ゲームがクラッシュしました</translation>
+    </message>
+    <message>
+        <source>Required mods are missing</source>
+        <translation>必要な MOD がありません</translation>
+    </message>
+    <message>
+        <source>%1, needed by %2</source>
+        <translation>%1（%2 に必要）</translation>
+    </message>
+    <message>
+        <source>Install these mods, or remove the mods that need them:</source>
+        <translation>これらの MOD をインストールするか、それらを必要とする MOD を削除してください:</translation>
+    </message>
+    <message>
+        <source>Install %1</source>
+        <translation>%1 をインストール</translation>
+    </message>
+    <message>
+        <source>Install missing mods</source>
+        <translation>不足している MOD をインストール</translation>
+    </message>
+    <message>
+        <source>Two mods cannot be used together</source>
+        <translation>一緒に使えない MOD が 2 つあります</translation>
+    </message>
+    <message>
+        <source>%1 does not work with another installed mod.</source>
+        <translation>%1 は、インストール済みの別の MOD と一緒に動作しません。</translation>
+    </message>
+    <message>
+        <source>A mod is installed twice</source>
+        <translation>MOD が二重にインストールされています</translation>
+    </message>
+    <message>
+        <source>Keep one copy of each mod. The newest file is kept, the others are disabled.</source>
+        <translation>各 MOD は 1 つだけ残します。最新のファイルを残し、他は無効にします。</translation>
+    </message>
+    <message>
+        <source>Keep the newest %1 and start again</source>
+        <translation>最新の %1 を残してもう一度起動</translation>
+    </message>
+    <message>
+        <source>Keep the newest copy and start again</source>
+        <translation>最新のものを残してもう一度起動</translation>
+    </message>
+    <message>
+        <source>Some mods are for another loader</source>
+        <translation>別のローダー用の MOD があります</translation>
+    </message>
+    <message>
+        <source>These files do not work with %1:</source>
+        <translation>これらのファイルは %1 では動作しません:</translation>
+    </message>
+    <message>
+        <source>Disable them and start again</source>
+        <translation>無効にしてもう一度起動</translation>
+    </message>
+    <message>
+        <source>A mod could not change the game</source>
+        <translation>MOD がゲームを変更できませんでした</translation>
+    </message>
+    <message>
+        <source>The mods cannot load together</source>
+        <translation>これらの MOD は一緒に読み込めません</translation>
+    </message>
+    <message>
+        <source>A mod failed while the game was loading.</source>
+        <translation>ゲームの読み込み中に MOD でエラーが発生しました。</translation>
+    </message>
+    <message>
+        <source>This game needs another Java</source>
+        <translation>このゲームには別の Java が必要です</translation>
+    </message>
+    <message>
+        <source>A mod or the game needs Java %1.</source>
+        <translation>MOD またはゲームに Java %1 が必要です。</translation>
+    </message>
+    <message>
+        <source>Use Java %1 and start again</source>
+        <translation>Java %1 でもう一度起動</translation>
+    </message>
+    <message>
+        <source>The game ran out of memory</source>
+        <translation>ゲームのメモリが不足しました</translation>
+    </message>
+    <message>
+        <source>%1 MiB is allocated now.</source>
+        <translation>現在の割り当ては %1 MiB です。</translation>
+    </message>
+    <message>
+        <source>Allocate %1 GB and start again</source>
+        <translation>%1 GB を割り当ててもう一度起動</translation>
+    </message>
+    <message>
+        <source>This computer has no more memory to give. Remove some mods or lower the render distance.</source>
+        <translation>このコンピューターにはこれ以上割り当てられるメモリがありません。MOD を減らすか、描画距離を下げてください。</translation>
+    </message>
+    <message>
+        <source>Not enough free memory for the game</source>
+        <translation>ゲームに必要な空きメモリがありません</translation>
+    </message>
+    <message>
+        <source>The game asked for %1 MiB, more than this computer has free now.</source>
+        <translation>ゲームは %1 MiB を要求しましたが、このコンピューターの空きメモリを超えています。</translation>
+    </message>
+    <message>
+        <source>The graphics driver stopped the game</source>
+        <translation>グラフィックドライバーがゲームを停止させました</translation>
+    </message>
+    <message>
+        <source>Update the graphics driver. On a laptop, make sure the game uses the dedicated graphics.</source>
+        <translation>グラフィックドライバーを更新してください。ノートパソコンでは、ゲームが専用 GPU を使っているか確認してください。</translation>
+    </message>
+    <message>
+        <source>NeoForge stopped at the same startup timing fault twice</source>
+        <translation>NeoForge が同じ起動タイミングの不具合で 2 回停止しました</translation>
+    </message>
+    <message>
+        <source>Start again</source>
+        <translation>もう一度起動</translation>
+    </message>
+    <message>
+        <source>Java could not start the game</source>
+        <translation>Java がゲームを起動できませんでした</translation>
+    </message>
+    <message>
+        <source>No known cause was found. The crash report says what the game was doing.</source>
+        <translation>既知の原因は見つかりませんでした。クラッシュレポートに、ゲームが何をしていたかが記録されています。</translation>
+    </message>
+    <message>
+        <source>Crash report</source>
+        <translation>クラッシュレポート</translation>
+    </message>
+    <message>
+        <source>Game log</source>
+        <translation>ゲームログ</translation>
+    </message>
+    <message>
+        <source>Java crash log</source>
+        <translation>Java クラッシュログ</translation>
+    </message>
+    <message>
+        <source>A world could not be backed up.</source>
+        <translation>バックアップできないワールドがありました。</translation>
+    </message>
+    <message>
+        <source>This instance has no worlds yet.</source>
+        <translation>このインスタンスにはまだワールドがありません。</translation>
+    </message>
+    <message>
+        <source>Backed up 1 world.</source>
+        <translation>1 個のワールドをバックアップしました。</translation>
+    </message>
+    <message>
+        <source>Backed up %1 worlds.</source>
+        <translation>%1 個のワールドをバックアップしました。</translation>
+    </message>
+    <message>
+        <source>Close the game before restoring a world.</source>
+        <translation>ワールドを復元する前にゲームを終了してください。</translation>
+    </message>
+    <message>
+        <source>World restored</source>
+        <translation>ワールドを復元しました</translation>
+    </message>
+    <message>
+        <source>Close the game before undoing an update.</source>
+        <translation>アップデートを元に戻す前にゲームを終了してください。</translation>
+    </message>
+    <message>
+        <source>The last update was undone</source>
+        <translation>前回のアップデートを元に戻しました</translation>
+    </message>
+    <message>
+        <source>Some files could not be put back</source>
+        <translation>元に戻せないファイルがありました</translation>
+    </message>
+    <message>
+        <source>Finish the current installation before importing.</source>
+        <translation>現在のインストールが終わってからインポートしてください。</translation>
+    </message>
+    <message>
+        <source>Imported 1 instance</source>
+        <translation>1 個のインスタンスをインポートしました</translation>
+    </message>
+    <message>
+        <source>Imported %1 instances</source>
+        <translation>%1 個のインスタンスをインポートしました</translation>
+    </message>
+    <message>
+        <source>Imported %1, could not import: %2</source>
+        <translation>%1 件をインポートしました。インポートできなかったもの: %2</translation>
+    </message>
+    <message>
+        <source>Importing %1 (%2 of %3)…</source>
+        <translation>%1 をインポート中 (%2/%3)…</translation>
+    </message>
+    <message>
+        <source>This backup is not available.</source>
+        <translation>このバックアップは利用できません。</translation>
+    </message>
+    <message>
+        <source>Could not back up the current world first.</source>
+        <translation>先に現在のワールドをバックアップできませんでした。</translation>
+    </message>
+    <message>
+        <source>Could not move the current world aside.</source>
+        <translation>現在のワールドを移動できませんでした。</translation>
+    </message>
+    <message>
+        <source>Could not unpack the backup.</source>
+        <translation>バックアップを展開できませんでした。</translation>
+    </message>
+    <message>
+        <source>Favorited</source>
+        <translation>お気に入り済み</translation>
+    </message>
+    <message>
+        <source>Favorite</source>
+        <translation>お気に入り</translation>
+    </message>
+    <message>
+        <source>1 mod</source>
+        <translation>MOD 1 個</translation>
+    </message>
+    <message>
+        <source>1 world</source>
+        <translation>ワールド 1 個</translation>
+    </message>
+    <message>
+        <source>Startup animation</source>
+        <translation>起動アニメーション</translation>
+    </message>
+    <message>
         <source>Use startup animation</source>
         <translation>起動アニメーションを使用</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>ウィンドウ</translation>
+    </message>
+    <message>
+        <source>Home cards</source>
+        <translation>ホームのカード</translation>
+    </message>
+    <message>
+        <source>Download page</source>
+        <translation>ダウンロードページ</translation>
+    </message>
+    <message>
+        <source>Memory and Java</source>
+        <translation>メモリと Java</translation>
     </message>
     <message>
         <source>Popular</source>
@@ -3634,6 +4238,250 @@
     <message>
         <source>Show Details…</source>
         <translation>詳細を表示…</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed. The instance is back as it was before.</source>
+        <translation>%1 の同期はランチャーの終了により中断されました。インスタンスは元の状態に戻っています。</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed, and not everything could be put back. This is tried again at the next start.</source>
+        <translation>%1 の同期はランチャーの終了により中断され、一部を元に戻せませんでした。次回の起動時に再試行します。</translation>
+    </message>
+    <message>
+        <source>Not saved yet. Trying again…</source>
+        <translation>まだ保存されていません。再試行中…</translation>
+    </message>
+    <message>
+        <source>This picture can’t be read or copied. The background stays as it is.</source>
+        <translation>この画像は読み込みまたはコピーできません。背景はそのままです。</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.webp *.bmp)</source>
+        <translation>画像 (*.png *.jpg *.jpeg *.webp *.bmp)</translation>
+    </message>
+    <message>
+        <source>Choose pictures</source>
+        <translation>画像を選択</translation>
+    </message>
+    <message>
+        <source>Choose a folder with pictures</source>
+        <translation>画像のフォルダーを選択</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report</source>
+        <translation>診断レポートを書き出す</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>Zip ファイル (*.zip)</translation>
+    </message>
+    <message>
+        <source>Diagnostic report</source>
+        <translation>診断レポート</translation>
+    </message>
+    <message>
+        <source>The report could not be saved:</source>
+        <translation>レポートを保存できませんでした:</translation>
+    </message>
+    <message>
+        <source>Saved. Nothing has been sent: pass the file on yourself.</source>
+        <translation>保存しました。何も送信されていません。ファイルはご自身で渡してください。</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>保存しました</translation>
+    </message>
+    <message>
+        <source>Slideshow</source>
+        <translation>スライドショー</translation>
+    </message>
+    <message>
+        <source>Ultra Performance</source>
+        <translation>ウルトラパフォーマンス</translation>
+    </message>
+    <message>
+        <source>Settings for glass, glow and HDR are hidden while this is on, and keep their values.</source>
+        <translation>オンの間、ガラス、グロー、HDR の設定は表示されません。値はそのまま保持されます。</translation>
+    </message>
+    <message>
+        <source>Uses the least memory: no Liquid Glass, glow, HDR or start-up animation, and only the open page is kept.</source>
+        <translation>メモリ使用量を最小にします。Liquid Glass、グロー、HDR、起動アニメーションはなく、開いているページだけを保持します。</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report…</source>
+        <translation>診断レポートを書き出す…</translation>
+    </message>
+    <message>
+        <source>Preparing…</source>
+        <translation>準備中…</translation>
+    </message>
+    <message>
+        <source>For finding a fault: the launcher's logs and settings, this computer's graphics and memory, and which card pictures can be read. Names, addresses and keys are left out, and so are accounts, worlds and pictures. It is only saved on this computer; nothing is sent.</source>
+        <translation>不具合の調査用です。ランチャーのログと設定、このコンピューターのグラフィックとメモリ、読み込めるカード画像の情報が含まれます。名前、アドレス、キー、アカウント、ワールド、画像は含まれません。このコンピューターに保存されるだけで、何も送信されません。</translation>
+    </message>
+    <message>
+        <source>Choose pictures…</source>
+        <translation>画像を選択…</translation>
+    </message>
+    <message>
+        <source>Choose folder…</source>
+        <translation>フォルダーを選択…</translation>
+    </message>
+    <message>
+        <source>No pictures chosen yet: the background stays as it is.</source>
+        <translation>画像が未選択のため、背景はそのままです。</translation>
+    </message>
+    <message>
+        <source>%1 pictures</source>
+        <translation>画像 %1 枚</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>前の画像</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>次の画像</translation>
+    </message>
+    <message>
+        <source>No pictures found here now. The last one stays.</source>
+        <translation>画像が見つかりません。最後の画像のままです。</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1/%2</translation>
+    </message>
+    <message>
+        <source>Include subfolders</source>
+        <translation>サブフォルダーを含める</translation>
+    </message>
+    <message>
+        <source>Change every</source>
+        <translation>切り替え間隔</translation>
+    </message>
+    <message>
+        <source>1 minute</source>
+        <translation>1 分</translation>
+    </message>
+    <message>
+        <source>5 minutes</source>
+        <translation>5 分</translation>
+    </message>
+    <message>
+        <source>10 minutes</source>
+        <translation>10 分</translation>
+    </message>
+    <message>
+        <source>30 minutes</source>
+        <translation>30 分</translation>
+    </message>
+    <message>
+        <source>1 hour</source>
+        <translation>1 時間</translation>
+    </message>
+    <message>
+        <source>6 hours</source>
+        <translation>6 時間</translation>
+    </message>
+    <message>
+        <source>1 day</source>
+        <translation>1 日</translation>
+    </message>
+    <message>
+        <source>Each start</source>
+        <translation>起動ごと</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>順序</translation>
+    </message>
+    <message>
+        <source>By name</source>
+        <translation>名前順</translation>
+    </message>
+    <message>
+        <source>Newest first</source>
+        <translation>新しい順</translation>
+    </message>
+    <message>
+        <source>Oldest first</source>
+        <translation>古い順</translation>
+    </message>
+    <message>
+        <source>Random</source>
+        <translation>ランダム</translation>
+    </message>
+    <message>
+        <source>As chosen</source>
+        <translation>選択した順</translation>
+    </message>
+    <message>
+        <source>Pause on battery power</source>
+        <translation>バッテリー使用時は一時停止</translation>
+    </message>
+    <message>
+        <source>Next background</source>
+        <translation>次の背景</translation>
+    </message>
+    <message>
+        <source>Other instances use files of this one: %1</source>
+        <translation>他のインスタンスがこのインスタンスのファイルを使用しています: %1</translation>
+    </message>
+    <message>
+        <source>Could not move the instance to the Recycle Bin. Close the programs that use its files and try again.</source>
+        <translation>インスタンスをごみ箱に移動できませんでした。ファイルを使用しているプログラムを閉じて、もう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>Moved to the Recycle Bin: %1</source>
+        <translation>ごみ箱に移動しました: %1</translation>
+    </message>
+    <message>
+        <source>instance</source>
+        <translation>インスタンス</translation>
+    </message>
+    <message>
+        <source>Close the game and finish installations first.</source>
+        <translation>先にゲームを終了し、インストールを完了してください。</translation>
+    </message>
+    <message>
+        <source>The instance settings could not be saved. The instance's folder may be read-only, or the disk may be full.</source>
+        <translation>インスタンス設定を保存できませんでした。フォルダーが読み取り専用か、ディスクがいっぱいの可能性があります。</translation>
+    </message>
+    <message>
+        <source>The update was not started: the current versions could not be saved first.</source>
+        <translation>アップデートを開始しませんでした。先に現在のバージョンを保存できませんでした。</translation>
+    </message>
+    <message>
+        <source>Close the game before backing up its worlds.</source>
+        <translation>ワールドをバックアップする前にゲームを終了してください。</translation>
+    </message>
+    <message>
+        <source>The previous world is still in the saves folder: %1</source>
+        <translation>以前のワールドは saves フォルダーに残っています: %1</translation>
+    </message>
+    <message>
+        <source>The Quick Download card is hidden. “Show Quick Download cards” brings it back.</source>
+        <translation>クイックダウンロードカードを非表示にします。「クイック ダウンロード カードを表示する」で元に戻せます。</translation>
+    </message>
+    <message>
+        <source>Looking for other launchers…</source>
+        <translation>他のランチャーを検索中…</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached, so some of these files may be there after all.</source>
+        <translation>Modrinth または CurseForge に接続できなかったため、実際には入手できるファイルが含まれている可能性があります。</translation>
+    </message>
+    <message>
+        <source>This name is already used by the launcher. Choose another one.</source>
+        <translation>この名前はランチャーで使用されています。別の名前を選んでください。</translation>
+    </message>
+    <message>
+        <source>Show in folder</source>
+        <translation>フォルダーで表示</translation>
+    </message>
+    <message>
+        <source>Copying %1…</source>
+        <translation>%1 をコピーしています…</translation>
     </message>
 </context>
 </TS>

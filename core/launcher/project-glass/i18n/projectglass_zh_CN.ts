@@ -256,12 +256,12 @@
         <translation>添加存档文件夹</translation>
     </message>
     <message>
-        <source>Delete instance configuration?</source>
-        <translation>删除实例配置？</translation>
+        <source>Delete this instance?</source>
+        <translation>删除此实例？</translation>
     </message>
     <message>
-        <source>The launcher configuration will be removed. Referenced files are kept.</source>
-        <translation>将移除启动器中的配置，引用的文件会保留。</translation>
+        <source>“%1” goes to the Recycle Bin with its worlds, mods and settings.</source>
+        <translation>“%1”会连同存档、模组和设置一起移到回收站。</translation>
     </message>
     <message>
         <source>Stay open</source>
@@ -4238,6 +4238,250 @@
     <message>
         <source>Show Details…</source>
         <translation>显示详情…</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed. The instance is back as it was before.</source>
+        <translation>同步 %1 时启动器被关闭，同步中断。此实例已恢复原样。</translation>
+    </message>
+    <message>
+        <source>A sync of %1 was cut off when the launcher closed, and not everything could be put back. This is tried again at the next start.</source>
+        <translation>同步 %1 时启动器被关闭，同步中断，且有内容未能恢复。下次启动时会再试。</translation>
+    </message>
+    <message>
+        <source>Not saved yet. Trying again…</source>
+        <translation>尚未保存，正在重试…</translation>
+    </message>
+    <message>
+        <source>This picture can’t be read or copied. The background stays as it is.</source>
+        <translation>无法读取或复制此图片，背景保持不变。</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.webp *.bmp)</source>
+        <translation>图片 (*.png *.jpg *.jpeg *.webp *.bmp)</translation>
+    </message>
+    <message>
+        <source>Choose pictures</source>
+        <translation>选择图片</translation>
+    </message>
+    <message>
+        <source>Choose a folder with pictures</source>
+        <translation>选择图片文件夹</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report</source>
+        <translation>导出诊断报告</translation>
+    </message>
+    <message>
+        <source>Zip files (*.zip)</source>
+        <translation>Zip 文件 (*.zip)</translation>
+    </message>
+    <message>
+        <source>Diagnostic report</source>
+        <translation>诊断报告</translation>
+    </message>
+    <message>
+        <source>The report could not be saved:</source>
+        <translation>无法保存报告：</translation>
+    </message>
+    <message>
+        <source>Saved. Nothing has been sent: pass the file on yourself.</source>
+        <translation>已保存。没有发送任何内容，请自行把文件交给需要的人。</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>已保存</translation>
+    </message>
+    <message>
+        <source>Slideshow</source>
+        <translation>幻灯片</translation>
+    </message>
+    <message>
+        <source>Ultra Performance</source>
+        <translation>极致性能</translation>
+    </message>
+    <message>
+        <source>Settings for glass, glow and HDR are hidden while this is on, and keep their values.</source>
+        <translation>开启时会隐藏玻璃、光晕和 HDR 的设置，它们的值会保留。</translation>
+    </message>
+    <message>
+        <source>Uses the least memory: no Liquid Glass, glow, HDR or start-up animation, and only the open page is kept.</source>
+        <translation>内存占用最低：没有液态玻璃、光晕、HDR 和启动动画，只保留打开的页面。</translation>
+    </message>
+    <message>
+        <source>Export diagnostic report…</source>
+        <translation>导出诊断报告…</translation>
+    </message>
+    <message>
+        <source>Preparing…</source>
+        <translation>正在准备…</translation>
+    </message>
+    <message>
+        <source>For finding a fault: the launcher's logs and settings, this computer's graphics and memory, and which card pictures can be read. Names, addresses and keys are left out, and so are accounts, worlds and pictures. It is only saved on this computer; nothing is sent.</source>
+        <translation>用于查找故障：包含启动器的日志和设置、这台电脑的显卡和内存信息，以及哪些卡片图片可以读取。不含名称、地址和密钥，也不含账户、存档和图片。只保存在这台电脑上，不会发送任何内容。</translation>
+    </message>
+    <message>
+        <source>Choose pictures…</source>
+        <translation>选择图片…</translation>
+    </message>
+    <message>
+        <source>Choose folder…</source>
+        <translation>选择文件夹…</translation>
+    </message>
+    <message>
+        <source>No pictures chosen yet: the background stays as it is.</source>
+        <translation>还没有选择图片，背景保持不变。</translation>
+    </message>
+    <message>
+        <source>%1 pictures</source>
+        <translation>%1 张图片</translation>
+    </message>
+    <message>
+        <source>Previous picture</source>
+        <translation>上一张</translation>
+    </message>
+    <message>
+        <source>Next picture</source>
+        <translation>下一张</translation>
+    </message>
+    <message>
+        <source>No pictures found here now. The last one stays.</source>
+        <translation>这里现在没有图片，保留最后一张。</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1/%2</translation>
+    </message>
+    <message>
+        <source>Include subfolders</source>
+        <translation>包含子文件夹</translation>
+    </message>
+    <message>
+        <source>Change every</source>
+        <translation>更换间隔</translation>
+    </message>
+    <message>
+        <source>1 minute</source>
+        <translation>1 分钟</translation>
+    </message>
+    <message>
+        <source>5 minutes</source>
+        <translation>5 分钟</translation>
+    </message>
+    <message>
+        <source>10 minutes</source>
+        <translation>10 分钟</translation>
+    </message>
+    <message>
+        <source>30 minutes</source>
+        <translation>30 分钟</translation>
+    </message>
+    <message>
+        <source>1 hour</source>
+        <translation>1 小时</translation>
+    </message>
+    <message>
+        <source>6 hours</source>
+        <translation>6 小时</translation>
+    </message>
+    <message>
+        <source>1 day</source>
+        <translation>1 天</translation>
+    </message>
+    <message>
+        <source>Each start</source>
+        <translation>每次启动</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>顺序</translation>
+    </message>
+    <message>
+        <source>By name</source>
+        <translation>按名称</translation>
+    </message>
+    <message>
+        <source>Newest first</source>
+        <translation>最新在前</translation>
+    </message>
+    <message>
+        <source>Oldest first</source>
+        <translation>最旧在前</translation>
+    </message>
+    <message>
+        <source>Random</source>
+        <translation>随机</translation>
+    </message>
+    <message>
+        <source>As chosen</source>
+        <translation>按选择顺序</translation>
+    </message>
+    <message>
+        <source>Pause on battery power</source>
+        <translation>使用电池时暂停</translation>
+    </message>
+    <message>
+        <source>Next background</source>
+        <translation>下一张背景</translation>
+    </message>
+    <message>
+        <source>Other instances use files of this one: %1</source>
+        <translation>其他实例正在使用此实例的文件：%1</translation>
+    </message>
+    <message>
+        <source>Could not move the instance to the Recycle Bin. Close the programs that use its files and try again.</source>
+        <translation>无法将实例移到回收站。请关闭正在使用其文件的程序后重试。</translation>
+    </message>
+    <message>
+        <source>Moved to the Recycle Bin: %1</source>
+        <translation>已移到回收站：%1</translation>
+    </message>
+    <message>
+        <source>instance</source>
+        <translation>实例</translation>
+    </message>
+    <message>
+        <source>Close the game and finish installations first.</source>
+        <translation>请先关闭游戏并等待安装完成。</translation>
+    </message>
+    <message>
+        <source>The instance settings could not be saved. The instance's folder may be read-only, or the disk may be full.</source>
+        <translation>无法保存实例设置。实例文件夹可能是只读的，或者磁盘已满。</translation>
+    </message>
+    <message>
+        <source>The update was not started: the current versions could not be saved first.</source>
+        <translation>未开始更新：无法先保存当前版本。</translation>
+    </message>
+    <message>
+        <source>Close the game before backing up its worlds.</source>
+        <translation>请先关闭游戏再备份存档。</translation>
+    </message>
+    <message>
+        <source>The previous world is still in the saves folder: %1</source>
+        <translation>之前的存档仍在 saves 文件夹中：%1</translation>
+    </message>
+    <message>
+        <source>The Quick Download card is hidden. “Show Quick Download cards” brings it back.</source>
+        <translation>快速下载卡片会被隐藏，可用“显示快速下载卡片”恢复。</translation>
+    </message>
+    <message>
+        <source>Looking for other launchers…</source>
+        <translation>正在查找其他启动器…</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached, so some of these files may be there after all.</source>
+        <translation>无法连接 Modrinth 或 CurseForge，因此其中一些文件可能其实可以下载。</translation>
+    </message>
+    <message>
+        <source>This name is already used by the launcher. Choose another one.</source>
+        <translation>此名称已被启动器使用，请换一个。</translation>
+    </message>
+    <message>
+        <source>Show in folder</source>
+        <translation>在文件夹中显示</translation>
+    </message>
+    <message>
+        <source>Copying %1…</source>
+        <translation>正在复制 %1…</translation>
     </message>
 </context>
 </TS>

@@ -16,7 +16,7 @@
 #include <QDebug>
 #include <QFile>
 #include <QFontDatabase>
-#include <QSettings>
+#include "SettingsStore.h"
 #include <QStringList>
 
 namespace InterfaceFont {
@@ -49,7 +49,7 @@ inline bool available()
 inline bool inUse()
 {
     static const bool loaded = [] {
-        if (!QSettings().value(QStringLiteral("ProjectGlassPrototype091/useSystemFont"), false).toBool() || !available())
+        if (!SettingsStore::value(QStringLiteral("ProjectGlassPrototype091/useSystemFont"), false).toBool() || !available())
             return false;
         bool regular = false;
         for (const QString& file : files()) {

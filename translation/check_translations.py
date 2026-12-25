@@ -37,10 +37,10 @@ DIRECT = [
     re.compile(r'qsTranslate\(\s*"ProjectGlass"\s*,\s*' + STR),
     re.compile(r'QT_TRANSLATE_NOOP\(\s*"ProjectGlass"\s*,\s*' + STR),
 ]
-ARRAY = re.compile(r'\b(options|model|tabs|sections|choices|items|\w+Titles)\s*:\s*\[([^\]]*)\]')
+ARRAY = re.compile(r'\b(options|labels|model|tabs|sections|choices|items|\w+Titles)\s*:\s*\[([^\]]*)\]')
 PAIR = re.compile(r'\b(title|caption|label|name|unit|subtitle|placeholder|hint|description|detail)\s*:\s*' + STR)
 LITERAL = re.compile(STR)
-NOT_PROSE = re.compile(r'[#%\d.\s:/\\-]+|[a-z0-9_.\-]+(\.[a-z]{2,4})?|\d+(\.\d+)?\s*[KMG]i?B/s')
+NOT_PROSE = re.compile(r'[#%\d.\s:/\\-]+|#[0-9A-Fa-f]{3,8}|[a-z0-9_.\-]+(\.[a-z]{2,4})?|\d+(\.\d+)?\s*[KMG]i?B/s')
 
 
 def unescape(s):
@@ -65,7 +65,8 @@ def main():
             item["where"].append(where)
 
     for path in sorted(src.rglob("*")):
-        if path.suffix not in {".qml", ".js", ".h", ".cpp", ".inc"} or "platform" in path.parts or "tests" in path.parts:
+        if path.suffix not in {".qml", ".js", ".h", ".cpp", ".inc"} or "platform" in path.parts or "tests" in path.parts \
+                or any(part.startswith("backup-") for part in path.parts):  # old copies of the pages
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             where = f"{path.name}:{number}"

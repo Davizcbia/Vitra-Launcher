@@ -22,6 +22,7 @@
 
 #include "PrismUpdater.h"
 #include "BuildConfig.h"
+#include "InstallFiles.h"
 #include "ui/LauncherSkin.h"
 #include "ui/dialogs/ProgressDialog.h"
 
@@ -31,8 +32,11 @@
 
 #include <QAccessible>
 #include <QCommandLineParser>
-#include <QDirListing>
+#include <QCryptographicHash>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFileInfo>
+#include <QLockFile>
 #include <QMessageBox>
 #include <QNetworkProxy>
 #include <QNetworkReply>
@@ -52,8 +56,96 @@
 #include "net/Request.h"
 
 #include "MMCZip.h"
+#include "archive/ArchiveReader.h"
 
 namespace {
+
+QString exeName(QString name)
+{
+#if defined Q_OS_WIN32
+    return name + ".exe";
+#else
+    return "bin/" + name;
+#endif
+}
+QString launcherExe()
+{
+    return exeName(BuildConfig.LAUNCHER_APP_BINARY_NAME);
+}
+QString updaterExe()
+{
+    return exeName(BuildConfig.LAUNCHER_APP_BINARY_NAME + "_updater");
+}
+
+bool startProgram(const QString& program, const QStringList& arguments, const QString& folder, QString* error = nullptr)
+{
+    QProcess proc;
+#if defined Q_OS_WIN32
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert("__COMPAT_LAYER", "RUNASINVOKER");
+    proc.setProcessEnvironment(env);
+#endif
+    proc.setProgram(program);
+    proc.setArguments(arguments);
+    proc.setWorkingDirectory(folder);
+    const bool started = proc.startDetached();
+    if (!started && error) {
+        *error = proc.errorString();
+    }
+    return started;
+}
+
+// Long file work on another thread, while the progress bar goes on moving.
+void inBackground(const std::function<void()>& work)
+{
+    QEventLoop wait;
+    std::unique_ptr<QThread> thread(QThread::create(work));
+    QObject::connect(thread.get(), &QThread::finished, &wait, &QEventLoop::quit);
+    thread->start();
+    wait.exec();
+    thread->wait();
+}
+
+void showProgress(LauncherSkin::Progress& progress)
+{
+    progress.adjustSize();
+    progress.show();
+    QCoreApplication::processEvents();
+}
+
+// Counts a progress bar on by one file, from the thread that does the work.
+InstallFiles::Step counting(LauncherSkin::Progress& progress)
+{
+    return [&progress, done = 0]() mutable {
+        QMetaObject::invokeMethod(&progress, [&progress, value = done++] { progress.setValue(value); }, Qt::QueuedConnection);
+    };
+}
+
+// While the files are replaced there may be no launcher that could start the updater again after a power cut.
+// So Windows does it at the next sign-in, once. An empty command takes that back.
+void startAfterSignIn(const QString& command)
+{
+#if defined Q_OS_WIN32
+    constexpr auto key = L"Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
+    const auto name = (BuildConfig.LAUNCHER_APP_BINARY_NAME + " update").toStdWString();
+    if (command.isEmpty()) {
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, key, name.c_str());
+        return;
+    }
+    const auto text = command.toStdWString();
+    const auto error = text.size() > 260  // all that Windows runs from there
+                           ? ERROR_BAD_LENGTH
+                           : RegSetKeyValueW(HKEY_CURRENT_USER, key, name.c_str(), REG_SZ, text.c_str(),
+                                             static_cast<DWORD>((text.size() + 1) * sizeof(wchar_t)));
+    if (error == ERROR_SUCCESS) {
+        RegFlushKey(HKEY_CURRENT_USER);  // otherwise the power cut can take it along
+    } else {
+        qWarning() << "The update would not go on after a restart, error" << error;
+    }
+#else
+    Q_UNUSED(command);
+#endif
+}
 
 /** output to the log file */
 void appDebugOutput(QtMsgType type, const QMessageLogContext& context, const QString& msg)
@@ -81,6 +173,8 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
     setApplicationName(BuildConfig.LAUNCHER_NAME + "Updater");
     setApplicationVersion(BuildConfig.printableVersionString() + "\n" + BuildConfig.GIT_COMMIT);
     LauncherSkin::install();
+    // Between two windows there is still work to do; every way out calls exit().
+    setQuitOnLastWindowClosed(false);
 
     // Command line parsing
     QCommandLineParser parser;
@@ -107,6 +201,7 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
     parser.process(arguments());
 
     logToConsole = parser.isSet("debug");
+    m_checkOnly = parser.isSet("check-only");
 
     QString origCwdPath = QDir::currentPath();
     QString binPath = applicationDirPath();
@@ -133,7 +228,7 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
         // the dir param. it makes prism launcher data path point to whatever the user specified
         // on command line
         adjustedBy = "Command line";
-        m_dataPath = dirParam;
+        m_dataPath = QDir(dirParam).absolutePath();  // the second half of an update runs in another folder
 #ifndef Q_OS_MACOS
         if (QDir(FS::PathCombine(m_rootPath, "UserData")).exists()) {
             m_isPortable = true;
@@ -173,17 +268,17 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
     m_updateLogPath = FS::PathCombine(m_dataPath, "logs", "prism_launcher_update.log");
 
     {  // setup logging
-        FS::ensureFolderPathExists(FS::PathCombine(m_dataPath, "logs"));
         static const QString s_baseLogFile = BuildConfig.LAUNCHER_NAME + "Updater" + (m_checkOnly ? "-CheckOnly" : "") + "-%0.log";
         static const QString s_logBase = FS::PathCombine(m_dataPath, "logs", s_baseLogFile);
 
-        if (FS::ensureFolderPathExists("logs")) {  // enough history to track both launches of the updater during a portable install
+        if (FS::ensureFolderPathExists(FS::PathCombine(m_dataPath, "logs"))) {  // enough history to track both launches of the updater during a portable install
             FS::move(s_logBase.arg(1), s_logBase.arg(2));
             FS::move(s_logBase.arg(0), s_logBase.arg(1));
         }
 
         logFile = std::make_unique<QFile>(s_logBase.arg(0));
-        if (!logFile->open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+        // The second half of an update must not end here because a virus scanner is reading the log.
+        if (!InstallFiles::patiently([this] { return logFile->open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate); })) {
             showFatalErrorMessage(tr("The launcher data folder is not writable!"),
                                   tr("The updater couldn't create a log file - %1.\n"
                                      "\n"
@@ -305,7 +400,10 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
     prismExecutable.append(".exe");
 #endif
 
-    if (!QFileInfo(prismExecutable).isFile()) {
+    auto markerFilePath = QDir(m_rootPath).absoluteFilePath(InstallFiles::Unpacked);
+    const bool finishing = QFileInfo::exists(markerFilePath);
+    // Missing from the unpacked package, it is for moveAndFinishUpdate to put the previous version back.
+    if (!finishing && !QFileInfo(prismExecutable).isFile()) {
         showFatalErrorMessage(tr("Unsupported Installation"), tr("The updater can not find the main executable."));
     }
 
@@ -318,7 +416,6 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
 
     m_prismRepoUrl = QUrl::fromUserInput(prismUpdateUrl);
 
-    m_checkOnly = parser.isSet("check-only");
     m_forceUpdate = parser.isSet("force");
     m_printOnly = parser.isSet("list");
     auto userVersion = parser.value("install-version");
@@ -349,18 +446,14 @@ PrismUpdaterApp::PrismUpdaterApp(int& argc, char** argv) : QApplication(argc, ar
 
     m_allowPreRelease = parser.isSet("pre-release");
 
-    auto markerFilePath = QDir(m_rootPath).absoluteFilePath(".prism_launcher_updater_unpack.marker");
-    auto markerFile = QFileInfo(markerFilePath);
-    if (markerFile.exists()) {
+    if (finishing) {
         auto res = FS::read(markerFilePath);
-        if (!res) {
-            qFatal("Could not read updater marker file: %s", res.error().toUtf8().constData());
-        }
-        auto targetDir = QString(res.value()).trimmed();
+        auto targetDir = res ? QString(res.value()).trimmed() : QString();
         if (targetDir.isEmpty()) {
-            qWarning() << "Empty updater marker file contains no install target. making best guess of parent dir";
+            qWarning() << "The updater marker file names no install target. Making best guess of parent dir";
             targetDir = QDir(m_rootPath).absoluteFilePath("..");
         }
+        targetDir = QDir::cleanPath(targetDir);
 
         QMetaObject::invokeMethod(this, [this, targetDir]() { moveAndFinishUpdate(targetDir); }, Qt::QueuedConnection);
 
@@ -379,8 +472,19 @@ PrismUpdaterApp::~PrismUpdaterApp()
 void PrismUpdaterApp::fail(const QString& reason)
 {
     qCritical() << qPrintable(reason);
-    m_status = Failed;
-    exit(1);
+    if (m_checkOnly || m_printOnly) {
+        m_status = Failed;
+        exit(1);
+        return;
+    }
+    giveUp(tr("Update Failed"), reason);
+}
+
+// Nothing has been changed: the launcher, which closed itself for this, comes back.
+void PrismUpdaterApp::giveUp(const QString& title, const QString& content)
+{
+    showFatalErrorMessage(title, content);
+    startLauncher(m_rootPath);
 }
 
 void PrismUpdaterApp::abort(const QString& reason)
@@ -393,16 +497,19 @@ void PrismUpdaterApp::abort(const QString& reason)
 void PrismUpdaterApp::showFatalErrorMessage(const QString& title, const QString& content)
 {
     m_status = Failed;
-    auto* msgBox = new QMessageBox();
-    msgBox->setWindowTitle(title);
-    msgBox->setText(content);
-    msgBox->setStandardButtons(QMessageBox::Ok);
-    msgBox->setDefaultButton(QMessageBox::Ok);
-    msgBox->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextBrowserInteraction);
-    msgBox->setIcon(QMessageBox::Critical);
-    msgBox->setMinimumWidth(460);
-    msgBox->adjustSize();
-    msgBox->exec();
+    qCritical() << qPrintable(title) << qPrintable(content);
+    if (!m_checkOnly) {  // a check runs unseen in the background; the launcher says what is to be said
+        QMessageBox msgBox;
+        msgBox.setWindowTitle(title);
+        msgBox.setText(content);
+        msgBox.setStandardButtons(QMessageBox::Ok);
+        msgBox.setDefaultButton(QMessageBox::Ok);
+        msgBox.setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextBrowserInteraction);
+        msgBox.setIcon(QMessageBox::Critical);
+        msgBox.setMinimumWidth(460);
+        msgBox.adjustSize();
+        msgBox.exec();
+    }
     exit(1);
 }
 
@@ -481,137 +588,196 @@ void PrismUpdaterApp::run()
                 }
             }
             if (!found) {
-                showFatalErrorMessage(
-                    "No release for version!",
-                    QString("Can not find a github release for specified version %1").arg(m_userSelectedVersion.toString()));
+                giveUp("No release for version!",
+                       QString("Can not find a github release for specified version %1").arg(m_userSelectedVersion.toString()));
                 return;
             }
         } else if (m_selectUI) {
             updateRelease = selectRelease();
             if (!updateRelease.isValid()) {
-                showFatalErrorMessage("No version selected.", "No version was selected.");
+                giveUp("No version selected.", "No version was selected.");
                 return;
             }
         }
 
         performUpdate(updateRelease);
+        return;
     }
 
     exit(0);
 }
 
-void PrismUpdaterApp::moveAndFinishUpdate(const QDir& target)
+// The second half of an update. This is the new updater: it runs from the
+// unpacked package and puts that in the place of the installed version, of
+// which there is a full copy. The updater that started it may be an older one,
+// which has already removed the installed files (up to 1.5.1).
+void PrismUpdaterApp::moveAndFinishUpdate(const QString& target)
 {
+    // The launcher or Windows starts this again after an update that was cut off here.
+    // The updater of the first half may still be closing.
+    m_running = std::make_unique<QLockFile>(FS::PathCombine(m_dataPath, InstallFiles::Running));
+    if (InstallFiles::heldByOther(*m_running, 5000)) {
+        qWarning() << "This update is already being finished.";
+        QMessageBox msgBox(QMessageBox::Information, tr("Installing update"), tr("This update is already being installed."), QMessageBox::Ok);
+        msgBox.setMinimumWidth(460);
+        msgBox.adjustSize();
+        msgBox.exec();
+        exit(0);
+        return;
+    }
+    // The one that held the lock may have finished, or taken the update back, while this one waited.
+    if (!QFileInfo::exists(FS::PathCombine(m_rootPath, InstallFiles::Unpacked))) {
+        qInfo() << "This update is already finished.";
+        exit(0);
+        return;
+    }
     logUpdate("Finishing update process");
+    // The data path keeps its "/": a "\" before the closing quote would escape it.
+    startAfterSignIn(QString("\"%1\" -d \"%2\"").arg(QDir::toNativeSeparators(applicationFilePath()), m_dataPath));
 
-    logUpdate("Waiting 2 seconds for resources to free");
-    QThread::sleep(2);
+    QString backup;
+    if (auto res = FS::read(FS::PathCombine(m_dataPath, ".prism_launcher_update_backup_path.txt"))) {
+        backup = QString::fromUtf8(res.value()).trimmed();
+    }
+    const auto files = InstallFiles::listed(m_rootPath);
+    logUpdate(tr("Installing %1 files from %2 to %3").arg(files.length()).arg(m_rootPath, target));
 
-    auto manifestPath = FS::PathCombine(m_rootPath, "manifest.txt");
-    QFileInfo manifest(manifestPath);
-
-    auto appDir = QDir(m_rootPath);
-
-    QStringList fileList;
-    if (manifest.isFile()) {
-        // load manifest from file
-        logUpdate(tr("Reading manifest from %1").arg(manifest.absoluteFilePath()));
-        auto res = FS::read(manifest.absoluteFilePath());
-        if (!res) {
-            logUpdate(tr("Could not read manifest: %1").arg(res.error()));
-        } else {
-            auto contents = QString::fromUtf8(res.value());
-            auto files = contents.split('\n');
-            for (const auto& file : files) {
-                fileList.append(file.trimmed());
+    QString problem = missingFile(m_rootPath, files);
+    if (problem.isEmpty()) {
+        LauncherSkin::Progress progress(tr("Installing update"), 0);
+        showProgress(progress);
+        // Most files are the same in both versions and stay as they are.
+        QStringList changed;
+        inBackground([&] {
+            for (const auto& name : files) {
+                if (!InstallFiles::same(InstallFiles::at(m_rootPath, name), InstallFiles::at(target, name))) {
+                    changed << name;
+                }
             }
+        });
+        // The program itself last: until then the old one, if it is still there and starts, sees that something is unfinished.
+        if (changed.removeOne(launcherExe())) {
+            changed << launcherExe();
         }
-    }
+        logUpdate(tr("Changed files:\n  %1").arg(changed.join("\n  ")));
 
-    if (fileList.isEmpty()) {
-        logUpdate(tr("Manifest empty, making best guess of the directory contents of %1").arg(m_rootPath));
-        auto entries = target.entryInfoList(QDir::NoDotAndDotDot | QDir::Files | QDir::Dirs);
-        for (const auto& entry : entries) {
-            fileList.append(entry.fileName());
-        }
-    }
-    logUpdate(tr("Installing the following to %1 :\n %2").arg(target.absolutePath()).arg(fileList.join(",\n  ")));
-
-    bool error = false;
-
-    LauncherSkin::Progress progress(tr("Installing update"), static_cast<int>(fileList.length()));
-    progress.adjustSize();
-    progress.show();
-    QCoreApplication::processEvents();
-
-    logUpdate(tr("Installing from %1").arg(m_rootPath));
-
-    auto copy = [this, appDir, target](const QString& toInstallFile) {
-        auto relPath = appDir.relativeFilePath(toInstallFile);
-        auto installPath = FS::PathCombine(target.absolutePath(), relPath);
-        logUpdate(tr("Installing %1 from %2").arg(installPath).arg(toInstallFile));
-        FS::ensureFilePathExists(installPath);
-        auto result = FS::copy(toInstallFile, installPath).overwrite(true)();
-        if (!result) {
-            logUpdate(tr("Failed copy %1 to %2").arg(toInstallFile).arg(installPath));
-            return true;
-        }
-        return false;
-    };
-
-    int i = 0;
-    for (const auto& glob : fileList) {
-        progress.setValue(i);
-        QCoreApplication::processEvents();
-        QList<QString> matches;
-        for (const auto& entry : QDirListing(m_rootPath, { glob }, QDirListing::IteratorFlag::ResolveSymlinks)) {
-            matches.append(entry.absoluteFilePath());
-        }
-        if (matches.isEmpty() && !glob.isEmpty()) {
-            if (auto fileInfo = QFileInfo(FS::PathCombine(m_rootPath, glob)); fileInfo.exists()) {
-                error |= copy(fileInfo.absoluteFilePath());
+        problem = waitUntilFree(target, changed);
+        if (problem.isEmpty()) {
+            progress.setMaximum(static_cast<int>(2 * changed.length()) + 1);
+            QString failed;
+            inBackground([&, step = counting(progress)] { failed = InstallFiles::put(m_rootPath, target, changed, step); });
+            if (!failed.isEmpty()) {
+                problem = tr("%1 could not be written. The disk may be full, or another program may be blocking the file.").arg(failed);
             } else {
-                logUpdate(tr("File doesn't exist, ignoring: %1").arg(FS::PathCombine(m_rootPath, glob)));
-            }
-        } else {
-            for (const auto& path : matches) {
-                error |= copy(path);
+                problem = missingFile(target, files);
             }
         }
-        i++;
     }
-    progress.setValue(i);
-    QCoreApplication::processEvents();
 
-    if (error) {
-        logUpdate(tr("There were errors installing the update."));
-        auto failMarker = FS::PathCombine(m_dataPath, ".prism_launcher_update.fail");
-        FS::copy(m_updateLogPath, failMarker).overwrite(true)();
-    } else {
+    const auto successMarker = FS::PathCombine(m_dataPath, ".prism_launcher_update.success");
+    // The lock before the marker: with both of them the launcher would start this again.
+    const auto finished = [this] {
+        startAfterSignIn({});
+        for (const auto& mark : { FS::PathCombine(m_dataPath, ".prism_launcher_update.lock"), FS::PathCombine(m_rootPath, InstallFiles::Unpacked) }) {
+            InstallFiles::patiently([&mark] { return FS::deletePath(mark); });
+        }
+        m_running->unlock();
+    };
+    if (problem.isEmpty()) {
+        InstallFiles::removeObsolete(target, InstallFiles::listed(backup), files);
         logUpdate(tr("Update succeed."));
-        auto successMarker = FS::PathCombine(m_dataPath, ".prism_launcher_update.success");
         FS::copy(m_updateLogPath, successMarker).overwrite(true)();
+        FS::deletePath(FS::PathCombine(m_dataPath, ".prism_launcher_update.fail"));
+        finished();
+        if (startLauncher(target)) {
+            exit(0);
+            return;
+        }
+        FS::deletePath(successMarker);
+        problem = tr("The new version could not be started.");
     }
-    auto updateLockPath = FS::PathCombine(m_dataPath, ".prism_launcher_update.lock");
-    FS::deletePath(updateLockPath);
 
-    QProcess proc;
-    auto appExeName = BuildConfig.LAUNCHER_APP_BINARY_NAME;
-#if defined Q_OS_WIN32
-    appExeName.append(".exe");
+    logUpdate(problem);
+    QStringList lost;
+    const bool hasBackup = !backup.isEmpty() && QFileInfo(backup).isDir();
+    if (hasBackup) {
+        LauncherSkin::Progress progress(tr("Putting the previous version back"), 0);
+        showProgress(progress);
+        inBackground([&] { lost = InstallFiles::restore(backup, target, [] {}); });
+    }
+    const bool whole = hasBackup && lost.isEmpty();
+    logUpdate(whole ? tr("The previous version is back.") : tr("Not put back from %1:\n  %2").arg(backup, lost.join("\n  ")));
+    if (!whole) {
+        FS::copy(m_updateLogPath, FS::PathCombine(m_dataPath, ".prism_launcher_update.fail")).overwrite(true)();
+    }
+    finished();
+    showFatalErrorMessage(
+        tr("Update Failed"),
+        whole ? tr("The update could not be installed. The previous version has been put back.\n\n%1").arg(problem)
+              : tr("The update could not be installed, and the previous version could not be put back completely.\n\n%1\n\n"
+                   "Its files are in\n%2\n\nClose the launcher and all games, then copy them to\n%3")
+                    .arg(problem, QDir::toNativeSeparators(backup), QDir::toNativeSeparators(target)));
+    startLauncher(target);
+}
 
-    auto env = QProcessEnvironment::systemEnvironment();
-    env.insert("__COMPAT_LAYER", "RUNASINVOKER");
-    proc.setProcessEnvironment(env);
-#else
-    appExeName.prepend("bin/");
-#endif
+QString PrismUpdaterApp::missingFile(const QString& root, const QStringList& files)
+{
+    if (files.isEmpty()) {
+        return tr("The downloaded version has no list of its files.");
+    }
+    for (const auto& name : QStringList{ launcherExe(), updaterExe() } + files) {
+        if (!QFileInfo(InstallFiles::at(root, name)).isFile()) {
+            return tr("%1 is missing. A virus scanner may have removed it.").arg(name);
+        }
+    }
+    return {};
+}
 
-    auto appExePath = target.absoluteFilePath(appExeName);
-    proc.setProgram(appExePath);
-    proc.startDetached();
+// The launcher and the updater that started this one may still be closing.
+// Returns what is wrong when a file stays in use.
+QString PrismUpdaterApp::waitUntilFree(const QString& root, const QStringList& files)
+{
+    QElapsedTimer waited;
+    waited.start();
+    for (;;) {
+        const auto name = InstallFiles::busy(root, files);
+        if (name.isEmpty()) {
+            return {};
+        }
+        if (waited.elapsed() > 15000) {
+            const auto problem = tr("%1 is in use by another program.").arg(name);
+            logUpdate(problem);
+            QMessageBox msgBox(QMessageBox::Warning, tr("Installing update"),
+                               problem + "\n\n" + tr("Close the launcher and all games, then try again."),
+                               QMessageBox::Retry | QMessageBox::Cancel);
+            msgBox.setDefaultButton(QMessageBox::Retry);
+            msgBox.setMinimumWidth(460);
+            msgBox.adjustSize();
+            if (msgBox.exec() != QMessageBox::Retry) {
+                return problem;
+            }
+            waited.restart();
+        }
+        QThread::msleep(100);
+        QCoreApplication::processEvents();
+    }
+}
 
-    exit(error ? 1 : 0);
+bool PrismUpdaterApp::startLauncher(const QString& root)
+{
+    // A data folder that the launcher would not find by itself was given to it with --dir.
+    const QDir data(m_dataPath);
+    QStringList arguments;
+    if (data != QDir(root) && data != QDir(FS::PathCombine(root, "UserData"))) {
+        arguments = { "--dir", m_dataPath };
+    }
+    const auto program = FS::PathCombine(root, launcherExe());
+    QString error;
+    const bool started = startProgram(program, arguments, root, &error);
+    if (!started) {
+        logUpdate(tr("Failed to launch '%1' %2").arg(program, error));
+    }
+    return started;
 }
 
 void PrismUpdaterApp::printReleases()
@@ -754,10 +920,10 @@ void PrismUpdaterApp::performUpdate(const GitHubRelease& release)
 
     GitHubReleaseAsset selectedAsset;
     if (validAssets.isEmpty()) {
-        showFatalErrorMessage(tr("No Valid Release Assets"),
-                              tr("Github release %1 has no valid assets for this platform: %2")
-                                  .arg(release.tag_name)
-                                  .arg(tr("%1 portable: %2").arg(BuildConfig.BUILD_ARTIFACT).arg(m_isPortable ? tr("yes") : tr("no"))));
+        giveUp(tr("No Valid Release Assets"),
+               tr("Github release %1 has no valid assets for this platform: %2")
+                   .arg(release.tag_name)
+                   .arg(tr("%1 portable: %2").arg(BuildConfig.BUILD_ARTIFACT).arg(m_isPortable ? tr("yes") : tr("no"))));
         return;
     }
     if (validAssets.length() > 1) {
@@ -767,7 +933,7 @@ void PrismUpdaterApp::performUpdate(const GitHubRelease& release)
     }
 
     if (!selectedAsset.isValid()) {
-        showFatalErrorMessage(tr("No version selected."), tr("No version was selected."));
+        giveUp(tr("No version selected."), tr("No version was selected."));
         return;
     }
 
@@ -775,7 +941,7 @@ void PrismUpdaterApp::performUpdate(const GitHubRelease& release)
     auto file = downloadAsset(selectedAsset);
 
     if (!file.exists()) {
-        showFatalErrorMessage(tr("Failed to Download"), tr("Failed to download the selected asset."));
+        giveUp(tr("Failed to Download"), tr("Failed to download the selected asset."));
         return;
     }
 
@@ -794,12 +960,24 @@ QFileInfo PrismUpdaterApp::downloadAsset(const GitHubReleaseAsset& asset)
     auto progressDialog = ProgressDialog();
     progressDialog.adjustSize();
 
+    QFile::remove(outFilePath);  // one from an earlier attempt must not pass for this one
     progressDialog.execWithTask(download.get());
+    if (!download->wasSuccessful()) {
+        qWarning() << "download failed" << download->failReason();
+        return {};
+    }
 
+    QFile file(outFilePath);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!file.open(QIODevice::ReadOnly) || file.size() != asset.size || !hash.addData(&file) ||
+        (asset.digest.startsWith("sha256:") && asset.digest.mid(7).toLower() != QString::fromLatin1(hash.result().toHex()))) {
+        qWarning() << "the download is damaged:" << file.size() << "of" << asset.size << "bytes," << hash.result().toHex() << asset.digest;
+        file.close();
+        file.remove();
+        return {};
+    }
     qDebug() << "download complete";
-
-    QFileInfo outFile(outFilePath);
-    return outFile;
+    return QFileInfo(outFilePath);
 }
 
 bool PrismUpdaterApp::callAppImageUpdate()
@@ -834,11 +1012,7 @@ namespace {
 
 std::tuple<QDateTime, QString, QString, QString, QString> readLockFile(const QString& path)
 {
-    auto res = FS::read(path);
-    if (!res) {
-        qFatal("Could not read lock file: %s", res.error().toUtf8().constData());
-    }
-    auto contents = QString(res.value());
+    auto contents = QString(FS::read(path).value_or(QByteArray()));
     auto lines = contents.split('\n');
 
     QDateTime timestamp;
@@ -924,15 +1098,9 @@ void PrismUpdaterApp::performInstall(const QFileInfo& file)
         msgBox.setDefaultButton(QMessageBox::Cancel);
         msgBox.setMinimumWidth(460);
         msgBox.adjustSize();
-        switch (msgBox.exec()) {
-            case QMessageBox::AcceptRole:
-                break;
-            case QMessageBox::RejectRole:
-                [[fallthrough]];
-            default: {
-                showFatalErrorMessage(tr("Update Aborted"), tr("The update attempt was aborted"));
-                return;
-            }
+        if (msgBox.exec() != QMessageBox::Ignore) {
+            giveUp(tr("Update Aborted"), tr("The update attempt was aborted"));
+            return;
         }
     }
     clearUpdateLog();
@@ -944,184 +1112,174 @@ void PrismUpdaterApp::performInstall(const QFileInfo& file)
 
     logUpdate(tr("Updating from %1 to %2").arg(m_prismVersion).arg(m_installRelease.tag_name));
     if (m_isPortable || file.fileName().endsWith(".zip") || file.fileName().endsWith(".tar.gz")) {
+        m_running = std::make_unique<QLockFile>(FS::PathCombine(m_dataPath, InstallFiles::Running));
+        if (InstallFiles::heldByOther(*m_running, 500)) {
+            showFatalErrorMessage(tr("Update Aborted"), tr("This update is already being installed."));
+            return;
+        }
+        // One left from an earlier update would make the launcher take this one for almost finished.
+        FS::deletePath(FS::PathCombine(m_dataPath, "prism_launcher_update_release", InstallFiles::Unpacked));
         writeLockFile(updateLockPath, QDateTime::currentDateTime(), m_prismVersion, m_installRelease.tag_name, m_rootPath, m_dataPath);
         logUpdate(tr("Updating portable install at %1").arg(m_rootPath));
         unpackAndInstall(file);
     } else {
         logUpdate(tr("Running installer file at %1").arg(file.absoluteFilePath()));
-        QProcess proc = QProcess();
-#if defined Q_OS_WIN
-        auto env = QProcessEnvironment::systemEnvironment();
-        env.insert("__COMPAT_LAYER", "RUNASINVOKER");
-        proc.setProcessEnvironment(env);
-#endif
-        proc.setProgram(file.absoluteFilePath());
-        bool result = proc.startDetached();
+        const bool result = startProgram(file.absoluteFilePath(), {}, QString());
         logUpdate(tr("Process start result: %1").arg(result ? tr("yes") : tr("no")));
         exit(result ? 0 : 1);
     }
 }
 
+// The first half of an update. The installed program is only read here: the
+// updater inside the new package replaces it, once that is unpacked and
+// checked and a copy of the installed version is finished.
 void PrismUpdaterApp::unpackAndInstall(const QFileInfo& archive)
 {
-    logUpdate(tr("Backing up install"));
-    backupAppDir();
-
-    if (auto loc = unpackArchive(archive)) {
-        auto markerFilePath = loc.value().absoluteFilePath(".prism_launcher_updater_unpack.marker");
-        if (auto res = FS::write(markerFilePath, m_rootPath.toUtf8()); !res) {
-            qFatal("Failed to write unpack marker: %s", res.error().toUtf8().constData());
+    const auto release = FS::PathCombine(m_dataPath, "prism_launcher_update_release");
+    QString problem, backup;
+    {
+        LauncherSkin::Progress progress(tr("Unpacking update"), 0);
+        showProgress(progress);
+        inBackground([&] { problem = unpackArchive(archive.absoluteFilePath(), release); });
+    }
+    QFile::remove(archive.absoluteFilePath());
+    if (problem.isEmpty()) {
+        problem = backupAppDir(release, backup);
+    }
+    // The marker makes the new updater do the second half, and comes last.
+    for (const auto& [path, content] : { std::pair{ FS::PathCombine(m_dataPath, ".prism_launcher_update_backup_path.txt"), backup },
+                                         std::pair{ FS::PathCombine(release, InstallFiles::Unpacked), m_rootPath } }) {
+        if (problem.isEmpty()) {
+            if (auto res = FS::write(path, content.toUtf8()); !res) {
+                problem = res.error();
+            }
         }
-
-        QProcess proc = QProcess();
-
-        auto exeName = QStringLiteral("%1_updater").arg(BuildConfig.LAUNCHER_APP_BINARY_NAME);
-#if defined Q_OS_WIN32
-        exeName.append(".exe");
-
-        auto env = QProcessEnvironment::systemEnvironment();
-        env.insert("__COMPAT_LAYER", "RUNASINVOKER");
-        proc.setProcessEnvironment(env);
-#else
-        exeName.prepend("bin/");
-#endif
-
-        auto newUpdaterPath = loc.value().absoluteFilePath(exeName);
+    }
+    if (problem.isEmpty()) {
+        const auto newUpdaterPath = FS::PathCombine(release, updaterExe());
         logUpdate(tr("Starting new updater at '%1'").arg(newUpdaterPath));
-        proc.setProgram(newUpdaterPath);
-        proc.setArguments({ "-d", m_dataPath });
-        proc.setWorkingDirectory(loc.value().absolutePath());
-        if (!proc.startDetached()) {
-            logUpdate(tr("Failed to launch '%1' %2").arg(newUpdaterPath).arg(proc.errorString()));
-            exit(10);
+        m_running->unlock();  // the new one takes it
+        if (startProgram(newUpdaterPath, { "-d", m_dataPath }, release, &problem)) {
+            exit(0);  // up to the new updater now
             return;
         }
-        exit();
-        return;  // up to the new updater now
+        problem = tr("The new version could not be started.") + "\n" + problem;
     }
-    exit(1);  // unpack failure
+
+    logUpdate(problem);
+    FS::deletePath(release);
+    if (!backup.isEmpty()) {
+        FS::deletePath(backup);
+    }
+    FS::deletePath(FS::PathCombine(m_dataPath, ".prism_launcher_update.lock"));
+    giveUp(tr("Update Failed"), tr("The update was not installed. The launcher has not been changed.\n\n%1").arg(problem));
 }
 
-void PrismUpdaterApp::backupAppDir()
+// Copies the installed version into a new folder beside it, named by `backup`
+// as soon as it exists. Returns what went wrong.
+QString PrismUpdaterApp::backupAppDir(const QString& release, QString& backup)
 {
-    auto manifestPath = FS::PathCombine(m_rootPath, "manifest.txt");
-    QFileInfo manifest(manifestPath);
-
-    QStringList fileList;
-    if (manifest.isFile()) {
-        // load manifest from file
-
-        logUpdate(tr("Reading manifest from %1").arg(manifest.absoluteFilePath()));
-        auto res = FS::read(manifest.absoluteFilePath());
-        if (!res) {
-            logUpdate(tr("Could not read manifest: %1").arg(res.error()));
-        } else {
-            auto contents = QString::fromUtf8(res.value());
-            auto files = contents.split('\n');
-            for (const auto& file : files) {
-                fileList.append(file.trimmed());
-            }
+    // What this version lists, and anything else that the new one would replace.
+    auto files = InstallFiles::listed(m_rootPath);
+    if (files.isEmpty()) {
+        logUpdate("manifest.txt empty or missing. Backing up the files that the new version replaces.");
+    }
+    QSet<QString> known;
+    for (const auto& name : files) {
+        known.insert(InstallFiles::key(name));
+    }
+    for (const auto& name : InstallFiles::listed(release)) {
+        if (!known.contains(InstallFiles::key(name))) {
+            files << name;
         }
     }
+    files.removeIf([this](const QString& name) { return !QFileInfo(InstallFiles::at(m_rootPath, name)).isFile(); });
 
-    if (fileList.isEmpty()) {
-        // best guess
-        if (BuildConfig.BUILD_ARTIFACT.toLower().contains("linux")) {
-            fileList.append({ "PrismLauncher", "bin", "share", "lib" });
-        } else {  // windows by process of elimination
-            fileList.append({
-                "jars",
-                "prismlauncher.exe",
-                "prismlauncher_filelink.exe",
-                "prismlauncher_updater.exe",
-                "qtlogging.ini",
-                "imageformats",
-                "iconengines",
-                "platforms",
-                "styles",
-                "tls",
-                "qt.conf",
-                "Qt*.dll",
-            });
-        }
-        logUpdate("manifest.txt empty or missing. making best guess at files to back up.");
-    }
-    logUpdate(tr("Backing up:\n  %1").arg(fileList.join(",\n  ")));
     static const QRegularExpression s_replaceRegex("[" + QRegularExpression::escape("\\/:*?\"<>|") + "]");
-    auto appDir = QDir(m_rootPath);
-    auto backupDir =
-        FS::PathCombine(appDir.absolutePath(),
-                        QStringLiteral("backup_") + QString(m_prismVersion).replace(s_replaceRegex, QString("_")) + "-" + m_prismGitCommit);
-    FS::ensureFolderPathExists(backupDir);
-    auto backupMarkerPath = FS::PathCombine(m_dataPath, ".prism_launcher_update_backup_path.txt");
-    if (auto res = FS::write(backupMarkerPath, backupDir.toUtf8()); !res) {
-        qFatal("Failed to write backup marker: %s", res.error().toUtf8().constData());
+    const auto wanted = FS::PathCombine(
+        m_rootPath, QStringLiteral("backup_") + QString(m_prismVersion).replace(s_replaceRegex, QString("_")) + "-" + m_prismGitCommit);
+    // An older one may be the only good copy of a program that a failed update left behind.
+    backup = wanted;
+    for (int i = 2; QFileInfo::exists(backup); ++i) {
+        backup = QString("%1-%2").arg(wanted).arg(i);
+    }
+    logUpdate(tr("Backing up %1 files of %2 to %3").arg(files.length()).arg(m_rootPath, backup));
+    // Has that name only once it is complete; the launcher removes one that was cut off.
+    const auto complete = backup;
+    backup += ".partial";
+    FS::deletePath(backup);
+    if (!FS::ensureFolderPathExists(backup)) {
+        return tr("The folder %1 could not be created. The launcher's folder may be read-only.").arg(QDir::toNativeSeparators(backup));
     }
 
-    LauncherSkin::Progress progress(tr("Backing up the current version"), static_cast<int>(fileList.length()));
-    progress.adjustSize();
-    progress.show();
-    QCoreApplication::processEvents();
-
-    logUpdate(tr("Backing up install at %1").arg(m_rootPath));
-
-    auto copy = [this, appDir, backupDir](const QString& toBakFile) {
-        auto relPath = appDir.relativeFilePath(toBakFile);
-        auto bakPath = FS::PathCombine(backupDir, relPath);
-        logUpdate(tr("Backing up and then removing %1").arg(toBakFile));
-        FS::ensureFilePathExists(bakPath);
-        auto result = FS::copy(toBakFile, bakPath).overwrite(true)();
-        if (!result) {
-            logUpdate(tr("Failed to backup %1 to %2").arg(toBakFile).arg(bakPath));
-        } else {
-            if (!FS::deletePath(toBakFile)) {
-                logUpdate(tr("Failed to remove %1").arg(toBakFile));
+    LauncherSkin::Progress progress(tr("Backing up the current version"), static_cast<int>(files.length()) + 1);
+    showProgress(progress);
+    QString failed;
+    bool named = false;
+    inBackground([&, step = counting(progress)] {
+        for (const auto& name : files) {
+            step();
+            const auto installed = InstallFiles::at(m_rootPath, name);
+            if (!InstallFiles::patiently([&] { return InstallFiles::copy(installed, InstallFiles::at(backup, name)); })) {
+                failed = name;
+                return;
             }
         }
-    };
-
-    int i = 0;
-    for (const auto& glob : fileList) {
-        progress.setValue(i);
-        QCoreApplication::processEvents();
-        QList<QString> matches;
-        for (const auto& entry : QDirListing(appDir.absolutePath(), { glob }, QDirListing::IteratorFlag::ResolveSymlinks)) {
-            matches.append(entry.absoluteFilePath());
-        }
-        if (matches.isEmpty() && !glob.isEmpty()) {
-            if (auto fileInfo = QFileInfo(FS::PathCombine(appDir.absolutePath(), glob)); fileInfo.exists()) {
-                copy(fileInfo.absoluteFilePath());
-            } else {
-                logUpdate(tr("File doesn't exist, ignoring: %1").arg(FS::PathCombine(appDir.absolutePath(), glob)));
-            }
-        } else {
-            for (const auto& path : matches) {
-                copy(path);
-            }
-        }
-        i++;
+        failed = InstallFiles::flush(backup, files);
+        named = failed.isEmpty() && InstallFiles::patiently([&] { return QDir().rename(backup, complete); }, 40);
+    });
+    if (!failed.isEmpty()) {
+        return tr("%1 could not be copied to %2. The disk may be full.").arg(failed, QDir::toNativeSeparators(backup));
     }
-    progress.setValue(i);
-    QCoreApplication::processEvents();
+    if (!named) {
+        return tr("The folder %1 could not be created. The launcher's folder may be read-only.").arg(QDir::toNativeSeparators(complete));
+    }
+    backup = complete;
+    return {};
 }
 
-std::optional<QDir> PrismUpdaterApp::unpackArchive(const QFileInfo& archive)
+// Unpacks the package into the emptied `folder` and compares every file with
+// the archive, whose checksums are tested on the way. Returns what went wrong.
+QString PrismUpdaterApp::unpackArchive(const QString& archive, const QString& folder)
 {
-    auto tempExtractPath = FS::PathCombine(m_dataPath, "prism_launcher_update_release");
-    FS::ensureFolderPathExists(tempExtractPath);
-    auto tmpExtractDir = QDir(tempExtractPath);
-
-    auto result = MMCZip::extractDir(archive.absoluteFilePath(), tmpExtractDir.absolutePath());
-    if (result) {
-        logUpdate(tr("Extracted the following to \"%1\":\n  %2").arg(tmpExtractDir.absolutePath()).arg(result->join("\n  ")));
-    } else {
-        logUpdate(tr("Failed to extract %1 to %2").arg(archive.absoluteFilePath()).arg(tmpExtractDir.absolutePath()));
-        showFatalErrorMessage("Failed to extract archive",
-                              tr("Failed to extract %1 to %2").arg(archive.absoluteFilePath()).arg(tmpExtractDir.absolutePath()));
-        return std::nullopt;
+    FS::deletePath(folder);
+    FS::ensureFolderPathExists(folder);
+    const auto extracted = MMCZip::extractDir(archive, folder);
+    if (!extracted) {
+        return tr("The download could not be unpacked to %1. The disk may be full.").arg(QDir::toNativeSeparators(folder)) + "\n" +
+               extracted.error();
     }
+    logUpdate(tr("Extracted %1 files to %2").arg(extracted->length()).arg(folder));
 
-    return tmpExtractDir;
+    QSet<QString> good;
+    const auto compared = MMCZip::ArchiveReader(archive).parse([&](MMCZip::ArchiveReader::File* packed) -> Result<> {
+        if (!packed->isFile()) {
+            return packed->skip();
+        }
+        const auto name = QDir::cleanPath(packed->filename());
+        TRY_INTO(const auto data, packed->readAll())
+        QFile file(InstallFiles::at(folder, name));
+        if (!file.open(QIODevice::ReadOnly) || file.readAll() != data) {
+            return std::unexpected{ tr("%1 was not unpacked correctly.").arg(name) };
+        }
+        good.insert(InstallFiles::key(name));
+        return {};
+    });
+    if (!compared) {
+        return compared.error();
+    }
+    const auto files = InstallFiles::listed(folder);
+    if (const auto missing = missingFile(folder, files); !missing.isEmpty()) {
+        return missing;
+    }
+    for (const auto& name : files) {
+        if (!good.contains(InstallFiles::key(name))) {
+            return tr("%1 was not unpacked correctly.").arg(name);
+        }
+    }
+    // An update that a power cut interrupts goes on with these files later.
+    const auto failed = InstallFiles::flush(folder, files);
+    return failed.isEmpty() ? QString() : tr("%1 was not unpacked correctly.").arg(failed);
 }
 
 bool PrismUpdaterApp::loadPrismVersionFromExe(const QString& exePath)
@@ -1130,12 +1288,10 @@ bool PrismUpdaterApp::loadPrismVersionFromExe(const QString& exePath)
     proc.setProcessChannelMode(QProcess::MergedChannels);
     proc.setReadChannel(QProcess::StandardOutput);
     proc.start(exePath, { "--version" });
-    if (!proc.waitForStarted(5000)) {
-        showFatalErrorMessage(tr("Failed to Check Version"), tr("Failed to launch child process to read version."));
-        return false;
-    }  // wait 5 seconds to start
-    if (!proc.waitForFinished(5000)) {
-        showFatalErrorMessage(tr("Failed to Check Version"), tr("Child launcher process failed."));
+    // Without an answer this updater's own version counts: both come in one package.
+    if (!proc.waitForStarted(5000) || !proc.waitForFinished(5000)) {
+        qWarning() << "The launcher did not tell its version:" << proc.errorString();
+        proc.kill();
         return false;
     }
     auto out = proc.readAllStandardOutput();
@@ -1268,6 +1424,7 @@ Result<int> PrismUpdaterApp::parseReleasePage(const QByteArray* response)
             asset.label = assetObj["label"].toString();
             TRY_INTO(asset.content_type, Json::requireString(assetObj, "content_type"))
             TRY_INTO(asset.size, Json::requireInteger(assetObj, "size"))
+            asset.digest = assetObj["digest"].toString();
             TRY_INTO(asset.created_at, Json::requireString(assetObj, "created_at").and_then(toDate))
             TRY_INTO(asset.updated_at, Json::requireString(assetObj, "updated_at").and_then(toDate))
             TRY_INTO(asset.browser_download_url, Json::requireString(assetObj, "browser_download_url"))
