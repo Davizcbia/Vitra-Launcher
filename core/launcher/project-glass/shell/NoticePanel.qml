@@ -9,7 +9,7 @@ Item {
     z: 2001; visible: appRoot.packImportNotice
     x: appRoot.noticeCenter - width / 2; y: appRoot.noticeTop
     width: Math.min(440,appRoot.width-appRoot.contentLeft-48); height: packImportContent.implicitHeight+32
-    RoundedPanel { anchors.fill: parent; radius: 20; color: appRoot.popupSurface; rimWidth: 1; rimColor: appRoot.hairline }
+    FrostPanel { anchors.fill: parent; radius: 20 }
     Column {
         id: packImportContent; x: 16; y: 16; width: parent.width-32; spacing: 10
         GlassText { width: parent.width; text: prismBridge.importingLocalPack ? appRoot.tr("Importing modpack") : appRoot.noticeTitle || appRoot.tr("Modpack import"); color: appRoot.ink; font.pixelSize: 15; font.bold: true }

@@ -16,6 +16,7 @@
 std::pair<Task::Ptr, QByteArray*> FlameAPI::matchFingerprints(const QList<uint>& fingerprints)
 {
     auto netJob = makeShared<NetJob>(QString("Flame::MatchFingerprints"), APPLICATION->network());
+    netJob->setAskRetry(false);
 
     QJsonObject bodyObj;
     QJsonArray fingerprintsArr;
@@ -39,6 +40,7 @@ QString FlameAPI::getModFileChangelog(int modId, int fileId)
     QString changelog;
 
     auto netJob = makeShared<NetJob>(QString("Flame::FileChangelog"), APPLICATION->network());
+    netJob->setAskRetry(false);
     auto [action, response] = Net::ApiRequest::makeByteArray(
         QString(BuildConfig.FLAME_BASE_URL + "/mods/%1/files/%2/changelog")
             .arg(QString::fromStdString(std::to_string(modId)), QString::fromStdString(std::to_string(fileId))));
@@ -68,6 +70,7 @@ QString FlameAPI::getModFileChangelog(int modId, int fileId)
 std::pair<Task::Ptr, QByteArray*> FlameAPI::getProjects(QStringList addonIds) const
 {
     auto netJob = makeShared<NetJob>(QString("Flame::GetProjects"), APPLICATION->network());
+    netJob->setAskRetry(false);
 
     QJsonObject bodyObj;
     QJsonArray addonsArr;
@@ -113,6 +116,7 @@ std::pair<Task::Ptr, QByteArray*> FlameAPI::getFiles(const QStringList& fileIds)
 std::pair<Task::Ptr, QByteArray*> FlameAPI::getFile(const QString& addonId, const QString& fileId)
 {
     auto netJob = makeShared<NetJob>(QString("Flame::GetFile"), APPLICATION->network());
+    netJob->setAskRetry(false);
     auto [action, response] =
         Net::ApiRequest::makeByteArray(QUrl(QString(BuildConfig.FLAME_BASE_URL + "/mods/%1/files/%2").arg(addonId, fileId)));
     netJob->addNetAction(action);
@@ -325,6 +329,7 @@ std::optional<QString> FlameAPI::getVersionsURL(const VersionSearchArgs& args) c
 std::pair<Task::Ptr, QByteArray*> FlameAPI::getCategories(ModPlatform::ResourceType type)
 {
     auto netJob = makeShared<NetJob>(QString("Flame::GetCategories"), APPLICATION->network());
+    netJob->setAskRetry(false);
     auto [action, response] = Net::ApiRequest::makeByteArray(
         QUrl(QString(BuildConfig.FLAME_BASE_URL + "/categories?gameId=432&classId=%1").arg(getClassId(type))));
     netJob->addNetAction(action);

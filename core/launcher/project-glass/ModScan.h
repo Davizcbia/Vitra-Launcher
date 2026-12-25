@@ -19,27 +19,16 @@
 #include <QVariantMap>
 #include <algorithm>
 #include <functional>
+#include "ModJar.h"
 
 // Settings › Launch › Check mods before launch: reads the metadata of every
 // enabled jar in an instance's mods folder (and of the jars nested inside them,
 // one level, since those provide mods too) and finds what makes a game stop at
 // mod loading: mods for another loader, the same mod twice, required mods that
-// are missing. Only presence is checked, not version ranges: a wrong version
-// still loads far enough for the loader to say which one (CrashAnalysis).
+// are missing. That check asks only whether a mod is there: with a wrong version the game
+// still loads far enough for the loader to say which one (CrashAnalysis). Downloads look at the
+// versions too, before anything is installed (ModSolver.h).
 namespace ModScan {
-
-struct JarInfo {
-    QString file;            // file name in the mods folder
-    QStringList loaders;     // "fabric", "quilt", "forge" (mods.toml / mcmod.info), "neoforge"
-    QString id, name;
-    QStringList ids;         // every mod id in the jar (a mods.toml may declare several)
-    QStringList provides;    // aliases and the ids of nested jars
-    // Required mod ids per metadata file ("fabric", "quilt", "forge", "neoforge"):
-    // a multi-loader jar lists each loader's own, and only the running loader's count.
-    QHash<QString, QStringList> depends;
-    bool read = true;        // false: the file could not be opened (another program holds it)
-    bool metadata() const { return !loaders.isEmpty(); }
-};
 
 // One pass over a zip (a file, or the bytes of a nested jar): the entries `want` accepts.
 inline QHash<QString, QByteArray> readEntries(const QString& path, const QByteArray* memory, const std::function<bool(const QString&)>& want)
@@ -91,6 +80,22 @@ inline QStringList jsonIds(const QJsonValue& value)
     return ids;
 }
 
+inline void addVersion(JarInfo& info, const QString& id, const QString& version)
+{
+    if (id.isEmpty() || version.isEmpty() || version.contains('$')) return;
+    auto& known = info.versions[idKey(id)];
+    if (!known.contains(version)) known << version;
+}
+// A version or a list of them (Fabric), or { "any": [...] } (Quilt).
+inline QStringList jsonRanges(const QJsonValue& value)
+{
+    QStringList out;
+    if (value.isString()) out << value.toString();
+    else if (value.isObject()) return jsonRanges(value.toObject().value("any"));
+    else for (const auto& v : value.toArray()) out << jsonRanges(v);
+    return out;
+}
+
 // The metadata files of one jar into `info`; nested jar entry names into `nested`.
 inline void readMetadata(const QHash<QString, QByteArray>& entries, JarInfo& info, QStringList* nested)
 {
@@ -100,7 +105,13 @@ inline void readMetadata(const QHash<QString, QByteArray>& entries, JarInfo& inf
         const QString id = o.value("id").toString();
         if (!id.isEmpty()) { info.ids << id; if (info.id.isEmpty()) { info.id = id; info.name = o.value("name").toString(id); } }
         info.provides << jsonIds(o.value("provides"));
-        info.depends["fabric"] << o.value("depends").toObject().keys();
+        const auto depends = o.value("depends").toObject(), breaks = o.value("breaks").toObject();
+        info.depends["fabric"] << depends.keys();
+        const QString version = o.value("version").toString();
+        addVersion(info, id, version);
+        for (const auto& other : jsonIds(o.value("provides"))) addVersion(info, other, version);
+        for (auto it = depends.begin(); it != depends.end(); ++it) info.needs["fabric"] << Need{ it.key(), jsonRanges(it.value()), false };
+        for (auto it = breaks.begin(); it != breaks.end(); ++it) info.needs["fabric"] << Need{ it.key(), jsonRanges(it.value()), true };
         if (nested)
             for (const auto& jar : o.value("jars").toArray()) *nested << jar.toObject().value("file").toString();
     }
@@ -110,13 +121,29 @@ inline void readMetadata(const QHash<QString, QByteArray>& entries, JarInfo& inf
         const QString id = q.value("id").toString();
         if (!id.isEmpty()) { info.ids << id; if (info.id.isEmpty()) { info.id = id; info.name = q.value("metadata").toObject().value("name").toString(id); } }
         info.provides << jsonIds(q.value("provides"));
+        addVersion(info, id, q.value("version").toString());
+        for (const auto& p : q.value("provides").toArray()) addVersion(info, p.isObject() ? p.toObject().value("id").toString() : p.toString(), p.toObject().value("version").toString(q.value("version").toString()));
         for (const auto& d : q.value("depends").toArray()) {
             if (d.isObject() && d.toObject().value("optional").toBool()) continue;
             info.depends["quilt"] << jsonIds(d);
         }
+        for (const char* kind : { "depends", "breaks" })
+            for (const auto& d : q.value(kind).toArray()) {
+                if (d.isArray() || (d.isObject() && d.toObject().value("optional").toBool())) continue;
+                // An id may have its group before it: "org.quiltmc:quilt_loader".
+                const auto versions = d.toObject().value("versions");
+                // More than a list of alternatives, or an exception to it: not judged here.
+                if ((versions.isObject() && !versions.toObject().contains("any")) || (*kind == 'b' && d.toObject().contains("unless"))) continue;
+                QStringList ranges = jsonRanges(versions);
+                // A plain version means this one and later ones of the same kind.
+                for (auto& range : ranges) if (!range.isEmpty() && range[0].isDigit()) range.prepend('^');
+                info.needs["quilt"] << Need{ jsonIds(d).value(0).section(':', -1), ranges, *kind == 'b' };
+            }
         if (nested)
             for (const auto& jar : q.value("jars").toArray()) *nested << jar.toString();
     }
+    static const QRegularExpression implementation(QStringLiteral("^Implementation-Version:\\s*(\\S+)"), QRegularExpression::MultilineOption);
+    const QString manifestVersion = implementation.match(QString::fromUtf8(entries.value("META-INF/MANIFEST.MF"))).captured(1);
     for (const char* tomlName : { "META-INF/neoforge.mods.toml", "META-INF/mods.toml" }) {
         if (!entries.contains(tomlName)) continue;
         const QString kind = QByteArray(tomlName).contains("neoforge") ? "neoforge" : "forge";
@@ -136,16 +163,25 @@ inline void readMetadata(const QHash<QString, QByteArray>& entries, JarInfo& inf
                     if (id.isEmpty()) continue;
                     info.ids << id;
                     if (info.id.isEmpty()) { info.id = id; info.name = QString::fromStdString((*t)["displayName"].value_or(id.toStdString())); }
+                    QString version = QString::fromStdString((*t)["version"].value_or(std::string()));
+                    if (version.contains(QLatin1String("jarVersion"))) version = manifestVersion;
+                    addVersion(info, id, version);
                 }
         if (auto* deps = table["dependencies"].as_table())
             for (auto& [owner, list] : *deps)
-                if (auto* array = list.as_array())
+                // Tables for mods that are not in the jar (left from a template) are not read by Forge.
+                if (auto* array = info.ids.contains(QString::fromUtf8(owner.str().data(), qsizetype(owner.str().size()))) ? list.as_array() : nullptr)
                     for (auto& d : *array)
                         if (auto* t = d.as_table()) {
                             const bool required = (*t)["mandatory"].value_or(false) || (*t)["type"].value_or(std::string()) == "required";
                             const auto side = QString::fromStdString((*t)["side"].value_or(std::string("BOTH"))).toUpper();
                             const QString id = QString::fromStdString((*t)["modId"].value_or(std::string()));
                             if (required && side != "SERVER" && !id.isEmpty()) info.depends[kind] << id;
+                            // An optional mod must have the right version as well, if it is there.
+                            const auto type = QString::fromStdString((*t)["type"].value_or(std::string()));
+                            const auto range = QString::fromStdString((*t)["versionRange"].value_or(std::string())).trimmed();
+                            if (side != "SERVER" && !id.isEmpty() && type != "discouraged")
+                                info.needs[kind] << Need{ id, range.isEmpty() ? QStringList() : QStringList(range), type == "incompatible" };
                         }
     }
     if (entries.contains("mcmod.info")) {
@@ -164,7 +200,7 @@ inline void readMetadata(const QHash<QString, QByteArray>& entries, JarInfo& inf
 inline bool metadataEntry(const QString& name)
 {
     return name == "fabric.mod.json" || name == "quilt.mod.json" || name == "META-INF/mods.toml" || name == "META-INF/neoforge.mods.toml" ||
-           name == "mcmod.info";
+           name == "mcmod.info" || name == "META-INF/MANIFEST.MF";
 }
 
 inline JarInfo readJar(const QFileInfo& file)
@@ -184,10 +220,12 @@ inline JarInfo readJar(const QFileInfo& file)
         JarInfo inner;
         readMetadata(readEntries({}, &it.value(), metadataEntry), inner, nullptr);
         info.provides << inner.ids << inner.provides;
+        for (auto v = inner.versions.constBegin(); v != inner.versions.constEnd(); ++v)
+            for (const auto& version : v.value()) addVersion(info, v.key(), version);
         // A jar that is only a wrapper (Sinytra Connector's "full" jar, Kotlin for
         // Forge): the mod is the nested jar.
         if (wrapper && inner.metadata() && !info.metadata()) {
-            info.loaders = inner.loaders;info.id = inner.id;info.name = inner.name;info.ids = inner.ids;info.depends = inner.depends;
+            info.loaders = inner.loaders;info.id = inner.id;info.name = inner.name;info.ids = inner.ids;info.depends = inner.depends;info.needs = inner.needs;
         }
     }
     if (info.name.isEmpty()) info.name = file.completeBaseName();
@@ -221,7 +259,7 @@ inline QList<JarInfo> scan(const QString& modsRoot, QHash<QString, JarInfo>& cac
 
 // The cache on disk, so the first check of a session does not open every jar again.
 // Keys hold path, size and time; entries whose file is gone are not written.
-inline constexpr int CacheVersion = 2;
+inline constexpr int CacheVersion = 4;
 inline QByteArray saveCache(const QHash<QString, JarInfo>& cache)
 {
     QJsonObject jars;
@@ -233,6 +271,16 @@ inline QByteArray saveCache(const QHash<QString, JarInfo>& cache)
         jars[it.key()] = QJsonObject{ { "file", j.file }, { "loaders", QJsonArray::fromStringList(j.loaders) }, { "id", j.id }, { "name", j.name },
                                       { "ids", QJsonArray::fromStringList(j.ids) }, { "provides", QJsonArray::fromStringList(j.provides) },
                                       { "depends", depends } };
+        QJsonObject needs, versions;
+        for (auto n = j.needs.constBegin(); n != j.needs.constEnd(); ++n) {
+            QJsonArray list;
+            for (const auto& need : n.value()) list << QJsonArray{ need.id, QJsonArray::fromStringList(need.ranges), need.breaks };
+            needs[n.key()] = list;
+        }
+        for (auto v = j.versions.constBegin(); v != j.versions.constEnd(); ++v) versions[v.key()] = QJsonArray::fromStringList(v.value());
+        auto jar = jars[it.key()].toObject();
+        jar["needs"] = needs; jar["versions"] = versions;
+        jars[it.key()] = jar;
     }
     return QJsonDocument(QJsonObject{ { "version", CacheVersion }, { "jars", jars } }).toJson(QJsonDocument::Compact);
 }
@@ -250,6 +298,10 @@ inline QHash<QString, JarInfo> loadCache(const QByteArray& data)
         j.ids = list(o.value("ids")); j.provides = list(o.value("provides"));
         const QJsonObject depends = o.value("depends").toObject();
         for (auto d = depends.constBegin(); d != depends.constEnd(); ++d) j.depends[d.key()] = list(d.value());
+        const QJsonObject needs = o.value("needs").toObject(), versions = o.value("versions").toObject();
+        for (auto n = needs.constBegin(); n != needs.constEnd(); ++n)
+            for (const auto& need : n.value().toArray()) j.needs[n.key()] << Need{ need.toArray().at(0).toString(), list(need.toArray().at(1)), need.toArray().at(2).toBool() };
+        for (auto v = versions.constBegin(); v != versions.constEnd(); ++v) j.versions[v.key()] = list(v.value());
         cache.insert(it.key(), j);
     }
     return cache;
@@ -264,30 +316,7 @@ inline QString signature(const QString& modsRoot)
     return parts.join('\n');
 }
 
-// connector: Sinytra Connector is installed, which runs Fabric mods on NeoForge.
-inline bool accepts(const QString& loader, const JarInfo& jar, bool connector = false)
-{
-    for (const auto& l : jar.loaders) {
-        if (loader == "Fabric" && l == "fabric") return true;
-        if (loader == "Quilt" && (l == "fabric" || l == "quilt")) return true;
-        if (loader == "Forge" && l == "forge") return true;
-        if (loader == "NeoForge" && (l == "neoforge" || l == "forge" || (connector && l == "fabric"))) return true;
-    }
-    return false;
-}
-// The dependencies the running loader reads from this jar.
-inline QStringList activeDepends(const QString& loader, const JarInfo& jar)
-{
-    QStringList order = loader == "Fabric" ? QStringList{ "fabric" } : loader == "Quilt" ? QStringList{ "quilt", "fabric" }
-                      : loader == "Forge" ? QStringList{ "forge" } : QStringList{ "neoforge", "forge", "fabric" };
-    for (const auto& key : order)
-        if (jar.loaders.contains(key)) return jar.depends.value(key);
-    return {};
-}
-// Mod ids are compared without case, - and _ (fabric-api / fabric_api, Connector's
-// player-animator / playeranimator).
-inline QString idKey(const QString& id) { return id.toLower().remove('-').remove('_'); }
-
+inline QStringList activeDepends(const QString& loader, const JarInfo& jar) { return jar.depends.value(activeKind(loader, jar)); }
 inline QString loaderTitle(const JarInfo& jar)
 {
     QStringList titles;

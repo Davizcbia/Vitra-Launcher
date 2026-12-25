@@ -33,7 +33,7 @@ namespace {
 constexpr qint64 DiskLimit = 160LL * 1024 * 1024;
 constexpr qint64 LargestDownload = 32LL * 1024 * 1024;
 constexpr int LargestSide = 16384;  // no graphics card takes more
-constexpr qint64 WaitingLimit = 48LL * 1024 * 1024;  // decoded pictures the graphics card has not taken yet
+constexpr qint64 WaitingLimit = 16LL * 1024 * 1024;  // decoded pictures the graphics card has not taken yet
 constexpr int DrawTime = 10000;                      // ms they are given to be drawn, whatever the limit says
 constexpr qint64 LargestDrawing = 512 * 1024;        // SVG that is not built in
 constexpr int AtOnce = 10;                           // downloads
@@ -663,6 +663,9 @@ QString PictureStore::url(const QString& address, int edge, int attempt) const
 {
     if (address.isEmpty())
         return {};
+    // A small one that is its own address, as mods' icons from their files are.
+    if (address.startsWith("data:"))
+        return address;
     return QStringLiteral("image://picture/%1/%2/%3").arg(edge).arg(QString::fromLatin1(address.toUtf8().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals))).arg(attempt);
 }
 

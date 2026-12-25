@@ -29,7 +29,10 @@
 **模组和资源**
 
 - 按分类浏览 Modrinth 和 CurseForge 上的模组、资源包、光影包和整合包，一键安装合适的版本和前置
-- 更新模组，更新后也可以撤销
+- 同时选择多个模组、资源包和光影包一起下载，自动选择能一起使用的版本
+- 更新模组时也会检查兼容性，更新后可以撤销
+- 把实例升级到新的 Minecraft 版本：复制一份，保留存档和模组
+- 更新、更换或添加实例的模组加载器
 - 把本地 `.mrpack` 或 `.zip` 整合包拖进窗口即可创建实例
 - 从官方启动器、HMCL、PCL、MultiMC、Prism Launcher 和 CurseForge 导入实例
 - 把介绍翻译成启动器的语言（使用 Google 翻译）
@@ -52,6 +55,10 @@
 ## 截图
 
 <table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/select.webp" alt="一次下载多个" /><br /><b>一次下载多个</b><br />模组、资源包和光影包可以一起选，自动选择能一起使用的版本。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/upgrade.webp" alt="升级实例" /><br /><b>升级实例</b><br />复制一份升级到新的 Minecraft，升级前先列出哪些模组已有新版本。</td>
+  </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/zh/sidebar.webp" alt="侧边栏" /><br /><b>侧边栏</b><br />所有页面和实例都在一处，可随时切换侧边栏或顶部栏。</td>
     <td width="50%" valign="top"><img src="docs/screenshots/zh/light.webp" alt="浅色和深色" /><br /><b>浅色和深色</b><br />可以跟随系统，也可以固定成你喜欢的样子。</td>

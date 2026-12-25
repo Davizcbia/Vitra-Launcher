@@ -15,6 +15,7 @@
 #include <QSaveFile>
 #include <QtEndian>
 #include <algorithm>
+#include <array>
 #include <vector>
 #include "LateAnswer.h"
 #include "MacWindowMetrics.h"
@@ -502,13 +503,50 @@ void Wallpapers::keep(const QString& source)
     });
 }
 
+// Lively and bright enough to stand out from the picture it is from, in the picture's own hue.
+static QString lively(const QColor& colour)
+{
+    return QColor::fromHsvF(std::max(0.f, colour.hsvHueF()), std::max(0.55f, colour.hsvSaturationF()), std::max(0.88f, colour.valueF()), 0.5f).name(QColor::HexArgb);
+}
+
+// The mean of a picture of many colours is a grey, which marks nothing: then its liveliest colour is
+// taken. Empty for a picture without colour.
+static QString accentOf(const QImage& picture)
+{
+    constexpr double Enough = 0.14;  // between the largest and the smallest channel
+    const QColor colour(MacWindowMetrics::measureTint(picture));
+    if (std::max({ colour.redF(), colour.greenF(), colour.blueF() }) - std::min({ colour.redF(), colour.greenF(), colour.blueF() }) >= Enough)
+        return lively(colour);
+    struct Sum { double red = 0, green = 0, blue = 0, weight = 0; };
+    std::array<Sum, 12> hues;
+    const QImage sample = picture.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    for (int y = 0; y < sample.height(); ++y)
+        for (int x = 0; x < sample.width(); ++x) {
+            const QColor c = sample.pixelColor(x, y);
+            const double chroma = std::max({ c.redF(), c.greenF(), c.blueF() }) - std::min({ c.redF(), c.greenF(), c.blueF() });
+            if (chroma < Enough || c.hueF() < 0)
+                continue;
+            auto& sum = hues[size_t(c.hueF() * 12 + 0.5) % 12];
+            const double weight = chroma * chroma;
+            sum.red += c.redF() * weight;
+            sum.green += c.greenF() * weight;
+            sum.blue += c.blueF() * weight;
+            sum.weight += weight;
+        }
+    const auto best = std::max_element(hues.begin(), hues.end(), [](const Sum& a, const Sum& b) { return a.weight < b.weight; });
+    // A few coloured dots do not make a coloured picture.
+    if (best->weight < sample.width() * sample.height() * 0.002)
+        return {};
+    return lively(QColor::fromRgbF(float(best->red / best->weight), float(best->green / best->weight), float(best->blue / best->weight)));
+}
+
 void Wallpapers::measure(const QString& address)
 {
     copies().start([answers = m_answers, address] {
         const auto picture = PictureStore::read(QUrl(address).toLocalFile(), SampleEdge);
         if (picture.isNull())
             return;
-        const auto colour = MacWindowMetrics::measureTint(picture);
+        const auto colour = accentOf(picture);
         answers->post([address, colour](Wallpapers* wallpapers) { emit wallpapers->measured(address, colour); });
     });
 }

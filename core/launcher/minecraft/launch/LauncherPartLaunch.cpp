@@ -42,6 +42,7 @@
 #include "FileSystem.h"
 #include "launch/LaunchTask.h"
 #include "minecraft/MinecraftInstance.h"
+#include "project-glass/GraphicsPreference.h"
 
 #if defined(Q_OS_LINUX) && defined(ENABLE_GAMEMODE)
 #include "gamemode_client.h"
@@ -99,6 +100,7 @@ void LauncherPartLaunch::executeTask()
     auto javaPath = FS::ResolveExecutable(instance->settings()->get("JavaPath").toString());
 
     m_process.setProcessEnvironment(instance->createLaunchEnvironment());
+    GraphicsPreference::apply(javaPath, instance->settings()->get("UseDiscreteGpu").toBool());
 
     // make detachable - this will keep the process running even if the object is destroyed
     m_process.setDetachable(true);

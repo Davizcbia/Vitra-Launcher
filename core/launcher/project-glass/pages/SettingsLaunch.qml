@@ -55,6 +55,14 @@ Column {
             GlassSwitch { checked: !!appRoot.core("UseDiscreteGpu"); onToggled: appRoot.setCore("UseDiscreteGpu", checked) }
         }
         SettingsRow {
+            visible: appRoot.customWindowChrome && !!appRoot.core("UseDiscreteGpu") !== prismBridge.startedOnDiscreteGraphics()
+            symbol: "arrow.uturn.backward"; tileColor: "#30D158"; title: appRoot.tr("Restart to apply"); chevron: true
+            onClicked: {
+                const problem = prismBridge.restartLauncher()
+                if (problem.length) appRoot.notify(appRoot.tr("Use discrete graphics"), problem)
+            }
+        }
+        SettingsRow {
             symbol: "doc.on.doc"; tileColor: "#30B0C7"; title: appRoot.tr("Default options.txt")
             last: !defaultOptionsRow.visible
             GlassSwitch { checked: !!appRoot.core("DefaultOptionsEnabled"); onToggled: appRoot.setCore("DefaultOptionsEnabled", checked) }
@@ -72,6 +80,10 @@ Column {
         }
     }
     SettingsCaption { text: appRoot.tr("Version text replaces “Release” at the bottom of the title screen. Process priority applies once the game window is starting.") }
+    SettingsCaption {
+        visible: appRoot.customWindowChrome
+        text: appRoot.tr("“Use discrete graphics” is for computers with two graphics cards: the launcher and the game then run on the faster one. This saves memory, but uses more battery on a laptop. Other programs that use the same Java are affected too.")
+    }
     SettingsCaption {
         text: appRoot.tr("After you turn this on or choose another file, each instance’s options.txt is replaced with a copy of it once, on its next launch. Changes made in game after that are kept. Turn off “Use default options.txt” in an instance’s settings to skip it.")
     }

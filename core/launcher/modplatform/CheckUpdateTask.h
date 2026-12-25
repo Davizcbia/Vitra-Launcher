@@ -57,6 +57,8 @@ class CheckUpdateTask : public Task {
     };
 
     auto getUpdates() -> std::vector<Update>&& { return std::move(m_updates); }
+    // The service did not answer: what was not found may well be there.
+    bool unreachable() const { return m_unreachable; }
     auto getDependencies() -> QList<std::shared_ptr<GetModDependenciesTask::PackDependency>>&& { return std::move(m_deps); }
 
    protected slots:
@@ -72,6 +74,7 @@ class CheckUpdateTask : public Task {
     ResourceFolderModel* m_resourceModel;
 
     std::vector<Update> m_updates;
+    bool m_unreachable = false;
     QList<std::shared_ptr<GetModDependenciesTask::PackDependency>> m_deps;
     std::vector<ModPlatform::IndexedVersionType> m_releaseTypes;
 };

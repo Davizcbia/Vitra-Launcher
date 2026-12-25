@@ -297,7 +297,7 @@ Item {
         // With the release list shown, the outcome is its header instead.
         GlassText {
             visible: appRoot.releaseOutcomeVisible && !releaseList.visible
-            Layout.fillWidth: true; Layout.bottomMargin: bottomDock.height + 36
+            Layout.fillWidth: true; Layout.bottomMargin: bottomDock.barHeight + 36
             text: prismBridge.status
             color: appRoot.muted; font.pixelSize: 12; wrapMode: Text.WordWrap
             Accessible.role: Accessible.StaticText

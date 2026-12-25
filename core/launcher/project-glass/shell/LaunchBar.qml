@@ -2,7 +2,8 @@
 import QtQuick
 import ProjectGlass
 
-// Apple Music-inspired persistent launch bar.
+// Apple Music-inspired persistent launch bar. While several downloads are picked, or run, the same
+// piece of glass is the bar for them (DownloadBasket.qml): it changes its width and its contents.
 GlassPane {
     id: bottomDock
     // Used from outside.
@@ -14,15 +15,26 @@ GlassPane {
     color: appRoot.materialTint
     rimColor: appRoot.hairline
     z: 85
-    width: Math.min(560, appRoot.width - appRoot.contentLeft - 48)
-    height: sidebarAccountFooter.height
+    readonly property real room: appRoot.width - appRoot.contentLeft - 48
+    // 0 the launch bar, 1 the basket's; a spring, so it can turn round at any moment.
+    readonly property bool turned: basket.shown || ((basket.running || prismBridge.batchWaits) && basket.here)
+    onTurnedChanged: { if (turned) appRoot.instancePickerOpen = false; turn.set(turned ? 1 : 0, glassTuning.reducedMotion) }
+    GlisseSpring { id: turn; stiffness: 320; damping: 36 }
+    readonly property real t: Math.max(0, Math.min(1, turn.value))
+    width: Math.min(560, room) + (Math.min(430, room) - Math.min(560, room)) * turn.value
+    // The bar's own height; the basket's list stands above it, in the same glass.
+    readonly property real barHeight: sidebarAccountFooter.height
+    readonly property real listHeight: basket.unfolded && basketBar.item ? basketBar.item.listHeight : 0
+    onListHeightChanged: grow.set(listHeight, glassTuning.reducedMotion)
+    GlisseSpring { id: grow; stiffness: 300; damping: 34 }
+    height: barHeight + Math.max(0, grow.value)
     // Center the launch bar in the available content area, not at
     // the sidebar edge. The account panel remains stationary.
     x: appRoot.contentLeft + (appRoot.width - appRoot.contentLeft - width) / 2
     visible: !macWindowMetrics.nativeGlassDock
     anchors.bottom: parent.bottom
     anchors.bottomMargin: sidebarAccountFooter.anchors.bottomMargin
-    radius: height / 2; emphasized: true
+    radius: barHeight / 2 + (Math.min(30, barHeight / 2) - barHeight / 2) * Math.min(1, Math.max(0, grow.value) / 60); emphasized: true
     HoverHandler { id: bottomHover }
     MouseArea {
         objectName: "dockInputShield"
@@ -39,10 +51,12 @@ GlassPane {
     // and bottom; the artwork gets a wider leading inset, as the album art
     // in Apple Music's mini player on iOS.
     Item {
-        anchors.fill: parent
+        width: parent.width; height: bottomDock.barHeight; anchors.bottom: parent.bottom
+        opacity: Math.max(0, 1 - 2.2 * bottomDock.t); visible: opacity > 0; enabled: !bottomDock.turned
+        scale: 1 - 0.05 * bottomDock.t
         Rectangle {
             id: dockInstanceIcon
-            x: (bottomDock.height - height) / 2 + 7
+            x: (bottomDock.barHeight - height) / 2 + 7
             anchors.verticalCenter: parent.verticalCenter
             width: 46; height: 46; radius: 14
             // The opaque tile is drawn by RoundedInstanceImage, in its continuous corners.
@@ -77,7 +91,7 @@ GlassPane {
         }
         GlassPane {
             id: dockLaunchButton
-            anchors.right: parent.right; anchors.rightMargin: (bottomDock.height - height) / 2
+            anchors.right: parent.right; anchors.rightMargin: (bottomDock.barHeight - height) / 2
             anchors.verticalCenter: parent.verticalCenter
             width: 105; height: 42; radius: 21
             backdropBlur:true
@@ -119,5 +133,17 @@ GlassPane {
             }
             MouseArea { id: dockLaunchArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; preventStealing: true; onClicked: appRoot.launchInstanceKey(appRoot.selectedId) }
         }
+    }
+    // The list of what is picked stands on the pop-ups' glass, which comes in as the bar grows.
+    FrostPanel {
+        anchors.fill: parent; radius: bottomDock.radius
+        opacity: Math.min(1, Math.max(0, grow.value) / 90); visible: opacity > 0
+    }
+    Loader {
+        id: basketBar
+        anchors.fill: parent
+        active: bottomDock.t > 0 || bottomDock.turned
+        opacity: Math.max(0, 2.2 * bottomDock.t - 1.2); scale: 0.95 + 0.05 * bottomDock.t; enabled: bottomDock.turned
+        sourceComponent: BasketBar { }
     }
 }

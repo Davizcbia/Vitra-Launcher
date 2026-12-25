@@ -29,7 +29,10 @@ A Minecraft launcher with a Liquid Glass interface, built on [Prism Launcher](ht
 **Mods and content**
 
 - Browse mods, resource packs, shaders and modpacks from Modrinth and CurseForge by category, and install the matching version with its dependencies in one click
-- Update mods, and undo an update
+- Select several mods, resource packs and shaders and download them together, in versions that work with each other
+- Update mods, with the same check, and undo an update
+- Upgrade an instance to a newer Minecraft version, as a copy with its worlds and mods
+- Update, change or add the mod loader of an instance
 - Drop a local `.mrpack` or `.zip` modpack into the window to create an instance
 - Import instances from the official launcher, HMCL, PCL, MultiMC, Prism Launcher and CurseForge
 - Translate descriptions into the launcher's language (Google Translate)
@@ -52,6 +55,10 @@ A Minecraft launcher with a Liquid Glass interface, built on [Prism Launcher](ht
 ## Screenshots
 
 <table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/select.webp" alt="Several downloads at once" /><br /><b>Several downloads at once</b><br />Pick mods, resource packs and shaders together. They come in versions that work with each other.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/upgrade.webp" alt="Upgrade an instance" /><br /><b>Upgrade an instance</b><br />Moves a copy to a newer Minecraft, and shows first which mods are ready for it.</td>
+  </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/sidebar.webp" alt="Sidebar" /><br /><b>Sidebar</b><br />All pages and instances in one place. Switch between sidebar and top bar at any time.</td>
     <td width="50%" valign="top"><img src="docs/screenshots/light.webp" alt="Light and dark" /><br /><b>Light and dark</b><br />Follows the system, or stays the way you like it.</td>

@@ -129,7 +129,7 @@ GridView {
     Timer { id: autoPage; interval: 80; onTriggered: downloadList.maybeFetchMore() }
     footer: Item {
         width: downloadList.pageWidth
-        height: bottomDock.height + 32
+        height: bottomDock.barHeight + 32
         GlassText {
             anchors.horizontalCenter: parent.horizontalCenter; y: 8
             text: downloadData.catalogueBusy && downloadList.count > 0 && !downloadData.stale && !downloadList.favoritesShown ? appRoot.tr("Loading…") : ""
@@ -157,7 +157,7 @@ GridView {
         }
     }
     Column {
-        x: (downloadList.pageWidth - width) / 2; y: Math.max(60, (downloadList.height - bottomDock.height) / 2 - height)
+        x: (downloadList.pageWidth - width) / 2; y: Math.max(60, (downloadList.height - bottomDock.barHeight) / 2 - height)
         visible: downloadList.count === 0 && !downloadList.waiting && (downloadList.favoritesShown || !downloadToolbar.failed)
         spacing: 14
         GlassText {

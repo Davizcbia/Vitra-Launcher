@@ -81,7 +81,7 @@ ListView {
         width: shelfList.width; height: 38
         DownloadTarget { maxWidth: downloadPage.width }
     }
-    footer: Item { width: 1; height: bottomDock.height + 32 }
+    footer: Item { width: 1; height: bottomDock.barHeight + 32 }
     ScrollBar.vertical: ScrollBar { }
     delegate: DownloadShelf { }
 }

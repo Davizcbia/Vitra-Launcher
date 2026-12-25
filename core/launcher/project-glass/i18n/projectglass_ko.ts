@@ -4483,5 +4483,317 @@
         <source>Copying %1…</source>
         <translation>%1 복사 중…</translation>
     </message>
+    <message>
+        <source>“Use discrete graphics” is for computers with two graphics cards: the launcher and the game then run on the faster one. This saves memory, but uses more battery on a laptop. Other programs that use the same Java are affected too.</source>
+        <translation>“개별 그래픽 사용”은 그래픽 카드가 두 개인 컴퓨터를 위한 설정입니다. 켜면 런처와 게임이 더 빠른 카드를 사용합니다. 메모리는 절약되지만 노트북에서는 배터리를 더 많이 씁니다. 같은 Java를 사용하는 다른 프로그램에도 영향을 줍니다.</translation>
+    </message>
+    <message>
+        <source>Mod loader updated</source>
+        <translation>모드 로더가 업데이트됨</translation>
+    </message>
+    <message>
+        <source>The version could not be changed, so %1 stays.</source>
+        <translation>버전을 바꾸지 못해 %1을(를) 그대로 사용합니다.</translation>
+    </message>
+    <message>
+        <source>%1 items</source>
+        <translation>%1개 항목</translation>
+    </message>
+    <message>
+        <source>This instance has no mod loader.</source>
+        <translation>이 인스턴스에는 모드 로더가 없습니다.</translation>
+    </message>
+    <message>
+        <source>This instance’s loader was changed by hand and cannot be updated.</source>
+        <translation>이 인스턴스의 로더는 직접 수정되어 업데이트할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Looking for versions…</source>
+        <translation>버전을 찾는 중…</translation>
+    </message>
+    <message>
+        <source>Looking for required mods…</source>
+        <translation>필요한 모드를 찾는 중…</translation>
+    </message>
+    <message>
+        <source>The author only allows this file to be downloaded from CurseForge’s website.</source>
+        <translation>제작자가 이 파일을 CurseForge 웹사이트에서만 받을 수 있게 했습니다.</translation>
+    </message>
+    <message>
+        <source>Download failed</source>
+        <translation>다운로드 실패</translation>
+    </message>
+    <message>
+        <source>Waiting for files from the browser…</source>
+        <translation>브라우저에서 받는 파일을 기다리는 중…</translation>
+    </message>
+    <message>
+        <source>Checking compatibility…</source>
+        <translation>호환성을 확인하는 중…</translation>
+    </message>
+    <message>
+        <source>this loader version (%1)</source>
+        <translation>현재 로더 버전(%1)</translation>
+    </message>
+    <message>
+        <source>%1 does not work with %2</source>
+        <translation>%1은(는) %2와(과) 호환되지 않습니다</translation>
+    </message>
+    <message>
+        <source>%1 needs a newer version of the mod loader (now %2)</source>
+        <translation>%1에는 더 새로운 모드 로더가 필요합니다(현재 %2)</translation>
+    </message>
+    <message>
+        <source>Some of these do not work together</source>
+        <translation>함께 사용할 수 없는 항목이 있습니다</translation>
+    </message>
+    <message>
+        <source>%1, so an earlier version is used</source>
+        <translation>%1. 그래서 이전 버전을 사용합니다</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>설치하는 중…</translation>
+    </message>
+    <message>
+        <source>These do not work together</source>
+        <translation>함께 사용할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Download from the website</source>
+        <translation>웹사이트에서 받기</translation>
+    </message>
+    <message>
+        <source>Downloading</source>
+        <translation>다운로드 중</translation>
+    </message>
+    <message>
+        <source>Partly installed</source>
+        <translation>일부 설치됨</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>취소됨</translation>
+    </message>
+    <message>
+        <source>No version was found that fits. Skip one of them, or install them as they are. Nothing in the instance has changed yet.</source>
+        <translation>맞는 버전을 찾지 못했습니다. 하나를 건너뛰거나 그대로 설치하세요. 인스턴스는 아직 바뀌지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>Open the page and download the file there. The launcher finds it in your Downloads folder and goes on by itself.</source>
+        <translation>페이지를 열어 파일을 받으세요. 런처가 다운로드 폴더에서 찾아 자동으로 계속합니다.</translation>
+    </message>
+    <message>
+        <source>Required by another one</source>
+        <translation>다른 모드에 필요함</translation>
+    </message>
+    <message>
+        <source>Open page</source>
+        <translation>페이지 열기</translation>
+    </message>
+    <message>
+        <source>Install anyway</source>
+        <translation>그래도 설치</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>숨기기</translation>
+    </message>
+    <message>
+        <source>%1 version</source>
+        <translation>%1 버전</translation>
+    </message>
+    <message>
+        <source>Now %1</source>
+        <translation>현재 %1</translation>
+    </message>
+    <message>
+        <source>In use</source>
+        <translation>사용 중</translation>
+    </message>
+    <message>
+        <source>Use this version</source>
+        <translation>이 버전 사용</translation>
+    </message>
+    <message>
+        <source>Stop selecting</source>
+        <translation>선택 끝내기</translation>
+    </message>
+    <message>
+        <source>%1 selected</source>
+        <translation>%1개 선택됨</translation>
+    </message>
+    <message>
+        <source>Nothing selected yet</source>
+        <translation>아직 선택하지 않음</translation>
+    </message>
+    <message>
+        <source>For %1</source>
+        <translation>%1에 설치</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>보기</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>선택</translation>
+    </message>
+    <message>
+        <source>Select several</source>
+        <translation>여러 개 선택</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>업데이트 중…</translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation>%1(으)로 업데이트</translation>
+    </message>
+    <message>
+        <source>Choose compatible versions</source>
+        <translation>호환되는 버전 자동 선택</translation>
+    </message>
+    <message>
+        <source>Compatible versions: mods are compared with each other and with the ones in the instance before they are installed. Where the newest version does not fit, an earlier one is used.</source>
+        <translation>호환되는 버전: 설치하기 전에 모드끼리, 그리고 인스턴스에 있는 모드와 비교합니다. 최신 버전이 맞지 않으면 이전 버전을 사용합니다.</translation>
+    </message>
+    <message>
+        <source>Download required mods</source>
+        <translation>필요한 모드도 다운로드</translation>
+    </message>
+    <message>
+        <source>Also needed, not installed: %1</source>
+        <translation>더 필요하지만 설치하지 않음: %1</translation>
+    </message>
+    <message>
+        <source>Copy link</source>
+        <translation>링크 복사</translation>
+    </message>
+    <message>
+        <source>Then drag the file into this window to install it.</source>
+        <translation>받은 뒤 파일을 이 창으로 끌어다 놓으면 설치됩니다.</translation>
+    </message>
+    <message>
+        <source>Show what is selected</source>
+        <translation>선택한 항목 보기</translation>
+    </message>
+    <message>
+        <source>%1, so the installed version stays</source>
+        <translation>%1. 그래서 설치된 버전을 그대로 둡니다</translation>
+    </message>
+    <message>
+        <source>newer</source>
+        <translation>새 버전</translation>
+    </message>
+    <message>
+        <source>Another check for updates is still running.</source>
+        <translation>다른 업데이트 확인이 아직 진행 중입니다.</translation>
+    </message>
+    <message>
+        <source>This instance’s version was changed by hand and cannot be updated.</source>
+        <translation>이 인스턴스의 버전은 직접 수정되어 업데이트할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>%1 has no version for Minecraft %2 yet.</source>
+        <translation>%1에는 아직 Minecraft %2용 버전이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Preparing Minecraft %1…</source>
+        <translation>Minecraft %1 준비 중…</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for Minecraft %1: %2</source>
+        <translation>비활성화됨, Minecraft %1용 버전 없음: %2</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft</source>
+        <translation>Minecraft 업그레이드</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft…</source>
+        <translation>Minecraft 업그레이드…</translation>
+    </message>
+    <message>
+        <source>A copy is made for the new version, with its worlds and settings. This instance stays as it is.</source>
+        <translation>새 버전용으로 월드와 설정을 포함한 복사본을 만듭니다. 이 인스턴스는 그대로 있습니다.</translation>
+    </message>
+    <message>
+        <source>This is the newest version.</source>
+        <translation>최신 버전입니다.</translation>
+    </message>
+    <message>
+        <source>mods have a version for it</source>
+        <translation>개 모드에 맞는 버전이 있음</translation>
+    </message>
+    <message>
+        <source>mods work with it as they are</source>
+        <translation>개 모드는 그대로 사용 가능</translation>
+    </message>
+    <message>
+        <source>mods have none yet and are switched off in the copy</source>
+        <translation>개 모드는 아직 없어 복사본에서 꺼집니다</translation>
+    </message>
+    <message>
+        <source>files are not known and are switched off, unless they say that they run there</source>
+        <translation>개 파일은 알 수 없어 꺼집니다(지원한다고 명시된 것은 제외)</translation>
+    </message>
+    <message>
+        <source>Copy and Upgrade</source>
+        <translation>복사 후 업그레이드</translation>
+    </message>
+    <message>
+        <source>Upgraded</source>
+        <translation>업그레이드됨</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for it: %1</source>
+        <translation>비활성화됨, 맞는 버전 없음: %1</translation>
+    </message>
+    <message>
+        <source>Add a mod loader</source>
+        <translation>모드 로더 추가</translation>
+    </message>
+    <message>
+        <source>Add a mod loader…</source>
+        <translation>모드 로더 추가…</translation>
+    </message>
+    <message>
+        <source>The mod loader could not be added.</source>
+        <translation>모드 로더를 추가하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Shaders are only shown with a mod such as Iris. This instance has none.</source>
+        <translation>셰이더를 표시하려면 Iris 같은 모드가 필요합니다. 이 인스턴스에는 없습니다.</translation>
+    </message>
+    <message>
+        <source>The mods it requires could not be looked up, so nothing was installed: %1</source>
+        <translation>필요한 모드를 확인하지 못해 아무것도 설치하지 않았습니다: %1</translation>
+    </message>
+    <message>
+        <source>%1 is there twice now: remove the old file %2.</source>
+        <translation>%1이(가) 두 개 있습니다. 이전 파일 %2을(를) 삭제하세요.</translation>
+    </message>
+    <message>
+        <source>The versions do not go together.</source>
+        <translation>버전이 서로 맞지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Not installed: %1</source>
+        <translation>설치되지 않음: %1</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached. Check the connection and try again.</source>
+        <translation>Modrinth 또는 CurseForge에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>Nothing was changed</source>
+        <translation>변경된 내용 없음</translation>
+    </message>
+    <message>
+        <source>The files for Minecraft %1 could not be found, so no copy was made. Check the connection and try again.</source>
+        <translation>Minecraft %1의 파일을 찾지 못해 복사본을 만들지 않았습니다. 연결을 확인하고 다시 시도하세요.</translation>
+    </message>
 </context>
 </TS>

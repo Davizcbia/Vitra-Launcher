@@ -146,7 +146,8 @@ QString Component::getName()
 
 QString Component::getVersion()
 {
-    return m_cachedVersion;
+    // Before its metadata was ever loaded (a new or copied instance): the version that is asked for.
+    return m_cachedVersion.isEmpty() ? m_version : m_cachedVersion;
 }
 
 QString Component::getFilename()

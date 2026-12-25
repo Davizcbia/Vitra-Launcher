@@ -30,6 +30,7 @@
 #include "minecraft/VanillaInstanceCreationTask.h"
 #include "meta/Version.h"
 #include "ModrinthInstallTask.h"
+#include "BatchInstall.h"
 #include "ResourceUpdates.h"
 #include "PgTranslate.h"
 #include "MemoryOptimizer.h"
@@ -38,6 +39,7 @@
 #include "WorldBackups.h"
 #include "ForeignInstances.h"
 #include "HardwareInfo.h"
+#include "GraphicsPreference.h"
 #include <QCryptographicHash>
 #include <QSaveFile>
 #include "ModpackDrop.h"
@@ -66,6 +68,7 @@
 #include <qrencode.h>
 #include "minecraft/mod/tasks/LocalModParseTask.h"
 #include "InstanceImportTask.h"
+#include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
 #include "modplatform/flame/FlameModIndex.h"
 #include <QJsonObject>
@@ -73,6 +76,7 @@
 #include <QJsonArray>
 #include <QFile>
 #include <QPointer>
+#include "settings/Setting.h"
 #include "settings/SettingsObject.h"
 #include "InstanceList.h"
 #include "minecraft/MinecraftInstance.h"
@@ -101,6 +105,16 @@ class PrismBridge final : public QObject {
     Q_PROPERTY(QString editorLog READ editorLog NOTIFY editorLogChanged)
     Q_PROPERTY(bool installing READ installing NOTIFY changed)
     Q_PROPERTY(double installProgress READ installProgress NOTIFY changed)
+    // Several downloads for one instance at once (BatchInstall.h): the rows stay after its end.
+    Q_PROPERTY(QVariantList batchRows READ batchRows NOTIFY batchChanged)
+    Q_PROPERTY(bool batchRunning READ batchRunning NOTIFY batchChanged)
+    Q_PROPERTY(QString batchInstance READ batchInstance NOTIFY batchChanged)
+    Q_PROPERTY(bool batchWaits READ batchWaits NOTIFY batchChanged)
+    Q_PROPERTY(bool batchPlacing READ batchPlacing NOTIFY batchChanged)
+    Q_PROPERTY(QString batchMissing READ batchMissing NOTIFY batchChanged)
+    // What an instance's mods need for another version of the game (checkUpgrade): { game, busy, status, error,
+    // newer, fits, missing: [name], unknown: [name] }.
+    Q_PROPERTY(QVariantMap upgradeCheck READ upgradeCheck NOTIFY upgradeChanged)
     Q_PROPERTY(bool importingLocalPack READ importingLocalPack NOTIFY changed)
     Q_PROPERTY(bool canCancelInstall READ canCancelInstall NOTIFY changed)
     Q_PROPERTY(QVariantList savedAccounts READ savedAccounts NOTIFY changed)
@@ -808,7 +822,7 @@ public:
     }
     Q_INVOKABLE QString microsoftClientId()const{return m_app->getMSAClientID();}
     Q_INVOKABLE void setMicrosoftClientId(const QString &id){if(!QRegularExpression("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").match(id.trimmed()).hasMatch()){m_status=pgTr("Invalid Microsoft application client ID");emit changed();return;}m_app->settings()->set("MSAClientIDOverride",id.trimmed());m_status=pgTr("Microsoft client ID saved");refreshSoon();emit changed();}
-    bool installing()const{return m_savingMods || !m_installTask.isNull();}
+    bool installing()const{return m_savingMods || m_packLookup || !m_installTask.isNull();}
     double installProgress()const{return m_installProgress;}
     bool importingLocalPack()const{return m_importingLocalPack;}
     bool canCancelInstall()const{return m_installTask && m_installTask->canAbort();}
@@ -872,6 +886,165 @@ public:
         if(category=="Modpacks" && !parsed->fileName.endsWith(".mrpack",Qt::CaseInsensitive))return reject(pgTr("Select a Modrinth .mrpack release."));
         return installRelease(key,category,projectId,name,*parsed,slug,ModPlatform::ResourceProvider::MODRINTH,icon);
     }
+    // Mods, resource packs and shaders for one instance, each { category, provider, projectId, slug, name,
+    // icon, release }; release: the one the user chose, else the newest that fits. findFitting: read the
+    // jars and go back a version where two do not work together. addNeeded: with the mods they require.
+    Q_INVOKABLE bool installBatch(const QString &key,const QVariantList &items,bool findFitting,bool addNeeded){
+        if(installing())return false;
+        auto reject=[this](const QString &reason){m_status=reason;emit changed();return false;};
+        auto *instance=lookup(key);
+        if(!instance || instance->isRunning() || !instance->canLaunch())return reject(pgTr("Select a stopped, installed instance first."));
+        // Its files are being checked, backed up or brought back, or its loader is being changed.
+        if(m_busy.contains(key))return reject(pgTr("Instance is running or busy."));
+        auto *profile=instance->getPackProfile();
+        // See installRelease: the instance list never loads the profiles.
+        if(profile && (profile->rowCount()==0 || profile->getComponentVersion("net.minecraft").isEmpty()))
+            (void)profile->reload(Net::Mode::Offline);
+        const auto [game,loader]=gameAndLoader(instance);
+        if(game.isEmpty())return reject(pgTr("Select a stopped, installed instance first."));
+        QList<BatchInstallTask::Wanted> wanted;QString name;
+        for(const auto &value:items){
+            const auto item=value.toMap();const QString category=item.value("category").toString(),id=item.value("projectId").toString();
+            const bool curse=item.value("provider").toString()=="CurseForge";
+            BatchInstallTask::Wanted one;
+            one.pack=std::make_shared<ModPlatform::IndexedPack>();
+            // CurseForge ids are integers everywhere else (dependencies, metadata).
+            one.pack->addonId=curse?QVariant(id.toInt()):QVariant(id);one.pack->provider=curse?ModPlatform::ResourceProvider::FLAME:ModPlatform::ResourceProvider::MODRINTH;
+            one.pack->name=item.value("name").toString();one.pack->slug=item.value("slug").toString();one.pack->logoUrl=item.value("icon").toString();
+            if(one.pack->slug.isEmpty())one.pack->slug=id;
+            if(category=="Mods"){
+                if(loader.isEmpty())return reject(pgTr("This mod does not support the selected instance’s loader."));
+                one.folder=instance->loaderModList();one.pack->resourceType=ModPlatform::ResourceType::Mod;
+            }
+            else if(category=="Resource packs"){one.folder=instance->resourcePackList();one.pack->resourceType=ModPlatform::ResourceType::ResourcePack;}
+            else if(category=="Shaders"){one.folder=instance->shaderPackList();one.pack->resourceType=ModPlatform::ResourceType::ShaderPack;}
+            if(id.isEmpty() || !one.folder)return reject(pgTr("Unsupported project category."));
+            if(const auto raw=QJsonObject::fromVariantMap(item.value("release").toMap());!raw.isEmpty()){
+                auto parsed=curse?FlameMod::loadIndexedPackVersion(raw):Modrinth::loadIndexedPackVersion(raw);
+                if(!parsed || parsed->hash.isEmpty())return reject(pgTr("The selected release has invalid download metadata or no checksum."));
+                if(parsed->addonId.toString()!=id)return reject(pgTr("The selected release does not belong to this project."));
+                if(!parsed->mcVersion.contains(game))return reject(pgTr("This release supports Minecraft %1, but the instance is Minecraft %2.").arg(parsed->mcVersion.mid(0,6).join(", "),game));
+                one.version=*parsed;
+            }
+            wanted<<one;name=one.pack->name;
+        }
+        if(wanted.isEmpty())return false;
+        return startBatch(instance,key,wanted,findFitting,addNeeded,wanted.size()==1?name:pgTr("%1 items").arg(wanted.size()))!=nullptr;
+    }
+    QVariantList batchRows()const{return m_batchRows;}
+    QString batchInstance()const{return m_batchInstance;}
+    bool batchRunning()const{return !m_batch.isNull();}
+    bool batchWaits()const{return m_batch && m_batch->waitsForUser();}
+    QString batchMissing()const{return m_batchMissing;}
+    bool batchPlacing()const{return m_batch && !m_batch->canAbort();}
+    Q_INVOKABLE void skipBatchItem(const QString &key){if(m_batch)m_batch->skip(key);}
+    Q_INVOKABLE void installBatchAnyway(){if(m_batch)m_batch->installAnyway();}
+    Q_INVOKABLE QString batchPage(const QString &key)const{return m_batch?m_batch->page(key):QString();}
+    Q_INVOKABLE void clearBatch(){if(!m_batch){m_batchRows.clear();emit batchChanged();}}
+    // ---- Instance editor › Version: the mod loader: another version, or a first one ----
+    // The version is kept only when its files could be found; else the old one stays. The answer
+    // comes with loaderChanged; what is returned here stands in the way before that.
+    Q_INVOKABLE QString setLoaderVersion(const QString &key,const QString &name,const QString &version){
+        auto *instance=lookup(key);
+        if(!instance)return pgTr("Instance unavailable");
+        if(instance->isRunning() || installing() || m_busy.contains(key))return pgTr("Close the game and finish installations first.");
+        auto *profile=instance->getPackProfile();
+        if(profile && (profile->rowCount()==0 || profile->getComponentVersion("net.minecraft").isEmpty()))
+            (void)profile->reload(Net::Mode::Offline);
+        const QString there=gameAndLoader(instance).second,loader=there.isEmpty()?name:there,uid=loaderComponents().value(loader);
+        if(!profile || uid.isEmpty())return pgTr("Instance unavailable");
+        const auto component=profile->getComponent(uid);
+        if(component && component->isCustom())return pgTr("This instance’s loader was changed by hand and cannot be updated.");
+        const QString old=component?component->getVersion():QString();
+        if(version.isEmpty())return {};
+        if(version==old){emit loaderChanged(key,loader,old,true,{});return {};}
+        m_busy.insert(key);
+        profile->setComponentVersion(uid,version);
+        profile->resolve(Net::Mode::Online);
+        QPointer<PackProfile> guard(profile);
+        const auto end=[this,key,loader,uid,old,version,guard](bool good,const QString &reason){
+            m_busy.remove(key);
+            if(guard){
+                if(!good){if(old.isEmpty())guard->remove(uid);else guard->setComponentVersion(uid,old);}
+                guard->saveNow();
+                // After this answer the profile lets go of its task; the old version is made whole again then.
+                if(!good)QTimer::singleShot(0,this,[guard]{if(guard && !guard->getCurrentTask())guard->resolve(Net::Mode::Offline);});
+            }
+            refresh();refreshEditor();emit changed();
+            emit loaderChanged(key,loader,good?version:old,good,reason);
+        };
+        const auto task=profile->getCurrentTask();
+        // At its end already: everything was known. Wishes that go against each other are noted on the component.
+        if(!task){const auto now=profile->getComponent(uid);const bool good=now && now->getProblemSeverity()!=ProblemSeverity::Error;end(good,good?QString():pgTr("The versions do not go together."));return {};}
+        connect(task.get(),&Task::succeeded,this,[end]{end(true,{});});
+        connect(task.get(),&Task::failed,this,[end](const QString &reason){end(false,reason);});
+        connect(task.get(),&Task::aborted,this,[end]{end(false,{});});
+        return {};
+    }
+    // ---- Instance editor › Version › another version of the game ----
+    // The instance stays as it is: a copy of it gets the new version, its mods the releases for that
+    // one, and what has none is switched off there.
+    QVariantMap upgradeCheck()const{return m_upgrade;}
+    Q_INVOKABLE void checkUpgrade(const QString &key,const QString &game){
+        dropUpgrade();
+        auto *instance=lookup(key);if(!instance || game.isEmpty())return;
+        m_upgrade={{"key",key},{"game",game},{"busy",true},{"status",pgTr("Reading installed files…")}};emit upgradeChanged();
+        const auto end=[this](const ResourceUpdateCheck::Result &result){
+            const auto names=[](const QVariantList &rows){QStringList out;for(const auto &row:rows)out<<row.toMap().value("name").toString();out.sort(Qt::CaseInsensitive);return out;};
+            m_upgradeResult=result;m_upgrade["busy"]=false;m_upgrade["status"]=QString();m_upgrade["error"]=result.error;m_upgrade["newer"]=int(result.updates.size());
+            m_upgrade["fits"]=result.fits;m_upgrade["missing"]=names(result.missing);m_upgrade["unknown"]=names(result.unknown);emit upgradeChanged();
+        };
+        if(gameAndLoader(instance).second.isEmpty() || QDir(instance->modsRoot()).entryList({"*.jar"},QDir::Files).isEmpty()){end({});return;}
+        if(m_updateChecking){ResourceUpdateCheck::Result busy;busy.error=pgTr("Another check for updates is still running.");end(busy);return;}
+        m_upgradeCheck=new ResourceUpdateCheck(instance,instance->loaderModList(),true,!m_app->getFlameAPIKey().isEmpty(),this);
+        m_upgradeCheck->forGame(game);
+        m_upgradeCheck->onStatus=[this]{if(m_upgradeCheck){m_upgrade["status"]=m_upgradeCheck->status();emit upgradeChanged();}};
+        QPointer<ResourceUpdateCheck> check=m_upgradeCheck;
+        m_upgradeCheck->start([this,check,end](const ResourceUpdateCheck::Result &result){
+            if(!check || check!=m_upgradeCheck)return;
+            // Taken now: once the folder is watched again, the check's own list of files is out of date.
+            QList<int> all;for(int i=0;i<result.updates.size();++i)all<<i;
+            m_upgradeMods=check->chosen(all);
+            m_upgradeCheck=nullptr;check->resumeWatching();check->deleteLater();
+            end(result);
+        });
+    }
+    Q_INVOKABLE void dropUpgrade(){
+        if(auto check=std::exchange(m_upgradeCheck,nullptr)){check->abort();check->resumeWatching();check->deleteLater();}
+        m_upgradeResult={};m_upgradeMods.clear();if(!m_upgrade.isEmpty()){m_upgrade.clear();emit upgradeChanged();}
+    }
+    // After checkUpgrade. Empty: it has begun; upgradeEnded tells of the copy.
+    Q_INVOKABLE QString upgradeInstance(const QString &key,const QString &loaderVersion,bool findFitting,bool addNeeded){
+        auto *instance=lookup(key);const QString game=m_upgrade.value("game").toString();
+        if(!instance || m_upgrade.value("key").toString()!=key || m_upgrade.value("busy").toBool() || game.isEmpty())return pgTr("Instance unavailable");
+        if(instance->isRunning() || installing() || m_busy.contains(key))return pgTr("Close the game and finish installations first.");
+        const auto [oldGame,loader]=gameAndLoader(instance);const QString uid=loaderComponents().value(loader);
+        for(const auto &part:QStringList{"net.minecraft",uid})
+            if(!part.isEmpty() && QFileInfo::exists(QDir(instance->instanceRoot()).filePath("patches/"+part+".json")))return pgTr("This instance’s version was changed by hand and cannot be updated.");
+        if(!uid.isEmpty() && loaderVersion.isEmpty())return pgTr("%1 has no version for Minecraft %2 yet.").arg(loader,game);
+        auto plan=std::make_shared<Upgrade>();plan->game=game;plan->uid=uid;plan->loaderVersion=loaderVersion;plan->fit=findFitting;plan->needed=addNeeded;
+        plan->mods=m_upgradeMods;
+        for(const auto &one:plan->mods)if(one.pack->logoUrl.isEmpty())one.pack->logoUrl=modIcon(instance->modsRoot(),one.fileName);
+        for(const auto &rows:{m_upgradeResult.missing,m_upgradeResult.unknown})for(const auto &row:rows)plan->off<<row.toMap().value("fileName").toString();
+        dropUpgrade();
+        QStringList names;QSet<QString> before;
+        for(int i=0;i<m_app->instances()->count();++i){auto *one=m_app->instances()->at(i);names<<one->name();before.insert(one->id());}
+        QString name=instance->name();
+        name=!oldGame.isEmpty() && name.contains(oldGame)?name.replace(oldGame,game):name+" ("+game+')';
+        const QString plain=name;for(int n=2;names.contains(name);++n)name=plain+QStringLiteral(" %1").arg(n);
+        InstanceCopyPrefs prefs;prefs.enableKeepPlaytime(false);
+        auto *copy=new InstanceCopyTask(instance,prefs);copy->setName(name);copy->setIcon(instance->iconKey());
+        auto *task=m_app->instances()->wrapInstanceTask(copy);
+        m_busy.insert(key); // Its files must stay as they are until they are copied.
+        connect(task,&Task::finished,this,[this,key,task,before,plan]{
+            m_busy.remove(key);
+            if(!task->wasSuccessful()){emit upgradeEnded(QString(),false,task->failReason());return;}
+            QString made;for(int i=0;i<m_app->instances()->count();++i)if(const auto id=m_app->instances()->at(i)->id();!before.contains(id))made="prism:"+id;
+            // The install slot is kept from here to the end.
+            m_savingMods=true;QTimer::singleShot(0,this,[this,made,plan]{upgradeCopy(made,plan);});
+        });
+        return runInstall(task)?QString():m_status;
+    }
     // The key is compiled in (or set in core settings); empty disables CurseForge.
     Q_INVOKABLE QString curseForgeKey()const{return m_app->getFlameAPIKey();}
     Q_INVOKABLE bool installCurseForge(const QString &key,const QString &category,const QString &projectId,
@@ -884,11 +1057,27 @@ public:
         auto parsed=FlameMod::loadIndexedPackVersion(raw);
         if(!parsed)return reject(pgTr("The selected release has invalid download metadata."));
         if(parsed->downloadUrl.isEmpty()) {
-            // The author has disabled third-party downloads for this file.
-            static const QMap<QString,QString> sections{{"Mods","mc-mods"},{"Resource packs","texture-packs"},{"Shaders","shaders"},{"Modpacks","modpacks"}};
-            QDesktopServices::openUrl(QUrl(QString("https://www.curseforge.com/minecraft/%1/%2/files/%3")
-                .arg(sections.value(category,"mc-mods"),slug.isEmpty()?projectId:slug,parsed->fileId.toString())));
-            return reject(pgTr("The author only allows this file to be downloaded from CurseForge. Opened its page in your browser."));
+            // The author has turned off downloads by other programs. Often the very same file is on
+            // Modrinth, put there by the author (BatchInstall.h does this for everything but modpacks).
+            if(m_packLookup)return false;
+            if(!release.contains("elsewhere") && parsed->hashType=="sha1"){
+                auto [task,response]=ModrinthAPI::currentVersions({parsed->hash},"sha1");
+                m_status=pgTr("Looking for versions…");emit changed();
+                m_packLookup=task;
+                connect(task.get(),&Task::finished,this,[this,response,hash=parsed->hash,key,category,projectId,name,release,slug,icon]{
+                    auto found=release;found["elsewhere"]=true;
+                    for(const auto &file:QJsonDocument::fromJson(*response).object().value(hash).toObject().value("files").toArray())
+                        if(file.toObject().value("hashes").toObject().value("sha1").toString().compare(hash,Qt::CaseInsensitive)==0)found["downloadUrl"]=file.toObject().value("url").toString();
+                    QTimer::singleShot(0,this,[=,this]{
+                        m_packLookup.reset();
+                        if(!installCurseForge(key,category,projectId,name,found,slug,icon) && !m_status.isEmpty())emit notice(name,m_status,false);
+                    });
+                });
+                task->start();return true;
+            }
+            m_status.clear();emit changed();
+            emit packBlocked(name,QString("https://www.curseforge.com/minecraft/modpacks/%1/download/%2").arg(slug.isEmpty()?projectId:slug,parsed->fileId.toString()));
+            return false;
         }
         if(!ModrinthInstallTask::validFile(*parsed))
             return reject(pgTr("The selected release has invalid download metadata or no checksum."));
@@ -1137,7 +1326,8 @@ public:
     Q_INVOKABLE void cancelEditorUpdateCheck(){if(m_updateCheck && m_updateChecking)m_updateCheck->abort();}
     // Closing the list without updating.
     Q_INVOKABLE void dismissEditorUpdates(){if(m_updateChecking)return;dropUpdateCheck();m_resourceUpdates.clear();m_updateStatus.clear();emit resourceUpdatesChanged();}
-    Q_INVOKABLE bool applyEditorUpdates(const QVariantList &indices) {
+    // findFitting: an update that does not go with the other mods is taken in an earlier version, or not at all.
+    Q_INVOKABLE bool applyEditorUpdates(const QVariantList &indices,bool findFitting,bool addNeeded) {
         if(!m_updateCheck || m_updateChecking || installing())return false;
         auto *instance=editableInstance(m_updateKey);if(!instance)return false;
         QList<int> chosen;for(const auto &value:indices)chosen<<value.toInt();
@@ -1152,7 +1342,7 @@ public:
         // slot is taken from here on.
         m_savingMods=true;m_installInstance=key;m_installProgress=0;m_status=pgTr("Preparing installation…");emit changed();
         auto set=std::make_shared<QString>();
-        inBackground([set,root,bucket,folder,files]{*set=ModRollback::begin(root,bucket,folder,files);},[this,set,key,folder,check,chosen]{
+        inBackground([set,root,bucket,folder,files]{*set=ModRollback::begin(root,bucket,folder,files);},[this,set,key,bucket,folder,check,chosen,findFitting,addNeeded]{
             m_savingMods=false;
             auto release=[check]{if(check){check->resumeWatching();check->deleteLater();}};
             if(!check || !lookup(key) || set->isEmpty()) {
@@ -1160,13 +1350,21 @@ public:
                 m_status=pgTr("The update was not started: the current versions could not be saved first.");emit changed();emit notice(pgTr("Updates"),m_status,false);
                 return;
             }
-            auto *task=check->downloads(chosen);
-            connect(task,&Task::finished,this,[this,release,set,key,folder]{
+            auto *instance=lookup(key);auto *model=editorResourceModel(instance,bucket);
+            QList<BatchInstallTask::Wanted> wanted;
+            for(const auto &one:check->chosen(chosen)){
+                one.pack->resourceType=bucket=="mods"?ModPlatform::ResourceType::Mod:bucket=="shaderPacks"?ModPlatform::ResourceType::ShaderPack:ModPlatform::ResourceType::ResourcePack;
+                // No address of a picture is asked for with updates: the one from the file.
+                if(one.pack->logoUrl.isEmpty())one.pack->logoUrl=modIcon(folder,one.fileName);
+                wanted<<BatchInstallTask::Wanted{one.pack,model,one.version,false,one.installed};
+            }
+            auto *task=startBatch(instance,key,wanted,findFitting && bucket=="mods",addNeeded,wanted.size()==1?pgTr("Updated 1 file"):pgTr("Updated %1 files").arg(wanted.size()));
+            const auto end=[this,release,set,key,folder]{
                 release();
                 // Also after a failure or a cancel: some of the files have been replaced by then.
                 finishUpdate(key,*set,folder);
-            },Qt::SingleShotConnection);
-            runInstall(task,(chosen.size()==1?pgTr("Updated 1 file"):pgTr("Updated %1 files").arg(chosen.size())));
+            };
+            if(task->isRunning())connect(task,&Task::finished,this,end,Qt::SingleShotConnection);else end();
         });
         return true;
     }
@@ -1248,15 +1446,21 @@ public:
     // Read/write a registered global setting by key (JvmArgs, PreLaunchCommand,
     // MinecraftWinWidth, UseDiscreteGpu, CustomVersionType, …). Unknown keys
     // are ignored rather than created.
-    Q_INVOKABLE QVariant coreSetting(const QString &key)const{auto settings=m_app->settings();return settings->contains(key)?settings->get(key):QVariant();}
+    Q_INVOKABLE QVariant coreSetting(const QString &key)const{
+        auto settings=m_app->settings();const auto setting=settings->getSetting(key);if(!setting)return {};
+        // Read from the file, "false" is a text, and a text counts as true in QML.
+        const QVariant value=setting->get();return setting->defValue().typeId()==QMetaType::Bool?QVariant(value.toBool()):value;
+    }
     Q_INVOKABLE void setCoreSetting(const QString &key,const QVariant &value){
         auto settings=m_app->settings();if(!settings->contains(key))return;
         // Default options.txt: turning it on or choosing another file replaces every instance's options once more.
         const bool renew=(key=="DefaultOptionsEnabled" && value.toBool() && !settings->get(key).toBool())
                          || (key=="DefaultOptionsFile" && value.toString()!=settings->get(key).toString());
         settings->set(key,value);
+        if(key=="UseDiscreteGpu")GraphicsPreference::changed(value.toBool());
         if(renew)settings->set("DefaultOptionsStamp",QUuid::createUuid().toString(QUuid::WithoutBraces));
     }
+    Q_INVOKABLE bool startedOnDiscreteGraphics()const{return GraphicsPreference::atStart();}
     Q_INVOKABLE QString localFilePath(const QUrl &url)const{return url.toLocalFile();}
     // ---- Settings page: storage ----
     // A folder setting ("InstanceDir", "JavaDir") as a full path; relative ones are under the data folder.
@@ -1608,6 +1812,13 @@ signals:
     void dialogOpenChanged();
     // Something the user asked for has been downloaded: its name.
     void downloadCompleted(const QString &name);
+    void batchChanged();
+    void upgradeChanged();
+    // The copy, or none; good: `text` has the mods that are switched off there, a line each; else what went wrong.
+    void upgradeEnded(const QString &key,bool good,const QString &text);
+    // A modpack its author allows on the website only.
+    void packBlocked(const QString &name,const QString &page);
+    void loaderChanged(const QString &key,const QString &loader,const QString &version,bool good,const QString &reason);
     void updateStateChanged();
 private:
     bool m_testingSources=false;QVariantMap m_sourceSpeeds;
@@ -1631,6 +1842,7 @@ private:
         for(const auto &name:root.entryList(QDir::Dirs|QDir::NoDotAndDotDot))if(QFileInfo::exists(root.filePath(name+"/instance.cfg")))return true;
         return false;
     }
+    QString modIcon(const QString &folder,const QString &name)const{return m_modDisplayCache.value(modCacheKey(QFileInfo(QDir(folder).filePath(name)))).value("icon").toString();}
     static QString modCacheKey(const QFileInfo &file){return file.absoluteFilePath()+":"+QString::number(file.size())+":"+QString::number(file.lastModified().toMSecsSinceEpoch());}
     void parseMod(const QFileInfo &file){
         QVariantMap info;Mod mod(file);
@@ -1731,6 +1943,93 @@ private:
         connect(task,&Task::aborted,this,[this,task]{m_installTask=nullptr;m_installInstance.clear();m_pendingArtwork=QUrl();m_pendingArtworkPack.clear();m_status=pgTr("Installation cancelled");failSharedInstance(m_status);emit changed();task->deleteLater();});
         m_status=pgTr("Preparing installation…");emit changed();task->start();return true;
     }
+    BatchInstallTask *startBatch(MinecraftInstance *instance,const QString &key,const QList<BatchInstallTask::Wanted> &wanted,bool findFitting,bool addNeeded,const QString &what){
+        const auto versions=componentVersions(instance);const auto [game,loader]=gameAndLoader(instance);
+        QMap<QString,QString> fixed{{"minecraft",game}};
+        static const QMap<QString,QString> ids{{"Fabric","fabricloader"},{"Quilt","quilt_loader"},{"Forge","forge"},{"NeoForge","neoforge"}};
+        if(ids.contains(loader))fixed.insert(ids.value(loader),versions.value(loaderComponents().value(loader)));
+        auto *task=new BatchInstallTask(instance,wanted,loader,fixed,findFitting,addNeeded);
+        m_batch=task;m_installInstance=key;m_batchInstance=key;
+        connect(task,&BatchInstallTask::rowsChanged,this,[this,task]{if(m_batch==task)m_batchRows=task->rows();emit batchChanged();});
+        connect(task,&Task::finished,this,[this,task]{if(m_batch==task){m_batchRows=task->rows();m_batchMissing=task->missing();m_batch=nullptr;}emit batchChanged();});
+        m_batchMissing.clear();m_batchRows=task->rows();emit batchChanged();
+        runInstall(task,what);return task;
+    }
+    struct Upgrade {QString game,uid,loaderVersion;bool fit=true,needed=true;QList<ResourceUpdateCheck::Chosen> mods;QStringList off;};
+    // Switches off jars of the copy that the new version of the game would not load. One that says itself
+    // that it runs there stays.
+    static QStringList switchOff(const QString &folder,const QStringList &files,const QString &game,const QString &loader){
+        QStringList done;
+        for(const auto &name:files){
+            const QString path=QDir(folder).filePath(name);if(name.isEmpty() || !QFileInfo(path).isFile())continue;
+            const auto jar=ModScan::readJar(QFileInfo(path));const QString kind=ModScan::activeKind(loader,jar);bool runs=false;
+            for(const auto &need:jar.needs.value(kind))
+                if(need.id=="minecraft" && !need.breaks && !need.ranges.isEmpty())
+                    runs=ModVersions::fits(need.ranges,game,kind=="forge" || kind=="neoforge"?ModVersions::Style::Maven:ModVersions::Style::Fabric)==ModVersions::Fit::Yes;
+            if(!runs && QFile::rename(path,path+".disabled"))done<<jar.name;
+        }
+        return done;
+    }
+    void upgradeCopy(const QString &key,const std::shared_ptr<Upgrade> &plan){
+        const auto end=[this,key](bool good,const QString &text){m_savingMods=false;refresh();emit changed();emit upgradeEnded(key,good,text);};
+        auto *instance=lookup(key);auto *profile=instance?instance->getPackProfile():nullptr;
+        if(!profile){end(false,pgTr("Instance unavailable"));return;}
+        // The list of components as a new instance has it: what they require is worked out again.
+        QFile file(QDir(instance->instanceRoot()).filePath("mmc-pack.json"));
+        if(!file.open(QIODevice::ReadOnly)){end(false,file.errorString());return;}
+        auto pack=QJsonDocument::fromJson(file.readAll()).object();file.close();QJsonArray parts;
+        for(const auto &value:pack.value("components").toArray()){
+            const auto part=value.toObject();const QString uid=part.value("uid").toString();
+            if(uid=="net.minecraft")parts<<QJsonObject{{"uid",uid},{"version",plan->game},{"important",true}};
+            else if(uid==plan->uid)parts<<QJsonObject{{"uid",uid},{"version",plan->loaderVersion}};
+            else if(!part.value("dependencyOnly").toBool())parts<<part;
+        }
+        pack["components"]=parts;QSaveFile out(file.fileName());
+        if(!out.open(QIODevice::WriteOnly) || out.write(QJsonDocument(pack).toJson())<0 || !out.commit()){end(false,out.errorString());return;}
+        auto *settings=instance->settings();
+        if(m_app->settings()->get("AutomaticJavaSwitch").toBool() && settings->get("AutomaticJava").toBool() && settings->get("OverrideJavaLocation").toBool()){
+            settings->set("OverrideJavaLocation",false);settings->set("JavaPath",QString());
+        }
+        (void)profile->reload(Net::Mode::Online);
+        const QString folder=instance->modsRoot();
+        const auto mods=[this,key,plan,folder,end](bool found){
+            auto *instance=lookup(key);if(!instance){end(false,pgTr("Instance unavailable"));return;}
+            if(!found){
+                // Neither the old one nor the new one: away with the copy made a moment ago.
+                m_app->instances()->trashInstance(instance->id());
+                m_savingMods=false;m_status.clear();refresh();emit changed();
+                emit upgradeEnded(QString(),false,pgTr("The files for Minecraft %1 could not be found, so no copy was made. Check the connection and try again.").arg(plan->game));
+                return;
+            }
+            const QString loader=gameAndLoader(instance).second;
+            QStringList off=switchOff(folder,plan->off,plan->game,loader);
+            QList<BatchInstallTask::Wanted> wanted;QHash<QString,QString> files;
+            for(const auto &one:plan->mods){
+                one.pack->resourceType=ModPlatform::ResourceType::Mod;files.insert(BatchInstallTask::keyOf(*one.pack),one.fileName);
+                // The installed one is for the old version of the game: no way back.
+                wanted<<BatchInstallTask::Wanted{one.pack,instance->loaderModList(),one.version,false,{}};
+            }
+            m_savingMods=false;
+            const auto tell=[this,key,plan,folder,loader,files,end](QStringList off){
+                // What did not get its new version is still there for the old one.
+                QStringList left;for(auto it=files.begin();it!=files.end();++it)left<<it.value();
+                for(const auto &row:m_batchRows)if(row.toMap().value("phase")=="done")left.removeAll(files.value(row.toMap().value("key").toString()));
+                off<<switchOff(folder,left,plan->game,loader);off.removeDuplicates();off.sort(Qt::CaseInsensitive);
+                if(!off.isEmpty()){
+                    if(!m_batchMissing.isEmpty())m_batchMissing+='\n';
+                    m_batchMissing+=pgTr("Switched off, without a version for Minecraft %1: %2").arg(plan->game,off.join(", "));emit batchChanged();
+                }
+                end(true,off.join(", "));
+            };
+            if(wanted.isEmpty()){tell(off);return;}
+            auto *task=startBatch(instance,key,wanted,plan->fit,plan->needed,{});
+            if(task->isRunning())connect(task,&Task::finished,this,[this,tell,off]{QTimer::singleShot(0,this,[tell,off]{tell(off);});},Qt::SingleShotConnection);else tell(off);
+        };
+        if(const auto task=profile->getCurrentTask()){
+            m_status=pgTr("Preparing Minecraft %1…").arg(plan->game);emit changed();
+            connect(task.get(),&Task::finished,this,[this,raw=task.get(),mods]{const bool found=raw->wasSuccessful();QTimer::singleShot(0,this,[mods,found]{mods(found);});});
+        } else mods(true);
+    }
     // The next instance waiting to be copied (duplicateInstances).
     // Told as notices: the Launch page does not show the status.
     void copyNext(bool first=false){
@@ -1791,6 +2090,8 @@ private:
     QPointer<ResourceUpdateCheck> m_updateCheck;bool m_updateChecking=false;QString m_updateKey,m_updateBucket,m_updateStatus;QVariantList m_resourceUpdates;
     void dropUpdateCheck(){if(m_updateCheck){m_updateCheck->abort();m_updateCheck->resumeWatching();m_updateCheck->deleteLater();m_updateCheck=nullptr;}m_updateChecking=false;}
     bool m_savingMods=false;
+    Task::Ptr m_packLookup;QVariantMap m_upgrade;QPointer<ResourceUpdateCheck> m_upgradeCheck;ResourceUpdateCheck::Result m_upgradeResult;QList<ResourceUpdateCheck::Chosen> m_upgradeMods;
+    QPointer<BatchInstallTask> m_batch;QVariantList m_batchRows;QString m_batchMissing,m_batchInstance;
     QPointer<Task> m_installTask;double m_installProgress=0;
     QPointer<Task> m_fontTask;double m_fontProgress=0;QString m_fontError;
     bool m_importingLocalPack=false,m_dialogOpen=false;

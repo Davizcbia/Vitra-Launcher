@@ -9,6 +9,7 @@ LazySheet {
     width: Math.min(780,appRoot.width-48)
     height: Math.min(appRoot.height-48, contentItem.implicitHeight)
     padding: 0
+    background: Item {} // Its own, which the bars blur with the gallery.
     popupType: Popup.Item; closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     property string selectedId: ""
     // Only while the sheet is open: the gallery decodes every theme's wallpaper.
@@ -25,14 +26,14 @@ LazySheet {
         implicitHeight: themeSheetHeader.height + 16 + themeGallery.implicitHeight + themeSheetFooter.height
         function begin() { themeLibraryScroll.contentY = -themeLibraryScroll.topMargin }
         layer.enabled: true; layer.smooth: true
-        layer.effect: ContinuousClip { radius: 24; rimWidth: appRoot.customWindowChrome ? 1 : 0; rimColor: appRoot.darkMode ? "#1FFFFFFF" : "#14000000" }
+        layer.effect: ContinuousClip { radius: 30; rimWidth: appRoot.customWindowChrome ? 1 : 0; rimColor: appRoot.darkMode ? "#1FFFFFFF" : "#14000000" }
         // What the bars blur.
         Item {
             anchors.fill: parent
             Item {
                 id: themeSheetScene
                 anchors.fill: parent
-                Rectangle { anchors.fill: parent; color: appRoot.popupSurface; visible: appRoot.customWindowChrome }
+                FrostPanel { anchors.fill: parent; visible: appRoot.customWindowChrome; radius: 30 }
                 Flickable {
                     id: themeLibraryScroll
                     anchors.fill: parent

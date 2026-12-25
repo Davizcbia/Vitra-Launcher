@@ -39,6 +39,8 @@ void FlameCheckUpdate::executeTask()
     setStatus(tr("Preparing resources for CurseForge..."));
 
     auto* netJob = new NetJob("Get latest versions", APPLICATION->network());
+    netJob->setAskRetry(false);
+    connect(netJob, &Task::failed, this, [this] { m_unreachable = true; });
     connect(netJob, &Task::finished, this, &FlameCheckUpdate::collectBlockedMods);
 
     connect(netJob, &Task::progress, this, &FlameCheckUpdate::setProgress);

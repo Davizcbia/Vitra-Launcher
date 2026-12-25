@@ -109,7 +109,10 @@ void ModrinthCheckUpdate::getUpdateModsForLoader(std::optional<ModPlatform::ModL
 
     connect(job.get(), &Task::succeeded, this, [this, response, loader] { checkVersionsResponse(response, loader); });
 
-    connect(job.get(), &Task::failed, this, &ModrinthCheckUpdate::checkNextLoader);
+    connect(job.get(), &Task::failed, this, [this] {
+        m_unreachable = true;
+        checkNextLoader();
+    });
 
     m_job = job;
     job->start();

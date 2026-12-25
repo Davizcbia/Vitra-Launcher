@@ -37,11 +37,7 @@ Popup {
         shown = false
         if (checking) prismBridge.cancelEditorUpdateCheck(); else prismBridge.dismissEditorUpdates()
     }
-    background: Rectangle {
-        radius: 24
-        color: appRoot.darkMode ? "#2B2B2B" : "#F6F6F6"
-        border.width: 1; border.color: appRoot.hairline
-    }
+    background: SheetBackground {}
     // Built as it opens: few sessions need it.
     property bool shown: false
     onAboutToShow: shown = true
@@ -126,7 +122,7 @@ Popup {
                     text: appRoot.tr("Update selected (%1)").replace("%1", resourceUpdatePopup.chosen.length)
                     onClicked: {
                         var chosen = resourceUpdatePopup.chosen.slice()
-                        if (prismBridge.applyEditorUpdates(chosen)) resourceUpdatePopup.close()
+                        if (prismBridge.applyEditorUpdates(chosen, appRoot.fitDownloads, appRoot.addRequiredMods)) { resourceUpdatePopup.close(); basket.follow() }
                     }
                 }
             }

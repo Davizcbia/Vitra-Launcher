@@ -391,20 +391,13 @@ QtObject {
             else show({ text: curse ? Logic.curseForgeDescription(data && data.data) : Logic.modrinthDescription(data && data.changelog), error: "" })
         })
     }
-    // One-tap download: the release of entry that fits the instance best, or null.
-    function findRelease(entry, loader, game, done) {
-        var curse = entry.provider === "CurseForge"
-        var url = curse ? Logic.curseForgeFilesUrl(curseForgeBase, entry.projectId, entry.category, loader, game)
-                        : Logic.modrinthVersionsUrl(modrinthBase, entry.projectId, entry.category, loader, game)
-        request("quick", url, function(error, data) {
-            if (error) { done(error, null); return }
-            var best = null
-            try { best = Logic.bestRelease(Logic.projectRows(curse ? Logic.curseForgeVersions(data) : data, game, loader, entry.category)) }
-            catch (e) { done(tr("Could not read versions: ") + e.message, null); return }
-            done("", best)
+    // The versions of a mod loader for one Minecraft version, newest first.
+    function loadLoaderVersions(channel, loader, game, done) {
+        request("loader " + channel, metadataBase + "/" + Logic.components[loader] + "/index.json", function(error, data) {
+            if (error) { done(error, []); return }
+            try { done("", Logic.loaderRows(data, loader, game)) } catch (e) { done(tr("Could not read versions: ") + e.message, []) }
         })
     }
-    function dropFind() { cancel("quick") }
     // A new query: its results take the place of the ones shown when they arrive.
     function keepCatalogue() {
         cancel("catalogue"); catalogueBusy = false; catalogueError = ""; stale = catalogue.length > 0

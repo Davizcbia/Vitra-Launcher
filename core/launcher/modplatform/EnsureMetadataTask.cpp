@@ -137,6 +137,7 @@ void EnsureMetadataTask::executeTask()
         emitSucceeded();
     };
 
+    connect(versionTask.get(), &Task::failed, this, [this] { m_unreachable = true; });
     connect(versionTask.get(), &Task::finished, this, [this, invalidadeLeftover] {
         Task::Ptr projectTask;
 

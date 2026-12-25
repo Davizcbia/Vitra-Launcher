@@ -147,6 +147,7 @@ QString createFacets(const ResourceAPI::SearchArgs& args)
 std::pair<Task::Ptr, QByteArray*> ModrinthAPI::currentVersion(const QString& hash, const QString& hashFormat)
 {
     auto netJob = makeShared<NetJob>(QString("Modrinth::GetCurrentVersion"), APPLICATION->network());
+    netJob->setAskRetry(false);
 
     auto [action, response] =
         Net::ApiRequest::makeByteArray(QString(BuildConfig.MODRINTH_PROD_URL + "/version_file/%1?algorithm=%2").arg(hash, hashFormat));
@@ -190,6 +191,7 @@ std::pair<Task::Ptr, QByteArray*> ModrinthAPI::latestVersion(const QString& hash
                                                              std::optional<std::vector<ModPlatform::IndexedVersionType>> releaseTypes) const
 {
     auto netJob = makeShared<NetJob>(QString("Modrinth::GetLatestVersion"), APPLICATION->network());
+    netJob->setAskRetry(false);
 
     QJsonObject bodyObj;
 
@@ -225,6 +227,7 @@ std::pair<Task::Ptr, QByteArray*> ModrinthAPI::latestVersions(
     std::optional<std::vector<ModPlatform::IndexedVersionType>> releaseTypes) const
 {
     auto netJob = makeShared<NetJob>(QString("Modrinth::GetLatestVersions"), APPLICATION->network());
+    netJob->setAskRetry(false);
 
     QJsonObject bodyObj;
 
@@ -256,6 +259,7 @@ std::pair<Task::Ptr, QByteArray*> ModrinthAPI::latestVersions(
 std::pair<Task::Ptr, QByteArray*> ModrinthAPI::getProjects(QStringList addonIds) const
 {
     auto netJob = makeShared<NetJob>(QString("Modrinth::GetProjects"), APPLICATION->network());
+    netJob->setAskRetry(false);
     auto searchUrl = getMultipleModInfoURL(addonIds);
 
     auto [action, response] = Net::ApiRequest::makeByteArray(QUrl(searchUrl));
@@ -358,6 +362,7 @@ QUrl ModrinthAPI::searchProjectsURL(const SearchArgs& args)
 std::pair<Task::Ptr, QByteArray*> ModrinthAPI::getModCategories() const
 {
     auto netJob = makeShared<NetJob>(QString("Modrinth::GetCategories"), APPLICATION->network());
+    netJob->setAskRetry(false);
     auto [action, response] = Net::ApiRequest::makeByteArray(QUrl(BuildConfig.MODRINTH_PROD_URL + "/tag/category"));
     netJob->addNetAction(action);
     QObject::connect(netJob.get(), &Task::failed, netJob.get(),

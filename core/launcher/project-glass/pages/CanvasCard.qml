@@ -101,73 +101,85 @@ GlassPane {
                 color: Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, (appRoot.darkMode ? 0.6 : 0.45) * Math.max(0.35, instanceCard.lift))
                 opacity: instanceCard.opacity
             }
-            Item {
-                id: glowSource
-                x: -instanceCard.glowMargin; y: -instanceCard.glowMargin
-                width: instanceCard.width + 2 * instanceCard.glowMargin; height: instanceCard.height + 2 * instanceCard.glowMargin
-                // Kept off the screen by glowPicture.hideSource: inside a hidden item the
-                // artwork's own layer would not be drawn.
-                visible: instanceCard.glowing
-                Item {
-                    anchors.fill: parent; anchors.margins: instanceCard.glowMargin
-                    Rectangle {
-                        anchors.fill: parent; radius: instanceCard.radius
-                        color: !instanceCard.defaultArtwork ? "transparent" : instanceCard.iconFill !== "" ? instanceCard.iconBase
-                               : instanceCard.artworkTint.a > 0.99 ? instanceCard.artworkTint
-                               : Qt.tint("#1F1F1F", Qt.rgba(instanceCard.artworkTint.r, instanceCard.artworkTint.g, instanceCard.artworkTint.b, 0.6))
-                    }
-                    Image {
-                        readonly property real iconSize: Math.min(parent.width, parent.height) * 0.55
-                        x: (parent.width - iconSize) / 2; y: 10
-                        width: iconSize; height: iconSize
-                        visible: instanceCard.defaultArtwork
-                        source: instanceCard.glowing && instanceCard.defaultArtwork ? appRoot.defaultCardArt(instanceCard.modelData) : ""
-                        sourceSize: Qt.size(96, 96)
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true
-                    }
-                    // Custom pictures glow as placed on the card, and in its shape: with
-                    // the picture's square corners the glow had them too.
-                    CardArtwork {
-                        anchors.fill: parent
-                        layer.enabled: !instanceCard.defaultArtwork; layer.smooth: true
-                        layer.effect: ContinuousClip { radius: instanceCard.radius }
-                        visible: !instanceCard.defaultArtwork
-                        source: instanceCard.glowing && !instanceCard.defaultArtwork ? instanceCard.modelData.background : ""
-                        placement: instanceCard.modelData.backgroundPlacement || ({})
-                        edge: 96
-                    }
-                }
-            }
-            ShaderEffectSource { id: glowPicture; sourceItem: instanceCard.glowing ? glowSource : null; hideSource: true; visible: false }
-            // How much of the glow is left: all of it to 12 pt outside the card, nothing at the edge.
-            Item {
-                id: glowFade
-                width: glowSource.width; height: glowSource.height
-                visible: false
-                layer.enabled: instanceCard.glowing
-                RectangularShadow {
-                    readonly property real reach: 24
-                    anchors.fill: parent; anchors.margins: reach
-                    radius: instanceCard.radius + reach; blur: reach
-                }
-            }
-            MultiEffect {
-                // Drawn in the card's container beneath every card: as a child it
-                // painted over the previous card (z only orders within one card).
+            // Drawn once and kept, at half the pixels: it is soft, and does not change.
+            Still {
+                id: glowKept
+                // In the card's container beneath every card: as a child it painted over the
+                // previous card (z only orders within one card).
                 parent: instanceCard.parent
                 z: -1000
+                wanted: instanceCard.glowing; shown: true
                 visible: instanceCard.glowing && instanceCard.visible
                 // Follows the card's position and scale.
                 x: instanceCard.x - instanceCard.glowMargin; y: instanceCard.y - instanceCard.glowMargin
-                width: glowSource.width; height: glowSource.height
+                width: instanceCard.width + 2 * instanceCard.glowMargin; height: instanceCard.height + 2 * instanceCard.glowMargin
                 scale: instanceCard.scale
-                source: glowPicture
-                maskEnabled: true; maskSource: glowFade; maskThresholdMin: 0.5; maskSpreadAtMin: 1 // 0 to 1 as it is
-                blurEnabled: true; blur: 1.0; blurMax: 40; blurMultiplier: 0.2
-                autoPaddingEnabled: false
-                saturation: 0.4; brightness: 0.12
                 opacity: Math.min(1, instanceCard.opacity * appRoot.cardGlow * (appRoot.darkMode ? 1.15 : 0.7))
+                pixels: Qt.size(Math.ceil(width * appRoot.glassPixelRatio / 2), Math.ceil(height * appRoot.glassPixelRatio / 2))
+                made: JSON.stringify([instanceCard.modelData.background, instanceCard.placementData, instanceCard.defaultArtwork ? String(appRoot.defaultCardArt(instanceCard.modelData)) : "",
+                                      String(instanceCard.iconBase), String(instanceCard.artworkTint), instanceCard.radius])
+                content: Item {
+                    readonly property bool ready: instanceCard.defaultArtwork ? glowIcon.status === Image.Ready || glowIcon.status === Image.Error : glowArtwork.ready
+                    Item {
+                        id: glowSource
+                        anchors.fill: parent
+                        // Kept off the screen by glowPicture.hideSource: inside a hidden item the
+                        // artwork's own layer would not be drawn.
+                        Item {
+                            anchors.fill: parent; anchors.margins: instanceCard.glowMargin
+                            Rectangle {
+                                anchors.fill: parent; radius: instanceCard.radius
+                                color: !instanceCard.defaultArtwork ? "transparent" : instanceCard.iconFill !== "" ? instanceCard.iconBase
+                                       : instanceCard.artworkTint.a > 0.99 ? instanceCard.artworkTint
+                                       : Qt.tint("#1F1F1F", Qt.rgba(instanceCard.artworkTint.r, instanceCard.artworkTint.g, instanceCard.artworkTint.b, 0.6))
+                            }
+                            Image {
+                                id: glowIcon
+                                readonly property real iconSize: Math.min(parent.width, parent.height) * 0.55
+                                x: (parent.width - iconSize) / 2; y: 10
+                                width: iconSize; height: iconSize
+                                visible: instanceCard.defaultArtwork
+                                source: instanceCard.defaultArtwork ? appRoot.defaultCardArt(instanceCard.modelData) : ""
+                                sourceSize: Qt.size(96, 96)
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                            }
+                            // Custom pictures glow as placed on the card, and in its shape: with
+                            // the picture's square corners the glow had them too.
+                            CardArtwork {
+                                id: glowArtwork
+                                anchors.fill: parent
+                                layer.enabled: !instanceCard.defaultArtwork; layer.smooth: true
+                                layer.effect: ContinuousClip { radius: instanceCard.radius }
+                                visible: !instanceCard.defaultArtwork
+                                source: !instanceCard.defaultArtwork ? instanceCard.modelData.background : ""
+                                placement: instanceCard.modelData.backgroundPlacement || ({})
+                                edge: 96
+                            }
+                        }
+                    }
+                    ShaderEffectSource { id: glowPicture; sourceItem: glowSource; hideSource: true; visible: false; smooth: true; textureSize: glowKept.pixels }
+                    // How much of the glow is left: all of it to 12 pt outside the card, nothing at the edge.
+                    Item {
+                        id: glowFade
+                        anchors.fill: parent
+                        visible: false
+                        layer.enabled: true; layer.smooth: true; layer.textureSize: glowKept.pixels
+                        RectangularShadow {
+                            readonly property real reach: 24
+                            anchors.fill: parent; anchors.margins: reach
+                            radius: instanceCard.radius + reach; blur: reach
+                        }
+                    }
+                    MultiEffect {
+                        anchors.fill: parent
+                        source: glowPicture
+                        maskEnabled: true; maskSource: glowFade; maskThresholdMin: 0.5; maskSpreadAtMin: 1 // 0 to 1 as it is
+                        blurEnabled: true; blur: 1.0; blurMax: 40; blurMultiplier: 0.2
+                        autoPaddingEnabled: false
+                        saturation: 0.4; brightness: 0.12
+                    }
+                }
             }
         }
     }
@@ -180,12 +192,21 @@ GlassPane {
         layer.effect:ContinuousClip { radius: instanceCard.radius }
         Rectangle { anchors.fill:parent; color:appRoot.accent }
     }
-    Item {
-        id: cardContent
+    // The picture with its footer: drawn once and kept, the photograph goes again.
+    Still {
+        id: cardFace
         anchors.fill:parent;anchors.margins:instanceCard.contentInset
-        layer.enabled:true; layer.smooth:true
-        layer.textureSize: Qt.size(Math.ceil(width * appRoot.glassPixelRatio * appRoot.cardTextureZoom), Math.ceil(height * appRoot.glassPixelRatio * appRoot.cardTextureZoom))
-        layer.effect:ContinuousClip { radius: Math.max(0, instanceCard.radius-instanceCard.contentInset) }
+        pixels: Qt.size(Math.ceil(width * appRoot.glassPixelRatio * appRoot.cardTextureZoom), Math.ceil(height * appRoot.glassPixelRatio * appRoot.cardTextureZoom))
+        readonly property real footerTop: Math.max(0,cardCaption.y-instanceCard.contentInset-(instanceCard.defaultArtwork?10:34))
+        made: JSON.stringify([instanceCard.modelData.installed, instanceCard.modelData.background, instanceCard.placementData, instanceCard.defaultArtwork ? String(appRoot.defaultCardArt(instanceCard.modelData)) : "",
+                              String(instanceCard.iconBase), instanceCard.bareIcon, appRoot.cardCaptionShade, footerTop, cardCaption.height])
+        content: cardContent
+    }
+    ContinuousClip { anchors.fill:cardFace; source:cardFace.picture; radius: Math.max(0, instanceCard.radius-instanceCard.contentInset) }
+    Component {
+        id: cardContent
+        Item {
+        readonly property bool ready: !instanceCard.modelData.installed || (instanceCard.defaultArtwork ? cardIcon.status !== Image.Loading : cardPhotograph.ready)
         Item {
             id:cardArtwork;anchors.fill:parent;visible:instanceCard.modelData.installed
             // Opaque base for default (loader) artwork, tinted with its colour.
@@ -199,7 +220,7 @@ GlassPane {
                 readonly property real iconSize:Math.min(parent.width,parent.height)*0.55
                 x:(parent.width-iconSize)/2; y:10
                 width:iconSize; height:iconSize
-                source:cardArtwork.visible && instanceCard.defaultArtwork ? appRoot.defaultCardArt(instanceCard.modelData) : ""
+                source:instanceCard.defaultArtwork ? appRoot.defaultCardArt(instanceCard.modelData) : ""
                 // Read again once a resize is over, not at each step of it.
                 property int pixels:0
                 Binding on pixels { when:!appRoot.freeCardDragging;value:Math.ceil(cardIcon.iconSize*2);restoreMode:Binding.RestoreNone }
@@ -207,8 +228,9 @@ GlassPane {
                 fillMode:Image.PreserveAspectFit
             }
             CardArtwork {
+                id:cardPhotograph;largestZoom:appRoot.cardTextureZoom
                 anchors.fill:parent;visible:!instanceCard.defaultArtwork
-                source:cardArtwork.visible && !instanceCard.defaultArtwork ? instanceCard.modelData.background : ""
+                source:instanceCard.modelData.installed && !instanceCard.defaultArtwork ? instanceCard.modelData.background : ""
                 placement:instanceCard.modelData.backgroundPlacement || ({})
             }
         }
@@ -225,12 +247,12 @@ GlassPane {
                 ShaderEffectSource {
                     id:cardPicture;sourceItem:cardArtwork;hideSource:false;visible:false;smooth:true;mipmap:true
                     readonly property real pixels:appRoot.glassPixelRatio*appRoot.cardTextureZoom
-                    textureSize:Qt.size(Math.ceil(cardContent.width*pixels),Math.ceil(cardContent.height*pixels))
+                    textureSize:Qt.size(Math.ceil(cardFace.width*pixels),Math.ceil(cardFace.height*pixels))
                 }
                 ShaderEffect {
                     visible:instanceCard.modelData.installed && !instanceCard.bareIcon
                     // Just above the name; under a picture that fills the card it starts higher.
-                    y:Math.max(0,cardCaption.y-instanceCard.contentInset-(instanceCard.defaultArtwork?10:34))
+                    y:cardFace.footerTop
                     width:parent.width;height:Math.max(0,parent.height-y)
                     property size cardSize:Qt.size(parent.width,parent.height)
                     property real startY:y
@@ -254,6 +276,7 @@ GlassPane {
             }
         }
     }
+    }
     // Glass cards (no opaque content to inset): an accent ring on the
     // card's own continuous contour, as wide as the opaque cards' ring.
     ShaderEffect {
@@ -269,16 +292,22 @@ GlassPane {
     GlassText { visible:!modelData.installed && quickCardSymbol.status!==Image.Ready;x:20;y:16;text:"↓";color:appRoot.accent;font.pixelSize:28 }
     // A very faint feathered shadow in the shape of the white text (user, 2026-12-12).
     Loader {
-        active:!appRoot.ultra
-        sourceComponent:Item {
-            ShaderEffectSource { id:captionShape;sourceItem:captionLayer;hideSource:false;visible:false }
-            MultiEffect {
-                visible:modelData.installed && !instanceCard.bareIcon && !macWindowMetrics.nativeGlassDock
-                width:captionLayer.width;height:captionLayer.height
-                source:captionShape;autoPaddingEnabled:false
-                brightness:-1
-                blurEnabled:true;blur:1;blurMax:12
-                opacity:0.55
+        active:!appRoot.ultra;anchors.fill:parent
+        sourceComponent:Still {
+            shown:true
+            visible:modelData.installed && !instanceCard.bareIcon && !macWindowMetrics.nativeGlassDock
+            wanted:visible
+            opacity:0.55
+            pixels:Qt.size(Math.ceil(width*appRoot.glassPixelRatio/2),Math.ceil(height*appRoot.glassPixelRatio/2))
+            made:[cardName.text,cardName.font,cardName.fontInfo.pixelSize,cardVersion.text,cardStats.text,cardName.height].join("|")
+            content:Item {
+                ShaderEffectSource { id:captionShape;sourceItem:captionLayer;hideSource:false;visible:false }
+                MultiEffect {
+                    anchors.fill:parent
+                    source:captionShape;autoPaddingEnabled:false
+                    brightness:-1
+                    blurEnabled:true;blur:1;blurMax:12
+                }
             }
         }
     }
@@ -308,6 +337,7 @@ GlassPane {
                 }
             }
             GlassText {
+                id:cardVersion
                 width:Math.max(0,parent.width-(modelData.installed?cardStats.implicitWidth+8:0))
                 text:appRoot.tr(modelData.version);font.pixelSize:12;elide:Text.ElideRight
                 color:!modelData.installed || instanceCard.bareIcon?appRoot.muted:"#DDE6ED"

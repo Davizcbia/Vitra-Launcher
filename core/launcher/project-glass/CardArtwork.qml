@@ -24,9 +24,11 @@ Item {
     // The longest side the picture is needed at, in pixels; 0: worked out from what is drawn
     // (the blurred glow asks for few).
     property int edge: 0
-    // The canvas zooms up to this.
+    // Drawn as it is to stay (or never to be had).
+    readonly property bool ready: picture.address === "" || picture.status === Image.Ready || picture.hopeless
     readonly property bool ultra: typeof ultraMode !== "undefined" && ultraMode
-    property real largestZoom: ultra ? 1 : 1.65
+    // What it is drawn into may be enlarged by this (the zoom of the canvas).
+    property real largestZoom: 1
     clip: true
 
     readonly property var fits: ["fill", "fit", "stretch", "original"]
@@ -56,7 +58,7 @@ Item {
             if (art.edge > 0) return art.edge
             var drawn = Math.max(naturalWidth, naturalHeight) * baseScale * art.userScale * Screen.devicePixelRatio * art.largestZoom
             if (art.fit === "stretch") drawn = Math.max(art.width, art.height) * art.userScale * Screen.devicePixelRatio * art.largestZoom
-            var steps = art.ultra ? [128, 256, 384, 512, 768, 1024, 2048, 4096] : [512, 1024, 2048, 4096]
+            var steps = [128, 256, 384, 512, 768, 1024, 1536, 2048, 4096]
             for (var i = 0; i < steps.length; ++i) if (drawn <= steps[i]) return steps[i]
             return 0
         }

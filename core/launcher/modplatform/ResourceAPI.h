@@ -95,6 +95,8 @@ class ResourceAPI {
         std::optional<ModPlatform::ModLoaderTypes> loaders;
         ModPlatform::ResourceType resourceType;
         bool includeChangelog{};
+        // Also files without an address: their author allows downloads on the website only.
+        bool includeBlocked{};
     };
 
     struct DependencySearchArgs {

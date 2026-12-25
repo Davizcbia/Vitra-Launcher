@@ -10,7 +10,7 @@ find_package(Qt6 6.8 REQUIRED GLOBAL COMPONENTS Qml Quick QuickControls2 ShaderT
 target_compile_definitions(Launcher_logic PRIVATE PROJECTGLASS_NATIVE_FRONTEND)
 # windows.h must not define min/max: Qt headers follow it in the moc bundle.
 target_compile_definitions(${Launcher_Name} PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX>)
-target_sources(${Launcher_Name} PRIVATE Frontend.cpp SettingsStore.h SettingsStore.cpp PersistentSettings.h PersistentSettings.cpp LateAnswer.h CardStore.h CardStore.cpp PictureStore.h PictureStore.cpp Wallpapers.h Wallpapers.cpp Diagnostics.h Diagnostics.cpp PrismBridge.h InstanceSync.h SyncFiles.h ThemeStore.h ThemeStore.cpp InstanceEditorFiles.h ModrinthInstallTask.h ResourceUpdates.h ModpackDrop.h MacWindowMetrics.h ScreenColorPicker.h PgTranslate.h MemoryOptimizer.h LaunchDiagnosis.h InterfaceFont.h InterfaceFontInstall.h ModScan.h WorldBackups.h ForeignInstances.h HdrOutput.h HdrOutput.cpp SceneRect.h StartupWarmup.h SymbolImages.h)
+target_sources(${Launcher_Name} PRIVATE Frontend.cpp SettingsStore.h SettingsStore.cpp PersistentSettings.h PersistentSettings.cpp LateAnswer.h CardStore.h CardStore.cpp PictureStore.h PictureStore.cpp Wallpapers.h Wallpapers.cpp Diagnostics.h Diagnostics.cpp GraphicsPreference.h GraphicsPreference.cpp PrismBridge.h InstanceSync.h SyncFiles.h ThemeStore.h ThemeStore.cpp InstanceEditorFiles.h ModrinthInstallTask.h ResourceUpdates.h ModpackDrop.h MacWindowMetrics.h ScreenColorPicker.h PgTranslate.h MemoryOptimizer.h LaunchDiagnosis.h InterfaceFont.h InterfaceFontInstall.h ModScan.h ModJar.h ModSolver.h ModVersions.h BatchInstall.h BatchInstall.cpp RemoteJar.h FolderRead.h WorldBackups.h ForeignInstances.h HdrOutput.h HdrOutput.cpp SceneRect.h StartupWarmup.h SymbolImages.h)
 target_include_directories(${Launcher_Name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # SceneRect.h listens to ancestor geometry changes (QQuickItemChangeListener).
 find_package(Qt6 REQUIRED COMPONENTS QuickPrivate)
@@ -56,9 +56,13 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
         controls/NativeChevron.qml
         controls/NotificationBadge.qml
         controls/OnDemand.qml
+        controls/Still.qml
         controls/PageLoader.qml
         controls/PaneEdgeBlur.qml
+        controls/AlertButton.qml
+        controls/FrostPanel.qml
         controls/PillFill.qml
+        controls/ProgressRing.qml
         controls/RoundedInstanceImage.qml
         controls/ScrollEdgeBlur.qml
         controls/SearchField.qml
@@ -143,15 +147,24 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
         sheets/InstanceSyncSheet.qml
         sheets/LaunchCheckSheet.qml
         sheets/LoginSheet.qml
+        sheets/AlertSheet.qml
+        sheets/BatchSheet.qml
+        sheets/RemoveAccountSheet.qml
+        sheets/BlockedPackSheet.qml
+        sheets/LoaderSheet.qml
         sheets/QuickDownloadSheet.qml
         sheets/RemoveThemeSheet.qml
         sheets/ResourceUpdateSheet.qml
         sheets/SaveGlassPresetSheet.qml
         sheets/SaveThemeSheet.qml
         sheets/ThemeLibrarySheet.qml
+        sheets/UpgradeSheet.qml
         sheets/WorldBackupSheet.qml
         shell/AccountButton.qml
         shell/CaptionButtons.qml
+        shell/BasketBar.qml
+        shell/BasketList.qml
+        shell/DownloadBasket.qml
         shell/DownloadToast.qml
         shell/InstanceFan.qml
         shell/LaunchBar.qml
@@ -229,6 +242,7 @@ qt_add_resources(${Launcher_Name} project_glass_art PREFIX "/qt/qml/ProjectGlass
     assets/symbols/chevron.up.svg
     assets/symbols/chevron.up.chevron.down.svg
     assets/symbols/folder.svg
+    assets/symbols/checkmark.circle.svg
     assets/symbols/star.svg
     assets/symbols/star.fill.svg
     assets/symbols/gearshape.svg

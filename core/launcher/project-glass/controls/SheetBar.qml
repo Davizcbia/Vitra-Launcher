@@ -4,12 +4,13 @@ import QtQuick.Effects
 import ProjectGlass
 
 // A sheet's title or button bar, as a Download page's bar: the content
-// under it blurred over the sheet colour, and a hairline toward the content.
+// under it blurred, and a hairline toward the content.
 Item {
     id: sheetBar
     property Item source: null
     property bool hairlineAtBottom: true
-    Rectangle { anchors.fill: parent; color: appRoot.popupSurface }
+    // The sheet's own glass is in what is blurred, so the bar needs no colour.
+    Rectangle { anchors.fill: parent; visible: appRoot.ultra; color: appRoot.popupSurface }
     ShaderEffectSource {
         id: sheetBarSource
         anchors.fill: parent
@@ -22,7 +23,6 @@ Item {
         source: sheetBarSource
         blurEnabled: true; blur: 1.0; blurMax: 40
         autoPaddingEnabled: false
-        opacity: 0.85
     }
     Rectangle {
         width: parent.width; height: 1

@@ -2785,7 +2785,7 @@
     </message>
     <message>
         <source>%1 is inside another mod’s file. Disable it in the instance’s Mods tab.</source>
-        <translation>%1 在另一個 mod 的檔案中。在實例的 Mods 選項卡中停用它。</translation>
+        <translation>%1 在另一個 mod 的檔案中。在實例的模組選項卡中停用它。</translation>
     </message>
     <message>
         <source>Stop the running game and finish installations before changing this folder.</source>
@@ -3077,7 +3077,7 @@
     </message>
     <message>
         <source>Updates are unavailable while mod metadata is disabled in the core settings.</source>
-        <translation>當核心設定中停用 Mod 元資料時，更新不可用。</translation>
+        <translation>當核心設定中停用模組元資料時，更新不可用。</translation>
     </message>
     <message>
         <source>The instance’s Minecraft version is unknown.</source>
@@ -4482,6 +4482,318 @@
     <message>
         <source>Copying %1…</source>
         <translation>正在複製 %1…</translation>
+    </message>
+    <message>
+        <source>“Use discrete graphics” is for computers with two graphics cards: the launcher and the game then run on the faster one. This saves memory, but uses more battery on a laptop. Other programs that use the same Java are affected too.</source>
+        <translation>「使用獨立顯示卡」適合有兩張顯示卡的電腦：開啟後，啟動器和遊戲都使用較快的那張。這樣更省記憶體，但筆記型電腦會更耗電。使用同一個 Java 的其他程式也會受影響。</translation>
+    </message>
+    <message>
+        <source>Mod loader updated</source>
+        <translation>模組載入器已更新</translation>
+    </message>
+    <message>
+        <source>The version could not be changed, so %1 stays.</source>
+        <translation>版本未能變更，繼續使用 %1。</translation>
+    </message>
+    <message>
+        <source>%1 items</source>
+        <translation>%1 項</translation>
+    </message>
+    <message>
+        <source>This instance has no mod loader.</source>
+        <translation>這個實例沒有模組載入器。</translation>
+    </message>
+    <message>
+        <source>This instance’s loader was changed by hand and cannot be updated.</source>
+        <translation>這個實例的載入器被手動改過，無法更新。</translation>
+    </message>
+    <message>
+        <source>Looking for versions…</source>
+        <translation>正在尋找版本…</translation>
+    </message>
+    <message>
+        <source>Looking for required mods…</source>
+        <translation>正在尋找需要的前置模組…</translation>
+    </message>
+    <message>
+        <source>The author only allows this file to be downloaded from CurseForge’s website.</source>
+        <translation>作者只允許在 CurseForge 網站上下載這個檔案。</translation>
+    </message>
+    <message>
+        <source>Download failed</source>
+        <translation>下載失敗</translation>
+    </message>
+    <message>
+        <source>Waiting for files from the browser…</source>
+        <translation>正在等待瀏覽器下載的檔案…</translation>
+    </message>
+    <message>
+        <source>Checking compatibility…</source>
+        <translation>正在檢查相容性…</translation>
+    </message>
+    <message>
+        <source>this loader version (%1)</source>
+        <translation>目前的載入器版本（%1）</translation>
+    </message>
+    <message>
+        <source>%1 does not work with %2</source>
+        <translation>%1 與 %2 不相容</translation>
+    </message>
+    <message>
+        <source>%1 needs a newer version of the mod loader (now %2)</source>
+        <translation>%1 需要較新的模組載入器版本（目前是 %2）</translation>
+    </message>
+    <message>
+        <source>Some of these do not work together</source>
+        <translation>有些無法一起使用</translation>
+    </message>
+    <message>
+        <source>%1, so an earlier version is used</source>
+        <translation>%1，因此改用較早的版本</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>正在安裝…</translation>
+    </message>
+    <message>
+        <source>These do not work together</source>
+        <translation>這些無法一起使用</translation>
+    </message>
+    <message>
+        <source>Download from the website</source>
+        <translation>需要在網站上下載</translation>
+    </message>
+    <message>
+        <source>Downloading</source>
+        <translation>正在下載</translation>
+    </message>
+    <message>
+        <source>Partly installed</source>
+        <translation>部分已安裝</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>No version was found that fits. Skip one of them, or install them as they are. Nothing in the instance has changed yet.</source>
+        <translation>沒有找到能配上的版本。可以略過其中一個，或就這樣安裝。實例目前還沒有任何變動。</translation>
+    </message>
+    <message>
+        <source>Open the page and download the file there. The launcher finds it in your Downloads folder and goes on by itself.</source>
+        <translation>開啟網頁，在那裡下載檔案。啟動器會在「下載」資料夾中找到它，然後自動繼續。</translation>
+    </message>
+    <message>
+        <source>Required by another one</source>
+        <translation>前置模組</translation>
+    </message>
+    <message>
+        <source>Open page</source>
+        <translation>開啟網頁</translation>
+    </message>
+    <message>
+        <source>Install anyway</source>
+        <translation>仍然安裝</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>隱藏</translation>
+    </message>
+    <message>
+        <source>%1 version</source>
+        <translation>%1 版本</translation>
+    </message>
+    <message>
+        <source>Now %1</source>
+        <translation>目前 %1</translation>
+    </message>
+    <message>
+        <source>In use</source>
+        <translation>使用中</translation>
+    </message>
+    <message>
+        <source>Use this version</source>
+        <translation>使用這個版本</translation>
+    </message>
+    <message>
+        <source>Stop selecting</source>
+        <translation>結束選取</translation>
+    </message>
+    <message>
+        <source>%1 selected</source>
+        <translation>已選 %1 項</translation>
+    </message>
+    <message>
+        <source>Nothing selected yet</source>
+        <translation>尚未選取</translation>
+    </message>
+    <message>
+        <source>For %1</source>
+        <translation>安裝到 %1</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>檢視</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>選取</translation>
+    </message>
+    <message>
+        <source>Select several</source>
+        <translation>選取多個</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>正在更新…</translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation>更新至 %1</translation>
+    </message>
+    <message>
+        <source>Choose compatible versions</source>
+        <translation>自動選擇相容版本</translation>
+    </message>
+    <message>
+        <source>Compatible versions: mods are compared with each other and with the ones in the instance before they are installed. Where the newest version does not fit, an earlier one is used.</source>
+        <translation>相容版本：安裝前，會檢查這些模組之間以及與實例裡已有的模組是否相容。最新版不相容時，改用較早的版本。</translation>
+    </message>
+    <message>
+        <source>Download required mods</source>
+        <translation>自動下載前置模組</translation>
+    </message>
+    <message>
+        <source>Also needed, not installed: %1</source>
+        <translation>還需要這些前置，沒有安裝：%1</translation>
+    </message>
+    <message>
+        <source>Copy link</source>
+        <translation>複製連結</translation>
+    </message>
+    <message>
+        <source>Then drag the file into this window to install it.</source>
+        <translation>下載好後，把檔案拖進這個視窗就能安裝。</translation>
+    </message>
+    <message>
+        <source>Show what is selected</source>
+        <translation>檢視已選</translation>
+    </message>
+    <message>
+        <source>%1, so the installed version stays</source>
+        <translation>%1，因此保留目前的版本</translation>
+    </message>
+    <message>
+        <source>newer</source>
+        <translation>較新版本</translation>
+    </message>
+    <message>
+        <source>Another check for updates is still running.</source>
+        <translation>另一個更新檢查仍在進行。</translation>
+    </message>
+    <message>
+        <source>This instance’s version was changed by hand and cannot be updated.</source>
+        <translation>這個實例的版本被手動改過，無法升級。</translation>
+    </message>
+    <message>
+        <source>%1 has no version for Minecraft %2 yet.</source>
+        <translation>%1 還沒有適用於 Minecraft %2 的版本。</translation>
+    </message>
+    <message>
+        <source>Preparing Minecraft %1…</source>
+        <translation>正在準備 Minecraft %1…</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for Minecraft %1: %2</source>
+        <translation>已停用，沒有適用於 Minecraft %1 的版本：%2</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft</source>
+        <translation>升級 Minecraft</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft…</source>
+        <translation>升級 Minecraft…</translation>
+    </message>
+    <message>
+        <source>A copy is made for the new version, with its worlds and settings. This instance stays as it is.</source>
+        <translation>會為新版本複製一份，包括存檔和設定。這個實例保持不變。</translation>
+    </message>
+    <message>
+        <source>This is the newest version.</source>
+        <translation>已是最新版本。</translation>
+    </message>
+    <message>
+        <source>mods have a version for it</source>
+        <translation>個模組有對應的新版本</translation>
+    </message>
+    <message>
+        <source>mods work with it as they are</source>
+        <translation>個模組不用換就能用</translation>
+    </message>
+    <message>
+        <source>mods have none yet and are switched off in the copy</source>
+        <translation>個模組還沒有新版本，會在副本裡停用</translation>
+    </message>
+    <message>
+        <source>files are not known and are switched off, unless they say that they run there</source>
+        <translation>個檔案無法辨識，會停用；檔案自己註明支援的除外</translation>
+    </message>
+    <message>
+        <source>Copy and Upgrade</source>
+        <translation>複製並升級</translation>
+    </message>
+    <message>
+        <source>Upgraded</source>
+        <translation>已升級</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for it: %1</source>
+        <translation>已停用，沒有對應版本：%1</translation>
+    </message>
+    <message>
+        <source>Add a mod loader</source>
+        <translation>新增模組載入器</translation>
+    </message>
+    <message>
+        <source>Add a mod loader…</source>
+        <translation>新增模組載入器…</translation>
+    </message>
+    <message>
+        <source>The mod loader could not be added.</source>
+        <translation>未能新增模組載入器。</translation>
+    </message>
+    <message>
+        <source>Shaders are only shown with a mod such as Iris. This instance has none.</source>
+        <translation>需要安裝 Iris 之類的模組才能顯示光影，這個實例還沒有。</translation>
+    </message>
+    <message>
+        <source>The mods it requires could not be looked up, so nothing was installed: %1</source>
+        <translation>未能查到需要的前置模組，因此什麼都沒有安裝：%1</translation>
+    </message>
+    <message>
+        <source>%1 is there twice now: remove the old file %2.</source>
+        <translation>%1 現在有兩份，請刪除舊檔案 %2。</translation>
+    </message>
+    <message>
+        <source>The versions do not go together.</source>
+        <translation>這些版本無法一起使用。</translation>
+    </message>
+    <message>
+        <source>Not installed: %1</source>
+        <translation>未安裝：%1</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached. Check the connection and try again.</source>
+        <translation>無法連線到 Modrinth 或 CurseForge，請檢查網路後再試。</translation>
+    </message>
+    <message>
+        <source>Nothing was changed</source>
+        <translation>沒有變更</translation>
+    </message>
+    <message>
+        <source>The files for Minecraft %1 could not be found, so no copy was made. Check the connection and try again.</source>
+        <translation>未能找到 Minecraft %1 的檔案，因此沒有建立副本。請檢查網路後再試。</translation>
     </message>
 </context>
 </TS>

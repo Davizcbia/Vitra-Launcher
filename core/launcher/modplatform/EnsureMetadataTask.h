@@ -19,6 +19,8 @@ class EnsureMetadataTask : public Task {
     ~EnsureMetadataTask() override = default;
 
     Task::Ptr getHashingTask() { return m_hashingTask; }
+    // The service did not answer: that says nothing about the files.
+    bool unreachable() const { return m_unreachable; }
     void setUpdateLock(bool lockUpdate) { m_lockUpdate = lockUpdate; }
 
    public slots:
@@ -59,6 +61,7 @@ class EnsureMetadataTask : public Task {
     QHash<QString, ModPlatform::IndexedVersion> m_tempVersions;
     Task::Ptr m_hashingTask;
     Task::Ptr m_currentTask;
+    bool m_unreachable = false;
     QHash<QString, Task::Ptr> m_updateMetadataTasks;
     bool m_lockUpdate = false;
 };

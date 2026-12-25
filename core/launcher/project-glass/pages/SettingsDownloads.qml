@@ -71,6 +71,14 @@ Column {
             }
         }
         SettingsRow {
+            symbol: "puzzlepiece"; tileColor: "#30D158"; title: appRoot.tr("Choose compatible versions")
+            GlassSwitch { checked: appRoot.fitDownloads; onToggled: appRoot.fitDownloads = checked }
+        }
+        SettingsRow {
+            symbol: "arrow.down.circle"; tileColor: "#FF9F0A"; title: appRoot.tr("Download required mods")
+            GlassSwitch { checked: appRoot.addRequiredMods; onToggled: appRoot.addRequiredMods = checked }
+        }
+        SettingsRow {
             id: speedLimitRow; symbol: "arrow.down.to.line"; tileColor: "#0A84FF"; title: appRoot.tr("Download speed limit")
             last: true
             // KiB/s; 0 = unlimited (net/DownloadThrottle.h).
@@ -85,6 +93,9 @@ Column {
                 onChosen: function(value) { appRoot.setCore("DownloadSpeedLimit", speedLimitRow.limits[options.indexOf(value)]) }
             }
         }
+    }
+    SettingsCaption {
+        text: appRoot.tr("Compatible versions: mods are compared with each other and with the ones in the instance before they are installed. Where the newest version does not fit, an earlier one is used.")
     }
     SettingsCaption {
         text: appRoot.tr("Game and mod loader files are mirrored by BMCLAPI, mod files from Modrinth and CurseForge by MCIM. Automatic tests both and uses the faster one; whenever a source fails, the other is tried. Changes to simultaneous downloads and the speed limit apply to downloads that start afterwards.")

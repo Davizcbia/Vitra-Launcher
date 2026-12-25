@@ -280,6 +280,7 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(const QJson
         TRY_INTO(file.downloadUrl, Json::requireString(parent, "url"))
         TRY_INTO(file.fileName, Json::requireString(parent, "filename"))
         file.fileName = FS::RemoveInvalidPathChars(file.fileName);
+        file.fileSize = parent["size"].toInteger();
         TRY_INTO(const auto& primary, Json::requireBoolean(parent, "primary"))
         file.isPreferred = primary || (files.count() == 1);
         auto hashList = Json::requireObject(parent, "hashes");

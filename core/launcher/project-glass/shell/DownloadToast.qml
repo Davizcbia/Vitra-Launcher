@@ -9,9 +9,10 @@ Item {
     id: downloadToast
     objectName: "downloadToast"
     property string name: ""
+    property string title: ""
     property bool open: false
     // The timer starts by itself once somebody can see it; one that runs begins again.
-    function show(what) { name = what; open = true; if (toastTimer.running) toastTimer.restart() }
+    function show(what, heading) { name = what; title = heading || appRoot.tr("Download complete"); open = true; if (toastTimer.running) toastTimer.restart() }
     z: 2002
     x: Math.round(appRoot.noticeCenter - width / 2)
     y: appRoot.noticeTop + (packImportPanel.visible ? packImportPanel.height + 10 : 0) - (glassTuning.reducedMotion ? 0 : 16 * (1 - opacity))
@@ -19,14 +20,14 @@ Item {
     opacity: open ? 1 : 0; visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
     Accessible.role: Accessible.AlertMessage
-    Accessible.name: appRoot.tr("Download complete") + " " + name
+    Accessible.name: title + " " + name
     Connections {
         target: prismBridge
-        function onDownloadCompleted(name) { downloadToast.show(name) }
+        function onDownloadCompleted(name) { if (!batchSheet.shown) downloadToast.show(name) } // The sheet says so itself.
         function onInterfaceFontInstalled() { downloadToast.show(appRoot.tr("Apple-style font (Inter + MiSans)") + " · " + appRoot.tr("Restart to apply")) }
     }
     Timer { id: toastTimer; interval: 4500; running: downloadToast.open && appRoot.active && !toastHover.hovered; onTriggered: downloadToast.open = false }
-    RoundedPanel { anchors.fill: parent; radius: 20; color: appRoot.popupSurface; rimWidth: 1; rimColor: appRoot.hairline }
+    FrostPanel { anchors.fill: parent; radius: 20 }
     RowLayout {
         id: toastRow
         anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 20; spacing: 12
@@ -38,7 +39,7 @@ Item {
             Layout.fillWidth: true; Layout.preferredWidth: Math.ceil(Math.max(toastTitleSize.advanceWidth, toastNameSize.advanceWidth)) + 2; spacing: 2
             TextMetrics { id: toastTitleSize; font: toastTitle.font; text: toastTitle.text }
             TextMetrics { id: toastNameSize; font: toastName.font; text: toastName.text }
-            GlassText { id: toastTitle; width: parent.width; text: appRoot.tr("Download complete"); color: appRoot.ink; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
+            GlassText { id: toastTitle; width: parent.width; text: downloadToast.title; color: appRoot.ink; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
             GlassText { id: toastName; width: parent.width; visible: !!text; text: downloadToast.name; color: appRoot.muted; font.pixelSize: 12; elide: Text.ElideRight; textFormat: Text.PlainText }
         }
     }

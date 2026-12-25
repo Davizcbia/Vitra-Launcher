@@ -13,7 +13,7 @@ Shape {
     preferredRendererType: Shape.CurveRenderer
     function outline(w, h) {
         var b = h / 2, a = w / 2, r = Math.min(a, b), flat = a - r
-        var gain = .0165 * r * Math.max(0, Math.min(1, flat / (.4 * r))), quarter = [], steps = 40
+        var gain = .0165 * r * Math.max(0, Math.min(1, flat / (.4 * r))), quarter = [], steps = 16 // 0.1 px off the curve at most; 40 made 100 KB of points for each switch
         function inset(along) { var u = along / r - .14; return gain * Math.exp(-u * u / (u < 0 ? .09 : .06)) }
         // One quarter, from the middle of the top side round to the right end.
         for (var i = 0; i < steps; i++) { var x = flat * i / steps; quarter.push([x, b - inset(x - flat)]) }

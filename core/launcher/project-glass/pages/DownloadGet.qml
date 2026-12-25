@@ -21,14 +21,14 @@ GlassPane {
     Rectangle {
         visible: getButton.working
         height: parent.height; radius: height / 2; color: getButton.fill
-        width: Math.max(height, parent.width * (getButton.working ? prismBridge.installProgress : 0))
+        width: Math.max(height, parent.width * (getButton.working ? getButton.job.progress : 0))
         Behavior on width { enabled: getButton.working && !glassTuning.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
     }
     Row {
         anchors.centerIn: parent; spacing: 5
         SymbolImage { visible: getButton.working; width: 9; height: 9; anchors.verticalCenter: parent.verticalCenter; symbol: "stop.fill"; tint: getButton.labelColor }
         GlassText {
-            text: getButton.working ? Math.round(prismBridge.installProgress * 100) + "%"
+            text: getButton.working ? Math.round(getButton.job.progress * 100) + "%"
                   : getButton.job && (getButton.job.state === "waiting" || getButton.job.state === "finding") ? appRoot.tr("Waiting…")
                   : getButton.job && getButton.job.state === "failed" ? appRoot.tr("Retry")
                   : getButton.installed ? appRoot.tr("Version…") : appRoot.tr("Download")
@@ -43,5 +43,5 @@ GlassPane {
         sourceComponent: GlassHint { target: getButton; text: getButton.job ? getButton.job.message : ""; wanted: getHover.hovered && getButton.visible }
     }
     Accessible.role: Accessible.Button
-    Accessible.name: getButton.working ? appRoot.tr("Stop installing, ") + Math.round(prismBridge.installProgress * 100) + "%" : getButton.installed ? appRoot.tr("Version…") : appRoot.tr("Download")
+    Accessible.name: getButton.working ? appRoot.tr("Stop installing, ") + Math.round(getButton.job.progress * 100) + "%" : getButton.installed ? appRoot.tr("Version…") : appRoot.tr("Download")
 }

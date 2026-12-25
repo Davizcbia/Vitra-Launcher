@@ -152,10 +152,6 @@ function curseForgeFilesUrl(base, projectId, category, loader, game) {
 function modrinthAllVersionsUrl(base, projectId) {
     return base + "/project/" + encodeURIComponent(projectId) + "/version?include_changelog=false"
 }
-function modrinthVersionsUrl(base, projectId, category, loader, game) {
-    return modrinthAllVersionsUrl(base, projectId) + "&game_versions=" + encodeURIComponent(JSON.stringify([game])) +
-        (category === "Mods" ? "&loaders=" + encodeURIComponent(JSON.stringify(runsOn(loader))) : "")
-}
 function curseForgeProjects(data, category) {
     return array(data && data.data).filter(function(p) { return p.id && p.name }).map(function(p) {
         var shots = (p.screenshots || []).filter(function(s) { return s && (s.url || s.thumbnailUrl) })
@@ -177,12 +173,6 @@ function curseForgeVersions(data) {
                  dependencies: (f.dependencies || []).filter(function(d) { return d.relationType === 3 && d.modId }).map(function(d) { return { project_id: String(d.modId), dependency_type: "required" } }),
                  raw: f }
     })
-}
-// The release a one-tap download takes: the newest finished one that fits the instance,
-// else the newest beta or alpha that does. rows: projectRows' (fitting ones first, newest first).
-function bestRelease(rows) {
-    var fits = rows.filter(function(r) { return r.eligible })
-    return fits.filter(function(r) { return r.versionType === "release" })[0] || fits[0] || null
 }
 // Where a name may wrap: after - _ / : (and a dot that is not in a number) and between words written together
 // ("FerriteCore" → Ferrite·Core), not in the middle of one. Zero-width spaces.

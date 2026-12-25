@@ -59,7 +59,7 @@ ListView {
     // 16 pt between the bar and the first block, as on the introduction.
     topMargin: releasePage.barScroll ? releasePage.barReach + 16 : 0
     // Rows run to the window bottom and scroll clear of the dock.
-    footer: Item { width: releaseList.width; height: bottomDock.height + 32 }
+    footer: Item { width: releaseList.width; height: bottomDock.barHeight + 32 }
     // AppKit rows need off-screen delegates; elsewhere a toggle that
     // rebuilds the model should only create what is on screen.
     displayMarginBeginning: macWindowMetrics.nativeGlassDock ? appRoot.height : 0

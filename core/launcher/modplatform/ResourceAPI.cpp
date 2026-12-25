@@ -23,6 +23,7 @@ Task::Ptr ResourceAPI::getProjectVersions(const VersionSearchArgs& args,
     const auto& versionsUrl = versionsUrlOptional.value();
 
     auto netJob = makeShared<NetJob>(QString("%1::Versions").arg(args.pack->name), APPLICATION->network());
+    netJob->setAskRetry(false);
 
     auto [action, response] = Net::ApiRequest::makeByteArray(versionsUrl);
     netJob->addNetAction(action);
@@ -51,7 +52,7 @@ Task::Ptr ResourceAPI::getProjectVersions(const VersionSearchArgs& args,
                 file.addonId = args.pack->addonId;
             }
 
-            if (file.fileId.isValid() && !file.downloadUrl.isEmpty()) {  // Heuristic to check if the returned value is valid
+            if (file.fileId.isValid() && (args.includeBlocked || !file.downloadUrl.isEmpty())) {  // Heuristic to check if the returned value is valid
                 unsortedVersions.append(file);
             }
         }
@@ -97,6 +98,7 @@ Task::Ptr ResourceAPI::getDependencyVersion(const DependencySearchArgs& args, co
     const auto& versionsUrl = versionsUrlOptional.value();
 
     auto netJob = makeShared<NetJob>(QString("%1::Dependency").arg(args.dependency.addonId.toString()), APPLICATION->network());
+    netJob->setAskRetry(false);
     auto [action, response] = Net::ApiRequest::makeByteArray(versionsUrl);
     netJob->addNetAction(action);
 
@@ -187,6 +189,7 @@ std::pair<NetJob::Ptr, QList<ModPlatform::IndexedPack>*> ResourceAPI::searchProj
     auto spec = searchProjects(args);
 
     auto netJob = makeShared<NetJob>(QString("%1::Search").arg(debugName()), APPLICATION->network());
+    netJob->setAskRetry(false);
 
     auto [action, response] = Net::RPC::make<QList<ModPlatform::IndexedPack>>(spec);
     netJob->addNetAction(action);

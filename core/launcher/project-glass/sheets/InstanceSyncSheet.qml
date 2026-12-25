@@ -44,11 +44,7 @@ Popup {
         instanceSync.cancel()
     }
     // Opaque: small text and controls sit over busy instance artwork.
-    background: Rectangle {
-        radius: 24
-        color: appRoot.darkMode ? "#2B2B2B" : "#F6F6F6"
-        border.width: 1; border.color: appRoot.hairline
-    }
+    background: SheetBackground {}
     contentItem: Column {
         spacing: 14
         GlassText {

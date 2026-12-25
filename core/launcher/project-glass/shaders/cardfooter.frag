@@ -22,14 +22,19 @@ float smooth01(float x, float a, float b) { float t = clamp((x - a) / max(b - a,
 float mirror(float t) { t = abs(t); return t > 1.0 ? max(0.0, 2.0 - t) : t; }
 vec4 blurred(vec2 p, float r) {
     float gap = r / 3.0, spacing = gap * texScale;
-    if (spacing < 0.01) return texture(picture, p / cardSize);
+    // The mip level is worked out before the branch, as in cardseam.frag: texture() inside it has no
+    // valid derivatives where the blur begins, and AMD GPUs drew a line across the card (2026-12-25).
+    vec2 at = p / cardSize, gx = dFdx(at), gy = dFdy(at);
+    if (spacing < 0.01) return textureGrad(picture, at, gx, gy);
     float lod = log2(max(spacing, 1.0)) + 0.5 * smoothstep(0.5, 1.5, spacing);
+    float wider = exp2(lod);
+    gx *= wider; gy *= wider;
     const float k[5] = float[5](1.0, 4.0, 6.0, 4.0, 1.0);
     vec4 s = vec4(0.0);
     for (int j = 0; j < 5; ++j)
         for (int i = 0; i < 5; ++i) {
             vec2 q = (p + vec2(float(i - 2), float(j - 2)) * gap) / cardSize;
-            s += k[i] * k[j] * texture(picture, vec2(mirror(q.x), mirror(q.y)), lod);
+            s += k[i] * k[j] * textureGrad(picture, vec2(mirror(q.x), mirror(q.y)), gx, gy);
         }
     return s / 256.0;
 }

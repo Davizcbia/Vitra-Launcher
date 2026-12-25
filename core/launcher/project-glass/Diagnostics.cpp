@@ -7,6 +7,7 @@
 #include <wrl/client.h>
 #endif
 #include "Diagnostics.h"
+#include "GraphicsPreference.h"
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -107,6 +108,7 @@ QStringList graphics()
         lines << line;
     }
     lines.removeDuplicates();  // one card can be listed for each way to the screen
+    lines << QStringLiteral("started on discrete graphics by its own setting: ") + (GraphicsPreference::atStart() ? QStringLiteral("yes") : QStringLiteral("no"));
     return lines;
 #else
     return HardwareInfo::gpuInfo();

@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Effects
 import ProjectGlass
+import "../DownloadLogic.js" as DownloadLogic
 
 Item {
     id: instanceEditorPage
@@ -158,7 +159,45 @@ Item {
                         FieldTitle { text: appRoot.tr("Instance name"); field: "name" }
                         GroupField { id: editInstanceName; Layout.fillWidth: true; readOnly: !editor.core; onTextEdited: editor.edit({name: text}); onEditingFinished: editor.save() }
                         GlassText { text: appRoot.tr("Minecraft / loader"); color: appRoot.ink }
-                        GroupField { readOnly: true; Layout.fillWidth: true; text: editor.record?editor.record.version:"" }
+                        RowLayout {
+                            id: loaderRow
+                            Layout.fillWidth: true; spacing: 10
+                            readonly property var target: { var record = editor.record; return record ? appRoot.instanceTarget(editor.instanceKey) : { loader: "Vanilla", game: "" } }
+                            readonly property string version: {
+                                var uid = DownloadLogic.components[target.loader], list = editor.details.components || []
+                                for (var i = 0; i < list.length; i++) if (list[i].uid === uid) return list[i].version
+                                return ""
+                            }
+                            readonly property bool possible: editor.core && target.loader !== "Vanilla" && version.length > 0
+                            // Looked up when the page is seen; the answer is kept for a while (DownloadData.qml).
+                            property string newest: ""
+                            function look() {
+                                newest = ""
+                                if (!possible || !visible) return
+                                var key = editor.instanceKey
+                                downloadData.loadLoaderVersions("editor", target.loader, target.game, function(error, rows) { if (key === editor.instanceKey && rows.length) loaderRow.newest = rows[0].loaderVersion })
+                            }
+                            onPossibleChanged: look()
+                            onVisibleChanged: look()
+                            onVersionChanged: look()
+                            GroupField { readOnly: true; Layout.fillWidth: true; text: (editor.record ? editor.record.version : "") + (loaderRow.version ? " · " + loaderRow.version : "") }
+                            GroupButton {
+                                visible: loaderRow.possible && loaderRow.newest.length > 0 && loaderRow.newest !== loaderRow.version
+                                enabled: !appRoot.loaderBusy.length && !prismBridge.installing
+                                text: appRoot.loaderBusy === editor.instanceKey ? appRoot.tr("Updating…") : appRoot.tr("Update to %1").replace("%1", loaderRow.newest)
+                                onClicked: appRoot.changeLoader(editor.instanceKey, loaderRow.target.loader, loaderRow.newest)
+                            }
+                            GroupButton {
+                                visible: editor.core && loaderRow.target.loader === "Vanilla" && loaderRow.target.game.length > 0; enabled: !appRoot.loaderBusy.length && !prismBridge.installing
+                                text: appRoot.tr("Add a mod loader…")
+                                onClicked: loaderSheet.get().show(editor.instanceKey, "Vanilla", loaderRow.target.game, "")
+                            }
+                            GroupButton {
+                                visible: loaderRow.possible; enabled: !appRoot.loaderBusy.length && !prismBridge.installing
+                                text: appRoot.tr("Change…")
+                                onClicked: loaderSheet.get().show(editor.instanceKey, loaderRow.target.loader, loaderRow.target.game, loaderRow.version)
+                            }
+                        }
                         ListView {
                             visible:editor.core;Layout.fillWidth:true;Layout.fillHeight:true;clip:true
                             model:editor.details.components || []
@@ -166,6 +205,7 @@ Item {
                         }
                         Flow { Layout.fillWidth:true; spacing:12
                             GroupButton { text: appRoot.tr("Background…"); onClicked: appRoot.chooseBackgroundFor([editor.instanceKey]) }
+                            GroupButton { visible: editor.core && loaderRow.target.game.length > 0; enabled: !prismBridge.installing; text: appRoot.tr("Upgrade Minecraft…"); onClicked: upgradeSheet.get().show(editor.instanceKey, loaderRow.target.loader, loaderRow.target.game) }
                             SavedNote { height: 34; verticalAlignment: Text.AlignVCenter }
                         }
                         GlassText { text: editor.record?editor.record.hours+appRoot.tr(" h · ")+editor.record.launches+appRoot.tr(" launches"):""; color: appRoot.muted }

@@ -4483,5 +4483,317 @@
         <source>Copying %1…</source>
         <translation>%1 をコピーしています…</translation>
     </message>
+    <message>
+        <source>“Use discrete graphics” is for computers with two graphics cards: the launcher and the game then run on the faster one. This saves memory, but uses more battery on a laptop. Other programs that use the same Java are affected too.</source>
+        <translation>「個別のグラフィックスを使用する」は、グラフィックスカードが 2 つあるコンピューター向けです。オンにすると、ランチャーとゲームは速い方を使います。メモリを節約できますが、ノートパソコンではバッテリーの消費が増えます。同じ Java を使う他のプログラムにも影響します。</translation>
+    </message>
+    <message>
+        <source>Mod loader updated</source>
+        <translation>Mod ローダーを更新しました</translation>
+    </message>
+    <message>
+        <source>The version could not be changed, so %1 stays.</source>
+        <translation>バージョンを変更できなかったため、%1 のままです。</translation>
+    </message>
+    <message>
+        <source>%1 items</source>
+        <translation>%1 項目</translation>
+    </message>
+    <message>
+        <source>This instance has no mod loader.</source>
+        <translation>このインスタンスには Mod ローダーがありません。</translation>
+    </message>
+    <message>
+        <source>This instance’s loader was changed by hand and cannot be updated.</source>
+        <translation>このインスタンスのローダーは手動で変更されているため、更新できません。</translation>
+    </message>
+    <message>
+        <source>Looking for versions…</source>
+        <translation>バージョンを探しています…</translation>
+    </message>
+    <message>
+        <source>Looking for required mods…</source>
+        <translation>必要な Mod を探しています…</translation>
+    </message>
+    <message>
+        <source>The author only allows this file to be downloaded from CurseForge’s website.</source>
+        <translation>作者はこのファイルを CurseForge のサイトからのみダウンロードできるようにしています。</translation>
+    </message>
+    <message>
+        <source>Download failed</source>
+        <translation>ダウンロードに失敗しました</translation>
+    </message>
+    <message>
+        <source>Waiting for files from the browser…</source>
+        <translation>ブラウザーからのファイルを待っています…</translation>
+    </message>
+    <message>
+        <source>Checking compatibility…</source>
+        <translation>互換性を確認しています…</translation>
+    </message>
+    <message>
+        <source>this loader version (%1)</source>
+        <translation>現在のローダーのバージョン（%1）</translation>
+    </message>
+    <message>
+        <source>%1 does not work with %2</source>
+        <translation>%1 は %2 と互換性がありません</translation>
+    </message>
+    <message>
+        <source>%1 needs a newer version of the mod loader (now %2)</source>
+        <translation>%1 にはより新しい Mod ローダーが必要です（現在 %2）</translation>
+    </message>
+    <message>
+        <source>Some of these do not work together</source>
+        <translation>一緒に使えないものがあります</translation>
+    </message>
+    <message>
+        <source>%1, so an earlier version is used</source>
+        <translation>%1。そのため以前のバージョンを使います</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>インストールしています…</translation>
+    </message>
+    <message>
+        <source>These do not work together</source>
+        <translation>これらは一緒に使えません</translation>
+    </message>
+    <message>
+        <source>Download from the website</source>
+        <translation>サイトからダウンロード</translation>
+    </message>
+    <message>
+        <source>Downloading</source>
+        <translation>ダウンロード中</translation>
+    </message>
+    <message>
+        <source>Partly installed</source>
+        <translation>一部をインストールしました</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>キャンセルしました</translation>
+    </message>
+    <message>
+        <source>No version was found that fits. Skip one of them, or install them as they are. Nothing in the instance has changed yet.</source>
+        <translation>合うバージョンが見つかりませんでした。どれかをスキップするか、このままインストールしてください。インスタンスはまだ何も変わっていません。</translation>
+    </message>
+    <message>
+        <source>Open the page and download the file there. The launcher finds it in your Downloads folder and goes on by itself.</source>
+        <translation>ページを開いてファイルをダウンロードしてください。ランチャーがダウンロードフォルダーで見つけて、自動的に続けます。</translation>
+    </message>
+    <message>
+        <source>Required by another one</source>
+        <translation>他の Mod に必要</translation>
+    </message>
+    <message>
+        <source>Open page</source>
+        <translation>ページを開く</translation>
+    </message>
+    <message>
+        <source>Install anyway</source>
+        <translation>このままインストール</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>隠す</translation>
+    </message>
+    <message>
+        <source>%1 version</source>
+        <translation>%1 のバージョン</translation>
+    </message>
+    <message>
+        <source>Now %1</source>
+        <translation>現在 %1</translation>
+    </message>
+    <message>
+        <source>In use</source>
+        <translation>使用中</translation>
+    </message>
+    <message>
+        <source>Use this version</source>
+        <translation>このバージョンを使う</translation>
+    </message>
+    <message>
+        <source>Stop selecting</source>
+        <translation>選択をやめる</translation>
+    </message>
+    <message>
+        <source>%1 selected</source>
+        <translation>%1 件を選択</translation>
+    </message>
+    <message>
+        <source>Nothing selected yet</source>
+        <translation>まだ選択していません</translation>
+    </message>
+    <message>
+        <source>For %1</source>
+        <translation>%1 へ</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>表示</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>選択</translation>
+    </message>
+    <message>
+        <source>Select several</source>
+        <translation>複数を選択</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>更新しています…</translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation>%1 に更新</translation>
+    </message>
+    <message>
+        <source>Choose compatible versions</source>
+        <translation>互換性のあるバージョンを選ぶ</translation>
+    </message>
+    <message>
+        <source>Compatible versions: mods are compared with each other and with the ones in the instance before they are installed. Where the newest version does not fit, an earlier one is used.</source>
+        <translation>互換性のあるバージョン：インストール前に、Mod どうしとインスタンス内の Mod を照合します。最新版が合わないときは、以前のバージョンを使います。</translation>
+    </message>
+    <message>
+        <source>Download required mods</source>
+        <translation>必要な Mod もダウンロード</translation>
+    </message>
+    <message>
+        <source>Also needed, not installed: %1</source>
+        <translation>ほかに必要ですが、インストールしていません：%1</translation>
+    </message>
+    <message>
+        <source>Copy link</source>
+        <translation>リンクをコピー</translation>
+    </message>
+    <message>
+        <source>Then drag the file into this window to install it.</source>
+        <translation>ダウンロードしたら、ファイルをこのウィンドウにドラッグするとインストールできます。</translation>
+    </message>
+    <message>
+        <source>Show what is selected</source>
+        <translation>選択したものを表示</translation>
+    </message>
+    <message>
+        <source>%1, so the installed version stays</source>
+        <translation>%1。そのため今のバージョンのままにします</translation>
+    </message>
+    <message>
+        <source>newer</source>
+        <translation>新しいバージョン</translation>
+    </message>
+    <message>
+        <source>Another check for updates is still running.</source>
+        <translation>別の更新確認がまだ実行中です。</translation>
+    </message>
+    <message>
+        <source>This instance’s version was changed by hand and cannot be updated.</source>
+        <translation>このインスタンスのバージョンは手動で変更されているため、更新できません。</translation>
+    </message>
+    <message>
+        <source>%1 has no version for Minecraft %2 yet.</source>
+        <translation>%1 にはまだ Minecraft %2 用のバージョンがありません。</translation>
+    </message>
+    <message>
+        <source>Preparing Minecraft %1…</source>
+        <translation>Minecraft %1 を準備しています…</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for Minecraft %1: %2</source>
+        <translation>無効にしました（Minecraft %1 用のバージョンなし）：%2</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft</source>
+        <translation>Minecraft をアップグレード</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft…</source>
+        <translation>Minecraft をアップグレード…</translation>
+    </message>
+    <message>
+        <source>A copy is made for the new version, with its worlds and settings. This instance stays as it is.</source>
+        <translation>新しいバージョン用にワールドと設定を含むコピーを作ります。このインスタンスはそのままです。</translation>
+    </message>
+    <message>
+        <source>This is the newest version.</source>
+        <translation>これが最新バージョンです。</translation>
+    </message>
+    <message>
+        <source>mods have a version for it</source>
+        <translation>個の Mod に対応バージョンがあります</translation>
+    </message>
+    <message>
+        <source>mods work with it as they are</source>
+        <translation>個の Mod はそのまま使えます</translation>
+    </message>
+    <message>
+        <source>mods have none yet and are switched off in the copy</source>
+        <translation>個の Mod は未対応のため、コピーでは無効にします</translation>
+    </message>
+    <message>
+        <source>files are not known and are switched off, unless they say that they run there</source>
+        <translation>個のファイルは不明なため無効にします（対応と明記されたものを除く）</translation>
+    </message>
+    <message>
+        <source>Copy and Upgrade</source>
+        <translation>コピーしてアップグレード</translation>
+    </message>
+    <message>
+        <source>Upgraded</source>
+        <translation>アップグレードしました</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for it: %1</source>
+        <translation>無効にしました（対応バージョンなし）：%1</translation>
+    </message>
+    <message>
+        <source>Add a mod loader</source>
+        <translation>Mod ローダーを追加</translation>
+    </message>
+    <message>
+        <source>Add a mod loader…</source>
+        <translation>Mod ローダーを追加…</translation>
+    </message>
+    <message>
+        <source>The mod loader could not be added.</source>
+        <translation>Mod ローダーを追加できませんでした。</translation>
+    </message>
+    <message>
+        <source>Shaders are only shown with a mod such as Iris. This instance has none.</source>
+        <translation>シェーダーの表示には Iris などの Mod が必要です。このインスタンスにはありません。</translation>
+    </message>
+    <message>
+        <source>The mods it requires could not be looked up, so nothing was installed: %1</source>
+        <translation>必要な Mod を確認できなかったため、何もインストールしていません：%1</translation>
+    </message>
+    <message>
+        <source>%1 is there twice now: remove the old file %2.</source>
+        <translation>%1 が二重になっています。古いファイル %2 を削除してください。</translation>
+    </message>
+    <message>
+        <source>The versions do not go together.</source>
+        <translation>これらのバージョンは組み合わせられません。</translation>
+    </message>
+    <message>
+        <source>Not installed: %1</source>
+        <translation>インストールされていません：%1</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached. Check the connection and try again.</source>
+        <translation>Modrinth または CurseForge に接続できませんでした。接続を確認してもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>Nothing was changed</source>
+        <translation>変更はありません</translation>
+    </message>
+    <message>
+        <source>The files for Minecraft %1 could not be found, so no copy was made. Check the connection and try again.</source>
+        <translation>Minecraft %1 のファイルが見つからなかったため、コピーは作成していません。接続を確認してもう一度お試しください。</translation>
+    </message>
 </context>
 </TS>

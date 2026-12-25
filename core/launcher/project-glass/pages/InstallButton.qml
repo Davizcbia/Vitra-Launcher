@@ -58,6 +58,6 @@ Item {
     TapHandler {
         id: installTap
         gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: if (installButton.busy) prismBridge.cancelInstall(); else if (installButton.ready) installButton.install()
+        onTapped: if (installButton.busy && prismBridge.batchWaits) batchSheet.open(); else if (installButton.busy) prismBridge.cancelInstall(); else if (installButton.ready) installButton.install()
     }
 }

@@ -4483,5 +4483,317 @@
         <source>Copying %1…</source>
         <translation>Копирование %1…</translation>
     </message>
+    <message>
+        <source>“Use discrete graphics” is for computers with two graphics cards: the launcher and the game then run on the faster one. This saves memory, but uses more battery on a laptop. Other programs that use the same Java are affected too.</source>
+        <translation>«Используйте дискретную графику» — для компьютеров с двумя видеокартами: лаунчер и игра работают на более быстрой. Это экономит память, но ноутбук быстрее разряжается. Это влияет и на другие программы, использующие ту же Java.</translation>
+    </message>
+    <message>
+        <source>Mod loader updated</source>
+        <translation>Загрузчик модов обновлён</translation>
+    </message>
+    <message>
+        <source>The version could not be changed, so %1 stays.</source>
+        <translation>Не удалось сменить версию, остаётся %1.</translation>
+    </message>
+    <message>
+        <source>%1 items</source>
+        <translation>Элементов: %1</translation>
+    </message>
+    <message>
+        <source>This instance has no mod loader.</source>
+        <translation>В этой сборке нет загрузчика модов.</translation>
+    </message>
+    <message>
+        <source>This instance’s loader was changed by hand and cannot be updated.</source>
+        <translation>Загрузчик этой сборки изменён вручную, обновить его нельзя.</translation>
+    </message>
+    <message>
+        <source>Looking for versions…</source>
+        <translation>Поиск версий…</translation>
+    </message>
+    <message>
+        <source>Looking for required mods…</source>
+        <translation>Поиск необходимых модов…</translation>
+    </message>
+    <message>
+        <source>The author only allows this file to be downloaded from CurseForge’s website.</source>
+        <translation>Автор разрешает скачивать этот файл только с сайта CurseForge.</translation>
+    </message>
+    <message>
+        <source>Download failed</source>
+        <translation>Не удалось скачать</translation>
+    </message>
+    <message>
+        <source>Waiting for files from the browser…</source>
+        <translation>Ожидание файлов из браузера…</translation>
+    </message>
+    <message>
+        <source>Checking compatibility…</source>
+        <translation>Проверка совместимости…</translation>
+    </message>
+    <message>
+        <source>this loader version (%1)</source>
+        <translation>этой версией загрузчика (%1)</translation>
+    </message>
+    <message>
+        <source>%1 does not work with %2</source>
+        <translation>%1 несовместим с %2</translation>
+    </message>
+    <message>
+        <source>%1 needs a newer version of the mod loader (now %2)</source>
+        <translation>%1 требует более новую версию загрузчика модов (сейчас %2)</translation>
+    </message>
+    <message>
+        <source>Some of these do not work together</source>
+        <translation>Некоторые из них несовместимы</translation>
+    </message>
+    <message>
+        <source>%1, so an earlier version is used</source>
+        <translation>%1, поэтому взята более ранняя версия</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>Установка…</translation>
+    </message>
+    <message>
+        <source>These do not work together</source>
+        <translation>Они несовместимы</translation>
+    </message>
+    <message>
+        <source>Download from the website</source>
+        <translation>Скачайте с сайта</translation>
+    </message>
+    <message>
+        <source>Downloading</source>
+        <translation>Загрузка</translation>
+    </message>
+    <message>
+        <source>Partly installed</source>
+        <translation>Установлено частично</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Отменено</translation>
+    </message>
+    <message>
+        <source>No version was found that fits. Skip one of them, or install them as they are. Nothing in the instance has changed yet.</source>
+        <translation>Подходящая версия не найдена. Пропустите что-то одно или установите как есть. В сборке пока ничего не изменилось.</translation>
+    </message>
+    <message>
+        <source>Open the page and download the file there. The launcher finds it in your Downloads folder and goes on by itself.</source>
+        <translation>Откройте страницу и скачайте файл там. Лаунчер найдёт его в папке «Загрузки» и продолжит сам.</translation>
+    </message>
+    <message>
+        <source>Required by another one</source>
+        <translation>Требуется другому</translation>
+    </message>
+    <message>
+        <source>Open page</source>
+        <translation>Открыть страницу</translation>
+    </message>
+    <message>
+        <source>Install anyway</source>
+        <translation>Всё равно установить</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Скрыть</translation>
+    </message>
+    <message>
+        <source>%1 version</source>
+        <translation>Версия %1</translation>
+    </message>
+    <message>
+        <source>Now %1</source>
+        <translation>Сейчас %1</translation>
+    </message>
+    <message>
+        <source>In use</source>
+        <translation>Используется</translation>
+    </message>
+    <message>
+        <source>Use this version</source>
+        <translation>Использовать эту версию</translation>
+    </message>
+    <message>
+        <source>Stop selecting</source>
+        <translation>Завершить выбор</translation>
+    </message>
+    <message>
+        <source>%1 selected</source>
+        <translation>Выбрано: %1</translation>
+    </message>
+    <message>
+        <source>Nothing selected yet</source>
+        <translation>Пока ничего не выбрано</translation>
+    </message>
+    <message>
+        <source>For %1</source>
+        <translation>Для %1</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Показать</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Выбрать</translation>
+    </message>
+    <message>
+        <source>Select several</source>
+        <translation>Выбрать несколько</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>Обновление…</translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation>Обновить до %1</translation>
+    </message>
+    <message>
+        <source>Choose compatible versions</source>
+        <translation>Подбирать совместимые версии</translation>
+    </message>
+    <message>
+        <source>Compatible versions: mods are compared with each other and with the ones in the instance before they are installed. Where the newest version does not fit, an earlier one is used.</source>
+        <translation>Совместимые версии: перед установкой моды сверяются друг с другом и с модами сборки. Если новейшая версия не подходит, берётся более ранняя.</translation>
+    </message>
+    <message>
+        <source>Download required mods</source>
+        <translation>Скачивать необходимые моды</translation>
+    </message>
+    <message>
+        <source>Also needed, not installed: %1</source>
+        <translation>Также нужны, но не установлены: %1</translation>
+    </message>
+    <message>
+        <source>Copy link</source>
+        <translation>Копировать ссылку</translation>
+    </message>
+    <message>
+        <source>Then drag the file into this window to install it.</source>
+        <translation>Затем перетащите файл в это окно, чтобы установить его.</translation>
+    </message>
+    <message>
+        <source>Show what is selected</source>
+        <translation>Показать выбранное</translation>
+    </message>
+    <message>
+        <source>%1, so the installed version stays</source>
+        <translation>%1, поэтому остаётся установленная версия</translation>
+    </message>
+    <message>
+        <source>newer</source>
+        <translation>новее</translation>
+    </message>
+    <message>
+        <source>Another check for updates is still running.</source>
+        <translation>Ещё выполняется другая проверка обновлений.</translation>
+    </message>
+    <message>
+        <source>This instance’s version was changed by hand and cannot be updated.</source>
+        <translation>Версия этой сборки изменена вручную, обновить её нельзя.</translation>
+    </message>
+    <message>
+        <source>%1 has no version for Minecraft %2 yet.</source>
+        <translation>Для Minecraft %2 пока нет версии %1.</translation>
+    </message>
+    <message>
+        <source>Preparing Minecraft %1…</source>
+        <translation>Подготовка Minecraft %1…</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for Minecraft %1: %2</source>
+        <translation>Отключены, нет версии для Minecraft %1: %2</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft</source>
+        <translation>Обновить Minecraft</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft…</source>
+        <translation>Обновить Minecraft…</translation>
+    </message>
+    <message>
+        <source>A copy is made for the new version, with its worlds and settings. This instance stays as it is.</source>
+        <translation>Для новой версии создаётся копия с мирами и настройками. Эта сборка не меняется.</translation>
+    </message>
+    <message>
+        <source>This is the newest version.</source>
+        <translation>Это новейшая версия.</translation>
+    </message>
+    <message>
+        <source>mods have a version for it</source>
+        <translation>модов имеют версию для неё</translation>
+    </message>
+    <message>
+        <source>mods work with it as they are</source>
+        <translation>модов работают с ней без изменений</translation>
+    </message>
+    <message>
+        <source>mods have none yet and are switched off in the copy</source>
+        <translation>модов ещё не имеют версии и будут отключены в копии</translation>
+    </message>
+    <message>
+        <source>files are not known and are switched off, unless they say that they run there</source>
+        <translation>файлов не опознаны и будут отключены, если сами не указывают поддержку</translation>
+    </message>
+    <message>
+        <source>Copy and Upgrade</source>
+        <translation>Копировать и обновить</translation>
+    </message>
+    <message>
+        <source>Upgraded</source>
+        <translation>Обновлено</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for it: %1</source>
+        <translation>Отключены, нет подходящей версии: %1</translation>
+    </message>
+    <message>
+        <source>Add a mod loader</source>
+        <translation>Добавить загрузчик модов</translation>
+    </message>
+    <message>
+        <source>Add a mod loader…</source>
+        <translation>Добавить загрузчик модов…</translation>
+    </message>
+    <message>
+        <source>The mod loader could not be added.</source>
+        <translation>Не удалось добавить загрузчик модов.</translation>
+    </message>
+    <message>
+        <source>Shaders are only shown with a mod such as Iris. This instance has none.</source>
+        <translation>Шейдеры видны только с модом вроде Iris. В этой сборке его нет.</translation>
+    </message>
+    <message>
+        <source>The mods it requires could not be looked up, so nothing was installed: %1</source>
+        <translation>Не удалось найти необходимые моды, поэтому ничего не установлено: %1</translation>
+    </message>
+    <message>
+        <source>%1 is there twice now: remove the old file %2.</source>
+        <translation>%1 теперь есть дважды: удалите старый файл %2.</translation>
+    </message>
+    <message>
+        <source>The versions do not go together.</source>
+        <translation>Эти версии несовместимы.</translation>
+    </message>
+    <message>
+        <source>Not installed: %1</source>
+        <translation>Не установлено: %1</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached. Check the connection and try again.</source>
+        <translation>Не удалось связаться с Modrinth или CurseForge. Проверьте соединение и повторите попытку.</translation>
+    </message>
+    <message>
+        <source>Nothing was changed</source>
+        <translation>Ничего не изменено</translation>
+    </message>
+    <message>
+        <source>The files for Minecraft %1 could not be found, so no copy was made. Check the connection and try again.</source>
+        <translation>Файлы для Minecraft %1 не найдены, поэтому копия не создана. Проверьте соединение и повторите попытку.</translation>
+    </message>
 </context>
 </TS>

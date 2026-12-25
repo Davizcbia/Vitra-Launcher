@@ -45,7 +45,7 @@ Flickable {
     }
     onContentHeightChanged: if (visible) restorePlace(false)
     Timer { interval: 100; running: introductionFlick.visible && introductionFlick.place > 0 && !appRoot.projectBodyBusy; onTriggered: introductionFlick.restorePlace(true) }
-    clip: true; contentWidth: width; contentHeight: introductionColumn.implicitHeight + bottomDock.height + 32
+    clip: true; contentWidth: width; contentHeight: introductionColumn.implicitHeight + bottomDock.barHeight + 32
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar { }
     // The description sits in the same Liquid Glass panel as a

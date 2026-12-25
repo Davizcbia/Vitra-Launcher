@@ -47,6 +47,9 @@ Item {
     readonly property bool close: shelfList.wanted && near && y + height > shelfList.contentY - 700
     property bool picturesShown: false
     onCloseChanged: if (close) picturesShown = true
+    // Two windows away they go: they are on the disk, and back before the row is.
+    readonly property bool far: placed && (y > shelfList.contentY + 3 * shelfList.height || y + height < shelfList.contentY - 2 * shelfList.height)
+    onFarChanged: if (far) picturesShown = false
     function translate() { if (rowState && near) appRoot.prefetchSummaries(rowState.rows) }
     Connections {
         target: appRoot

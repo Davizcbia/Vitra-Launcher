@@ -106,6 +106,14 @@ ColumnLayout {
             hint: appRoot.downloadCards ? appRoot.tr("List") : appRoot.tr("Cards")
             onTapped: appRoot.toggleDownloadCards()
         }
+        // Several at once: pick them, then download them together (DownloadBasket.qml).
+        ToolbarButton {
+            visible: !macWindowMetrics.nativeGlassDock && (basket.possible || basket.open)
+            on: basket.open
+            symbol: on ? "xmark" : "checkmark.circle"
+            name: appRoot.tr("Select"); hint: on ? appRoot.tr("Stop selecting") : appRoot.tr("Select several")
+            onTapped: if (basket.open) basket.close(); else basket.begin(null)
+        }
         // Favorites: only the projects kept for later, in this category.
         ToolbarButton {
             visible: !macWindowMetrics.nativeGlassDock && appRoot.downloadCategory !== "Versions"

@@ -62,7 +62,7 @@ Item {
         height: canvas.height
         readonly property real contentInsetLeft: appRoot.contentLeft+28
         readonly property real contentInsetTop: appRoot.compactPageTop * (1-appRoot.sidebarProgress) + appRoot.sidebarPageWindowTop*appRoot.sidebarProgress
-        readonly property real contentInsetBottom: bottomDock.height+44
+        readonly property real contentInsetBottom: bottomDock.barHeight+44
         // The sections with their cards, and by id. One that has just gone is empty: its item looks
         // once more before it goes.
         readonly property var sections: {

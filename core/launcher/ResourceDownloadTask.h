@@ -35,7 +35,8 @@ class ResourceDownloadTask : public SequentialTask {
                                   ResourceFolderModel* packs,
                                   bool isIndexed = true,
                                   QString downloadReason = "standalone",
-                                  QString dependentOn = "");
+                                  QString dependentOn = "",
+                                  QString localFile = "");
     const QString& getFilename() const { return m_pack_version.fileName; }
     const QVariant& getVersionID() const { return m_pack_version.fileId; }
     const ModPlatform::IndexedVersion& getVersion() const { return m_pack_version; }
@@ -48,6 +49,8 @@ class ResourceDownloadTask : public SequentialTask {
     ModPlatform::IndexedVersion m_pack_version;
     ResourceFolderModel* m_pack_model;
 
+    // Already on this computer and checked: copied instead of downloaded.
+    QString m_localFile;
     NetJob::Ptr m_filesNetJob;
     LocalResourceUpdateTask::Ptr m_update_task;
 

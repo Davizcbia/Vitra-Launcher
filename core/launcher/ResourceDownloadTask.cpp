@@ -19,11 +19,15 @@
 
 #include "ResourceDownloadTask.h"
 
+#include <QFile>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <utility>
 
 #include "Application.h"
 
 #include "FileSystem.h"
+#include "PSaveFile.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/mod/ResourceFolderModel.h"
@@ -49,6 +53,51 @@ Net::ModrinthDownloadMeta createModrinthMeta(MinecraftInstance* instance, QStrin
              .loader = !loaders.isEmpty() ? ModPlatform::getModLoaderAsString(loaders.first()) : "",
              .dependentOn = std::move(dependentOn) };
 }
+
+// Written beside the target and put in its place in one step.
+class CopyFileTask : public Task {
+   public:
+    CopyFileTask(QString from, QString to) : m_from(std::move(from)), m_to(std::move(to)) {}
+
+   protected:
+    void executeTask() override
+    {
+        // A resource pack can have hundreds of MB: not on the interface thread. PSaveFile keeps the
+        // folder lists away from the unfinished file.
+        connect(&m_watcher, &QFutureWatcher<QString>::finished, this, [this] {
+            if (m_watcher.result().isNull()) {
+                emitSucceeded();
+            } else {
+                emitFailed(m_watcher.result());
+            }
+        });
+        auto target = std::make_shared<PSaveFile>(m_to);
+        m_watcher.setFuture(QtConcurrent::run([from = m_from, to = m_to, target]() -> QString {
+            const auto why = [](const QString& text) { return text.isEmpty() ? QStringLiteral("?") : text; };
+            QFile source(from);
+            if (!source.open(QIODevice::ReadOnly)) {
+                return why(source.errorString());
+            }
+            if (!FS::ensureFilePathExists(to) || !target->open(QIODevice::WriteOnly)) {
+                return why(target->errorString());
+            }
+            while (!source.atEnd()) {
+                const auto part = source.read(1024 * 1024);
+                if (part.isEmpty()) {
+                    return why(source.errorString());
+                }
+                if (target->write(part) != part.size()) {
+                    return why(target->errorString());
+                }
+            }
+            return target->commit() ? QString() : why(target->errorString());
+        }));
+    }
+
+   private:
+    QString m_from, m_to;
+    QFutureWatcher<QString> m_watcher;
+};
 }  // namespace
 
 ResourceDownloadTask::ResourceDownloadTask(ModPlatform::IndexedPack::Ptr pack,
@@ -56,14 +105,22 @@ ResourceDownloadTask::ResourceDownloadTask(ModPlatform::IndexedPack::Ptr pack,
                                            ResourceFolderModel* packs,
                                            bool isIndexed,
                                            QString downloadReason,
-                                           QString dependentOn)
-    : m_pack(std::move(pack)), m_pack_version(std::move(version)), m_pack_model(packs)
+                                           QString dependentOn,
+                                           QString localFile)
+    : m_pack(std::move(pack)), m_pack_version(std::move(version)), m_pack_model(packs), m_localFile(std::move(localFile))
 {
     if (isIndexed) {
         m_update_task.reset(new LocalResourceUpdateTask(m_pack_model->indexDir(), *m_pack, m_pack_version));
         connect(m_update_task.get(), &LocalResourceUpdateTask::hasOldResource, this, &ResourceDownloadTask::hasOldResource);
 
         addTask(m_update_task);
+    }
+
+    if (!m_localFile.isEmpty()) {
+        auto copy = makeShared<CopyFileTask>(m_localFile, m_pack_model->dir().absoluteFilePath(getFilename()));
+        connect(copy.get(), &Task::succeeded, this, &ResourceDownloadTask::downloadSucceeded);
+        addTask(copy);
+        return;
     }
 
     m_filesNetJob.reset(new NetJob(tr("Resource download"), APPLICATION->network()));

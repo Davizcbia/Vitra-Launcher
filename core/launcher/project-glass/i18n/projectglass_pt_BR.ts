@@ -4483,5 +4483,317 @@
         <source>Copying %1…</source>
         <translation>Copiando %1…</translation>
     </message>
+    <message>
+        <source>“Use discrete graphics” is for computers with two graphics cards: the launcher and the game then run on the faster one. This saves memory, but uses more battery on a laptop. Other programs that use the same Java are affected too.</source>
+        <translation>“Use gráficos discretos” é para computadores com duas placas de vídeo: o launcher e o jogo usam a mais rápida. Isso economiza memória, mas gasta mais bateria em um notebook. Outros programas que usam o mesmo Java também são afetados.</translation>
+    </message>
+    <message>
+        <source>Mod loader updated</source>
+        <translation>Loader de mods atualizado</translation>
+    </message>
+    <message>
+        <source>The version could not be changed, so %1 stays.</source>
+        <translation>Não foi possível mudar a versão; %1 permanece.</translation>
+    </message>
+    <message>
+        <source>%1 items</source>
+        <translation>%1 itens</translation>
+    </message>
+    <message>
+        <source>This instance has no mod loader.</source>
+        <translation>Esta instância não tem loader de mods.</translation>
+    </message>
+    <message>
+        <source>This instance’s loader was changed by hand and cannot be updated.</source>
+        <translation>O loader desta instância foi alterado manualmente e não pode ser atualizado.</translation>
+    </message>
+    <message>
+        <source>Looking for versions…</source>
+        <translation>Procurando versões…</translation>
+    </message>
+    <message>
+        <source>Looking for required mods…</source>
+        <translation>Procurando mods necessários…</translation>
+    </message>
+    <message>
+        <source>The author only allows this file to be downloaded from CurseForge’s website.</source>
+        <translation>O autor só permite baixar este arquivo pelo site do CurseForge.</translation>
+    </message>
+    <message>
+        <source>Download failed</source>
+        <translation>Falha no download</translation>
+    </message>
+    <message>
+        <source>Waiting for files from the browser…</source>
+        <translation>Aguardando arquivos do navegador…</translation>
+    </message>
+    <message>
+        <source>Checking compatibility…</source>
+        <translation>Verificando compatibilidade…</translation>
+    </message>
+    <message>
+        <source>this loader version (%1)</source>
+        <translation>esta versão do loader (%1)</translation>
+    </message>
+    <message>
+        <source>%1 does not work with %2</source>
+        <translation>%1 não é compatível com %2</translation>
+    </message>
+    <message>
+        <source>%1 needs a newer version of the mod loader (now %2)</source>
+        <translation>%1 precisa de uma versão mais nova do loader de mods (agora %2)</translation>
+    </message>
+    <message>
+        <source>Some of these do not work together</source>
+        <translation>Alguns não funcionam juntos</translation>
+    </message>
+    <message>
+        <source>%1, so an earlier version is used</source>
+        <translation>%1, então uma versão anterior é usada</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>Instalando…</translation>
+    </message>
+    <message>
+        <source>These do not work together</source>
+        <translation>Estes não funcionam juntos</translation>
+    </message>
+    <message>
+        <source>Download from the website</source>
+        <translation>Baixar pelo site</translation>
+    </message>
+    <message>
+        <source>Downloading</source>
+        <translation>Baixando</translation>
+    </message>
+    <message>
+        <source>Partly installed</source>
+        <translation>Instalado em parte</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>Cancelado</translation>
+    </message>
+    <message>
+        <source>No version was found that fits. Skip one of them, or install them as they are. Nothing in the instance has changed yet.</source>
+        <translation>Nenhuma versão compatível foi encontrada. Pule um deles ou instale assim mesmo. Nada mudou na instância ainda.</translation>
+    </message>
+    <message>
+        <source>Open the page and download the file there. The launcher finds it in your Downloads folder and goes on by itself.</source>
+        <translation>Abra a página e baixe o arquivo lá. O launcher o encontra na pasta Downloads e continua sozinho.</translation>
+    </message>
+    <message>
+        <source>Required by another one</source>
+        <translation>Exigido por outro</translation>
+    </message>
+    <message>
+        <source>Open page</source>
+        <translation>Abrir página</translation>
+    </message>
+    <message>
+        <source>Install anyway</source>
+        <translation>Instalar mesmo assim</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Ocultar</translation>
+    </message>
+    <message>
+        <source>%1 version</source>
+        <translation>Versão do %1</translation>
+    </message>
+    <message>
+        <source>Now %1</source>
+        <translation>Agora %1</translation>
+    </message>
+    <message>
+        <source>In use</source>
+        <translation>Em uso</translation>
+    </message>
+    <message>
+        <source>Use this version</source>
+        <translation>Usar esta versão</translation>
+    </message>
+    <message>
+        <source>Stop selecting</source>
+        <translation>Parar de selecionar</translation>
+    </message>
+    <message>
+        <source>%1 selected</source>
+        <translation>%1 selecionados</translation>
+    </message>
+    <message>
+        <source>Nothing selected yet</source>
+        <translation>Nada selecionado ainda</translation>
+    </message>
+    <message>
+        <source>For %1</source>
+        <translation>Para %1</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Mostrar</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Selecionar</translation>
+    </message>
+    <message>
+        <source>Select several</source>
+        <translation>Selecionar vários</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>Atualizando…</translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation>Atualizar para %1</translation>
+    </message>
+    <message>
+        <source>Choose compatible versions</source>
+        <translation>Escolher versões compatíveis</translation>
+    </message>
+    <message>
+        <source>Compatible versions: mods are compared with each other and with the ones in the instance before they are installed. Where the newest version does not fit, an earlier one is used.</source>
+        <translation>Versões compatíveis: antes de instalar, os mods são comparados entre si e com os da instância. Se a versão mais nova não servir, uma anterior é usada.</translation>
+    </message>
+    <message>
+        <source>Download required mods</source>
+        <translation>Baixar mods necessários</translation>
+    </message>
+    <message>
+        <source>Also needed, not installed: %1</source>
+        <translation>Também necessários, não instalados: %1</translation>
+    </message>
+    <message>
+        <source>Copy link</source>
+        <translation>Copiar link</translation>
+    </message>
+    <message>
+        <source>Then drag the file into this window to install it.</source>
+        <translation>Depois, arraste o arquivo para esta janela para instalá-lo.</translation>
+    </message>
+    <message>
+        <source>Show what is selected</source>
+        <translation>Mostrar selecionados</translation>
+    </message>
+    <message>
+        <source>%1, so the installed version stays</source>
+        <translation>%1, então a versão instalada permanece</translation>
+    </message>
+    <message>
+        <source>newer</source>
+        <translation>mais nova</translation>
+    </message>
+    <message>
+        <source>Another check for updates is still running.</source>
+        <translation>Outra verificação de atualizações ainda está em andamento.</translation>
+    </message>
+    <message>
+        <source>This instance’s version was changed by hand and cannot be updated.</source>
+        <translation>A versão desta instância foi alterada manualmente e não pode ser atualizada.</translation>
+    </message>
+    <message>
+        <source>%1 has no version for Minecraft %2 yet.</source>
+        <translation>%1 ainda não tem versão para o Minecraft %2.</translation>
+    </message>
+    <message>
+        <source>Preparing Minecraft %1…</source>
+        <translation>Preparando o Minecraft %1…</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for Minecraft %1: %2</source>
+        <translation>Desativados, sem versão para o Minecraft %1: %2</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft</source>
+        <translation>Atualizar Minecraft</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft…</source>
+        <translation>Atualizar Minecraft…</translation>
+    </message>
+    <message>
+        <source>A copy is made for the new version, with its worlds and settings. This instance stays as it is.</source>
+        <translation>Uma cópia é criada para a nova versão, com mundos e configurações. Esta instância continua como está.</translation>
+    </message>
+    <message>
+        <source>This is the newest version.</source>
+        <translation>Esta é a versão mais recente.</translation>
+    </message>
+    <message>
+        <source>mods have a version for it</source>
+        <translation>mods têm versão para ela</translation>
+    </message>
+    <message>
+        <source>mods work with it as they are</source>
+        <translation>mods funcionam como estão</translation>
+    </message>
+    <message>
+        <source>mods have none yet and are switched off in the copy</source>
+        <translation>mods ainda não têm e são desativados na cópia</translation>
+    </message>
+    <message>
+        <source>files are not known and are switched off, unless they say that they run there</source>
+        <translation>arquivos não são reconhecidos e são desativados, a menos que indiquem suporte</translation>
+    </message>
+    <message>
+        <source>Copy and Upgrade</source>
+        <translation>Copiar e atualizar</translation>
+    </message>
+    <message>
+        <source>Upgraded</source>
+        <translation>Atualizado</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for it: %1</source>
+        <translation>Desativados, sem versão para ela: %1</translation>
+    </message>
+    <message>
+        <source>Add a mod loader</source>
+        <translation>Adicionar um loader de mods</translation>
+    </message>
+    <message>
+        <source>Add a mod loader…</source>
+        <translation>Adicionar um loader de mods…</translation>
+    </message>
+    <message>
+        <source>The mod loader could not be added.</source>
+        <translation>Não foi possível adicionar o loader de mods.</translation>
+    </message>
+    <message>
+        <source>Shaders are only shown with a mod such as Iris. This instance has none.</source>
+        <translation>Os shaders só aparecem com um mod como o Iris. Esta instância não tem nenhum.</translation>
+    </message>
+    <message>
+        <source>The mods it requires could not be looked up, so nothing was installed: %1</source>
+        <translation>Não foi possível consultar os mods necessários, então nada foi instalado: %1</translation>
+    </message>
+    <message>
+        <source>%1 is there twice now: remove the old file %2.</source>
+        <translation>%1 está duplicado agora: remova o arquivo antigo %2.</translation>
+    </message>
+    <message>
+        <source>The versions do not go together.</source>
+        <translation>As versões não são compatíveis entre si.</translation>
+    </message>
+    <message>
+        <source>Not installed: %1</source>
+        <translation>Não instalado: %1</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached. Check the connection and try again.</source>
+        <translation>Não foi possível acessar o Modrinth ou o CurseForge. Verifique a conexão e tente novamente.</translation>
+    </message>
+    <message>
+        <source>Nothing was changed</source>
+        <translation>Nada foi alterado</translation>
+    </message>
+    <message>
+        <source>The files for Minecraft %1 could not be found, so no copy was made. Check the connection and try again.</source>
+        <translation>Os arquivos do Minecraft %1 não foram encontrados, então nenhuma cópia foi criada. Verifique a conexão e tente novamente.</translation>
+    </message>
 </context>
 </TS>

@@ -4483,5 +4483,317 @@
         <source>Copying %1…</source>
         <translation>正在复制 %1…</translation>
     </message>
+    <message>
+        <source>“Use discrete graphics” is for computers with two graphics cards: the launcher and the game then run on the faster one. This saves memory, but uses more battery on a laptop. Other programs that use the same Java are affected too.</source>
+        <translation>“使用独立显卡”适合有两块显卡的电脑：打开后，启动器和游戏都用较快的那块。这样更省内存，但笔记本会更耗电。使用同一个 Java 的其他程序也会受影响。</translation>
+    </message>
+    <message>
+        <source>Mod loader updated</source>
+        <translation>模组加载器已更新</translation>
+    </message>
+    <message>
+        <source>The version could not be changed, so %1 stays.</source>
+        <translation>版本没能更改，继续使用 %1。</translation>
+    </message>
+    <message>
+        <source>%1 items</source>
+        <translation>%1 项</translation>
+    </message>
+    <message>
+        <source>This instance has no mod loader.</source>
+        <translation>这个实例没有模组加载器。</translation>
+    </message>
+    <message>
+        <source>This instance’s loader was changed by hand and cannot be updated.</source>
+        <translation>这个实例的加载器被手动改过，不能更新。</translation>
+    </message>
+    <message>
+        <source>Looking for versions…</source>
+        <translation>正在查找版本…</translation>
+    </message>
+    <message>
+        <source>Looking for required mods…</source>
+        <translation>正在查找需要的前置模组…</translation>
+    </message>
+    <message>
+        <source>The author only allows this file to be downloaded from CurseForge’s website.</source>
+        <translation>作者只允许在 CurseForge 网站上下载这个文件。</translation>
+    </message>
+    <message>
+        <source>Download failed</source>
+        <translation>下载失败</translation>
+    </message>
+    <message>
+        <source>Waiting for files from the browser…</source>
+        <translation>正在等待浏览器下载的文件…</translation>
+    </message>
+    <message>
+        <source>Checking compatibility…</source>
+        <translation>正在检查兼容性…</translation>
+    </message>
+    <message>
+        <source>this loader version (%1)</source>
+        <translation>当前的加载器版本（%1）</translation>
+    </message>
+    <message>
+        <source>%1 does not work with %2</source>
+        <translation>%1 与 %2 不兼容</translation>
+    </message>
+    <message>
+        <source>%1 needs a newer version of the mod loader (now %2)</source>
+        <translation>%1 需要更新的模组加载器版本（现在是 %2）</translation>
+    </message>
+    <message>
+        <source>Some of these do not work together</source>
+        <translation>有些不能一起使用</translation>
+    </message>
+    <message>
+        <source>%1, so an earlier version is used</source>
+        <translation>%1，所以改用较早的版本</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>正在安装…</translation>
+    </message>
+    <message>
+        <source>These do not work together</source>
+        <translation>这些不能一起使用</translation>
+    </message>
+    <message>
+        <source>Download from the website</source>
+        <translation>需要在网站上下载</translation>
+    </message>
+    <message>
+        <source>Downloading</source>
+        <translation>正在下载</translation>
+    </message>
+    <message>
+        <source>Partly installed</source>
+        <translation>部分已安装</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>No version was found that fits. Skip one of them, or install them as they are. Nothing in the instance has changed yet.</source>
+        <translation>没有找到能配上的版本。可以跳过其中一个，或者就这样安装。实例目前还没有任何改动。</translation>
+    </message>
+    <message>
+        <source>Open the page and download the file there. The launcher finds it in your Downloads folder and goes on by itself.</source>
+        <translation>打开网页，在那里下载文件。启动器会在“下载”文件夹里找到它，然后自动继续。</translation>
+    </message>
+    <message>
+        <source>Required by another one</source>
+        <translation>前置模组</translation>
+    </message>
+    <message>
+        <source>Open page</source>
+        <translation>打开网页</translation>
+    </message>
+    <message>
+        <source>Install anyway</source>
+        <translation>仍然安装</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>隐藏</translation>
+    </message>
+    <message>
+        <source>%1 version</source>
+        <translation>%1 版本</translation>
+    </message>
+    <message>
+        <source>Now %1</source>
+        <translation>当前 %1</translation>
+    </message>
+    <message>
+        <source>In use</source>
+        <translation>正在使用</translation>
+    </message>
+    <message>
+        <source>Use this version</source>
+        <translation>使用这个版本</translation>
+    </message>
+    <message>
+        <source>Stop selecting</source>
+        <translation>退出选择</translation>
+    </message>
+    <message>
+        <source>%1 selected</source>
+        <translation>已选 %1 项</translation>
+    </message>
+    <message>
+        <source>Nothing selected yet</source>
+        <translation>还没有选择</translation>
+    </message>
+    <message>
+        <source>For %1</source>
+        <translation>装到 %1</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>查看</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>选择</translation>
+    </message>
+    <message>
+        <source>Select several</source>
+        <translation>选择多个</translation>
+    </message>
+    <message>
+        <source>Updating…</source>
+        <translation>正在更新…</translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation>更新到 %1</translation>
+    </message>
+    <message>
+        <source>Choose compatible versions</source>
+        <translation>自动选择兼容版本</translation>
+    </message>
+    <message>
+        <source>Compatible versions: mods are compared with each other and with the ones in the instance before they are installed. Where the newest version does not fit, an earlier one is used.</source>
+        <translation>兼容版本：安装前，会检查这些模组之间以及和实例里已有的模组是否兼容。最新版不兼容时，改用较早的版本。</translation>
+    </message>
+    <message>
+        <source>Download required mods</source>
+        <translation>自动下载前置模组</translation>
+    </message>
+    <message>
+        <source>Also needed, not installed: %1</source>
+        <translation>还需要这些前置，没有安装：%1</translation>
+    </message>
+    <message>
+        <source>Copy link</source>
+        <translation>复制链接</translation>
+    </message>
+    <message>
+        <source>Then drag the file into this window to install it.</source>
+        <translation>下载好后，把文件拖进这个窗口就能安装。</translation>
+    </message>
+    <message>
+        <source>Show what is selected</source>
+        <translation>查看已选</translation>
+    </message>
+    <message>
+        <source>%1, so the installed version stays</source>
+        <translation>%1，所以保留现在的版本</translation>
+    </message>
+    <message>
+        <source>newer</source>
+        <translation>较新版本</translation>
+    </message>
+    <message>
+        <source>Another check for updates is still running.</source>
+        <translation>另一个更新检查还在进行。</translation>
+    </message>
+    <message>
+        <source>This instance’s version was changed by hand and cannot be updated.</source>
+        <translation>这个实例的版本被手动改过，不能升级。</translation>
+    </message>
+    <message>
+        <source>%1 has no version for Minecraft %2 yet.</source>
+        <translation>%1 还没有适用于 Minecraft %2 的版本。</translation>
+    </message>
+    <message>
+        <source>Preparing Minecraft %1…</source>
+        <translation>正在准备 Minecraft %1…</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for Minecraft %1: %2</source>
+        <translation>已停用，没有适用于 Minecraft %1 的版本：%2</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft</source>
+        <translation>升级 Minecraft</translation>
+    </message>
+    <message>
+        <source>Upgrade Minecraft…</source>
+        <translation>升级 Minecraft…</translation>
+    </message>
+    <message>
+        <source>A copy is made for the new version, with its worlds and settings. This instance stays as it is.</source>
+        <translation>会为新版本复制一份，包括存档和设置。这个实例保持不变。</translation>
+    </message>
+    <message>
+        <source>This is the newest version.</source>
+        <translation>已经是最新版本。</translation>
+    </message>
+    <message>
+        <source>mods have a version for it</source>
+        <translation>个模组有对应的新版本</translation>
+    </message>
+    <message>
+        <source>mods work with it as they are</source>
+        <translation>个模组不用换就能用</translation>
+    </message>
+    <message>
+        <source>mods have none yet and are switched off in the copy</source>
+        <translation>个模组还没有新版本，会在副本里停用</translation>
+    </message>
+    <message>
+        <source>files are not known and are switched off, unless they say that they run there</source>
+        <translation>个文件认不出来，会停用；文件自己注明支持的除外</translation>
+    </message>
+    <message>
+        <source>Copy and Upgrade</source>
+        <translation>复制并升级</translation>
+    </message>
+    <message>
+        <source>Upgraded</source>
+        <translation>已升级</translation>
+    </message>
+    <message>
+        <source>Switched off, without a version for it: %1</source>
+        <translation>已停用，没有对应版本：%1</translation>
+    </message>
+    <message>
+        <source>Add a mod loader</source>
+        <translation>添加模组加载器</translation>
+    </message>
+    <message>
+        <source>Add a mod loader…</source>
+        <translation>添加模组加载器…</translation>
+    </message>
+    <message>
+        <source>The mod loader could not be added.</source>
+        <translation>没能添加模组加载器。</translation>
+    </message>
+    <message>
+        <source>Shaders are only shown with a mod such as Iris. This instance has none.</source>
+        <translation>要装 Iris 之类的模组才能显示光影，这个实例还没有。</translation>
+    </message>
+    <message>
+        <source>The mods it requires could not be looked up, so nothing was installed: %1</source>
+        <translation>没能查到需要的前置模组，所以什么都没有安装：%1</translation>
+    </message>
+    <message>
+        <source>%1 is there twice now: remove the old file %2.</source>
+        <translation>%1 现在有两份，请删掉旧文件 %2。</translation>
+    </message>
+    <message>
+        <source>The versions do not go together.</source>
+        <translation>这些版本不能一起使用。</translation>
+    </message>
+    <message>
+        <source>Not installed: %1</source>
+        <translation>未安装：%1</translation>
+    </message>
+    <message>
+        <source>Modrinth or CurseForge could not be reached. Check the connection and try again.</source>
+        <translation>连不上 Modrinth 或 CurseForge，请检查网络后再试。</translation>
+    </message>
+    <message>
+        <source>Nothing was changed</source>
+        <translation>没有改动</translation>
+    </message>
+    <message>
+        <source>The files for Minecraft %1 could not be found, so no copy was made. Check the connection and try again.</source>
+        <translation>没能找到 Minecraft %1 的文件，所以没有创建副本。请检查网络后再试。</translation>
+    </message>
 </context>
 </TS>

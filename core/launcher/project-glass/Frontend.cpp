@@ -16,6 +16,7 @@
 #include <QWidget>
 #include <QMenu>
 #include "Diagnostics.h"
+#include "GraphicsPreference.h"
 #include "PersistentSettings.h"
 #include "Wallpapers.h"
 #include "SettingsStore.h"
@@ -324,6 +325,7 @@ public:
     explicit FrontendSession(Application *app):QObject(app),app(app){
         Diagnostics::begin();
         ultra=SettingsStore::value(QStringLiteral("ProjectGlassPrototype091/ultraPerformance"),false).toBool();
+        GraphicsPreference::begin(app->settings()->get("UseDiscreteGpu").toBool());
         bridge=new PrismBridge(app);bridge->setParent(this);
         metrics=new MacWindowMetrics(this);
         LauncherSkin::setModalChanged([bridge=QPointer<PrismBridge>(bridge)](bool open){if(bridge)bridge->setDialogOpen(open);});
@@ -335,6 +337,11 @@ public:
         QQuickWindow::setDefaultAlphaBuffer(!ultra);
         applySystemWheelScrollLines();
         // Proportional wheel scrolling (no wheel acceleration) in every Flickable.
+        // What a flat interface has no use for, in every window-sized texture and window: 4 bytes
+        // a pixel of depth. And one 2048 x 2048 sheet for a few icons (Qt goes by the screen's size).
+        // On a computer without a graphics card of its own this is the launcher's memory (2026-12-25).
+        if(qEnvironmentVariableIsEmpty("QSG_NO_DEPTH_BUFFER"))qputenv("QSG_NO_DEPTH_BUFFER","1");
+        if(qEnvironmentVariableIsEmpty("QSG_ATLAS_WIDTH")){qputenv("QSG_ATLAS_WIDTH","1024");qputenv("QSG_ATLAS_HEIGHT","1024");}
         if(qEnvironmentVariableIsEmpty("QT_QUICK_FLICKABLE_WHEEL_DECELERATION"))qputenv("QT_QUICK_FLICKABLE_WHEEL_DECELERATION","15000");
 #endif
         qmlRegisterType<PgSceneRect>("ProjectGlass.Native",1,0,"SceneRect");
@@ -412,6 +419,8 @@ public:
         QObject::connect(engine,&QQmlApplicationEngine::objectCreated,this,[this](QObject *object,const QUrl &){
             auto *window=qobject_cast<QQuickWindow *>(object);if(!window)return;
             mainWindow=window;
+            // From the drawing thread.
+            QObject::connect(window,&QQuickWindow::sceneGraphInitialized,this,[this]{if(mainWindow)mainWindow->setProperty("graphicsMade",mainWindow->property("graphicsMade").toInt()+1);},Qt::QueuedConnection);
             // Transparent pixels outside the rounded corners; plain windows have none.
             if(!ultra)window->setColor(Qt::transparent);
             QObject::connect(window,&QWindow::visibilityChanged,this,[this]{if(isUnseen())unseen.start(2000);else unseen.stop();});
@@ -501,7 +510,8 @@ public:
     // pauses: what is in use has to come back at once, and scrolling would stutter meanwhile.
     void trim(){
         engine->collectGarbage();engine->trimComponentCache();
-        if(!ultra)return;
+        // Also behind another window, which is most often a game.
+        if(!ultra && mainWindow && mainWindow->isActive())return;
         if(isUnseen() || !mainWindow || !mainWindow->isActive())giveBack();else idle.start();
     }
     // Minimized, or closed behind a game: what the scripts no longer need goes, and Windows may take

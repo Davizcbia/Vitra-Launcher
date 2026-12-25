@@ -69,6 +69,8 @@ Item {
             labelColor: macWindowMetrics.nativeGlassDock ? "transparent" : appRoot.accentLabel
             fill: Qt.rgba(appRoot.accent.r,appRoot.accent.g,appRoot.accent.b,0.45)
             width: 104; height: 32
+            opacity: basket.shown ? 0 : 1; visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
         }
     }
 }

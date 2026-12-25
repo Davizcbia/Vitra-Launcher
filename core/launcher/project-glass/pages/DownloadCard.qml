@@ -97,12 +97,20 @@ GlassPane {
         id: cardArea
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: appRoot.openProject(downloadCard.modelData)
+        // Selecting: a click picks the card. Held down, a card begins it (Photos).
+        onClicked: if (basket.shown) basket.toggle(downloadCard.modelData); else appRoot.openProject(downloadCard.modelData)
+        pressAndHoldInterval: 450
+        onPressAndHold: if (!basket.shown && basket.can(downloadCard.modelData)) basket.begin(downloadCard.modelData)
     }
     // Answers the press at once, as a button does; not while a button on it is pressed.
     HoverHandler { id: cardHover }
     readonly property bool held: cardArea.pressed && !cardGet.pressed && !cardStarTap.pressed
-    scale: cards && held && !glassTuning.reducedMotion ? 0.98 : 1
+    readonly property bool picked: basket.shown && basket.has(modelData)
+    readonly property bool pickable: basket.shown && basket.can(modelData)
+    // What cannot go along steps back while the others are picked.
+    opacity: basket.shown && !pickable && !picked ? 0.45 : 1
+    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    scale: cards && !glassTuning.reducedMotion ? (held ? 0.965 : picked ? 0.98 : 1) : 1
     Behavior on scale { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
     // Cards: the icon full height on the left, joined to the text side the
     // way dockover's music wallpaper joins the cover to the lyrics side
@@ -134,47 +142,52 @@ GlassPane {
         // a few px off the card's size for those 300 ms only scales it.
         property real iconEdge: cardFace.edge
         Binding on iconEdge { value: cardFace.edge; when: !appRoot.sidebarMorphRunning; restoreMode: Binding.RestoreNone }
-        // Kept off the screen by cardIconTex.hideSource, not visible: false: inside a
-        // hidden item Qt neither redraws a child that becomes visible nor draws a
-        // child's layer at all, so small icons (cardIconSharp) that loaded after
-        // their card stayed blank (user, 2026-12-12).
-        Item {
+        // Drawn once and kept: the icon itself goes again (Still.qml).
+        readonly property string iconAddress: downloadCard.cards && downloadCard.host.picturesShown && !macWindowMetrics.nativeGlassDock && appRoot.downloadPicturesKept ? String(downloadCard.rowIconSource) : ""
+        Still {
             id: cardIcon
             width: cardFace.iconEdge; height: cardFace.iconEdge
-            Rectangle { anchors.fill: parent; gradient: Gradient { GradientStop { position: 0; color: downloadCard.plateTop } GradientStop { position: 1; color: downloadCard.plateBottom } } }
-            NetPicture {
-                id: cardIconImage
-                anchors.centerIn: parent
-                width: parent.width * (downloadCard.plated ? 0.86 : 1); height: width
-                address: downloadCard.cards && downloadCard.host.picturesShown && !macWindowMetrics.nativeGlassDock && appRoot.downloadPicturesKept ? String(downloadCard.rowIconSource) : ""
-                edge: downloadCard.iconPixels
-                fillMode: downloadCard.plated ? Image.PreserveAspectFit : Image.PreserveAspectCrop
-                // A small icon (mostly pixel art) shown 2x or more: bilinear scaling
-                // smeared every pixel edge. Sharp-bilinear instead (cardIconSharp):
-                // nearest-neighbour by the whole factor k, then smooth for the rest
-                // (under 1 + 1/k), so the pixels stay square and even (user, 2026-12-11).
-                readonly property real basePx: downloadCard.plated ? Math.max(implicitWidth, implicitHeight) : Math.min(implicitWidth, implicitHeight)
-                readonly property int pixelK: status === Image.Ready && basePx > 0 ? Math.floor(width * appRoot.glassPixelRatio / basePx) : 0
-                readonly property bool blocky: pixelK >= 2
-                opacity: blocky ? 0 : 1
-            }
-            Item {
-                id: cardIconSharp
-                visible: cardIconImage.blocky
-                anchors.centerIn: parent
-                width: cardIconImage.basePx * cardIconImage.pixelK / appRoot.glassPixelRatio; height: width
-                scale: width > 0 ? cardIconImage.width / width : 1
-                layer.enabled: visible; layer.smooth: true
-                Image {
-                    anchors.fill: parent
-                    source: cardIconImage.blocky ? cardIconImage.source : ""
-                    smooth: false; mipmap: false
-                    fillMode: cardIconImage.fillMode
+            mipmap: true
+            subject: downloadCard.modelData.projectId || downloadCard.modelData.name || ""
+            made: [cardFace.iconAddress, downloadCard.iconPixels, downloadCard.plated, downloadCard.plateTop, downloadCard.plateBottom, downloadCard.letters, downloadCard.modelData.badge, appRoot.darkMode].join("|")
+            // Without its picture it is one plain plate.
+            pixels: cardFace.iconAddress || downloadCard.letters ? Qt.size(Math.ceil(width * appRoot.glassPixelRatio), Math.ceil(height * appRoot.glassPixelRatio)) : Qt.size(16, 16)
+            content: Item {
+                readonly property bool ready: !cardFace.iconAddress || cardIconImage.status === Image.Ready || cardIconImage.hopeless
+                Rectangle { anchors.fill: parent; gradient: Gradient { GradientStop { position: 0; color: downloadCard.plateTop } GradientStop { position: 1; color: downloadCard.plateBottom } } }
+                NetPicture {
+                    id: cardIconImage
+                    anchors.centerIn: parent
+                    width: parent.width * (downloadCard.plated ? 0.86 : 1); height: width
+                    address: cardFace.iconAddress
+                    edge: downloadCard.iconPixels
+                    fillMode: downloadCard.plated ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                    // A small icon (mostly pixel art) shown 2x or more: bilinear scaling
+                    // smeared every pixel edge. Sharp-bilinear instead (cardIconSharp):
+                    // nearest-neighbour by the whole factor k, then smooth for the rest
+                    // (under 1 + 1/k), so the pixels stay square and even (user, 2026-12-11).
+                    readonly property real basePx: downloadCard.plated ? Math.max(implicitWidth, implicitHeight) : Math.min(implicitWidth, implicitHeight)
+                    readonly property int pixelK: status === Image.Ready && basePx > 0 ? Math.floor(width * appRoot.glassPixelRatio / basePx) : 0
+                    readonly property bool blocky: pixelK >= 2
+                    opacity: blocky ? 0 : 1
                 }
+                Item {
+                    id: cardIconSharp
+                    visible: cardIconImage.blocky
+                    anchors.centerIn: parent
+                    width: cardIconImage.basePx * cardIconImage.pixelK / appRoot.glassPixelRatio; height: width
+                    scale: width > 0 ? cardIconImage.width / width : 1
+                    layer.enabled: visible; layer.smooth: true
+                    Image {
+                        anchors.fill: parent
+                        source: cardIconImage.blocky ? cardIconImage.source : ""
+                        smooth: false; mipmap: false
+                        fillMode: cardIconImage.fillMode
+                    }
+                }
+                GlassText { visible: downloadCard.letters || cardIconImage.hopeless; anchors.centerIn: parent; text: appRoot.tr(downloadCard.modelData.badge); textFormat: Text.PlainText; color: appRoot.darkMode ? "#F5FFFFFF" : "#8C000000"; font.pixelSize: 14; font.bold: true }
             }
-            GlassText { visible: downloadCard.letters || cardIconImage.hopeless; anchors.centerIn: parent; text: appRoot.tr(downloadCard.modelData.badge); textFormat: Text.PlainText; color: appRoot.darkMode ? "#F5FFFFFF" : "#8C000000"; font.pixelSize: 14; font.bold: true }
         }
-        ShaderEffectSource { id: cardIconTex; sourceItem: cardIcon; hideSource: true; visible: false; smooth: true; mipmap: true; textureSize: Qt.size(Math.ceil(cardIcon.width * appRoot.glassPixelRatio), Math.ceil(cardIcon.height * appRoot.glassPixelRatio)) }
         ShaderEffect {
             anchors.fill: parent
             property size cardSize: Qt.size(width, height)
@@ -191,7 +204,7 @@ GlassPane {
             property real palCount: pal.length
             property real texScale: appRoot.glassPixelRatio
             property real radius: downloadCard.radius
-            property var iconTex: cardIconTex
+            property var iconTex: cardIcon.picture
             fragmentShader: "qrc:/pgshaders/cardseam.frag.qsb"
             // Kept as a picture while the card is near the window. It does not
             // change, yet its blur (25 samples a pixel) was worked out again every
@@ -248,7 +261,7 @@ GlassPane {
             id: cardStar
             // Only where it is wanted: a favorite, or the card under the pointer.
             visible: downloadCard.modelData.category !== "Versions" && opacity > 0
-            opacity: downloadCard.favorite || cardHover.hovered ? 1 : 0
+            opacity: !basket.shown && (downloadCard.favorite || cardHover.hovered) ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 120 } }
             x: cardFace.inset - 4; y: cardFace.inset - 4
             liquidGlass: false; border.width: 0; edgeGlow: false
@@ -267,6 +280,8 @@ GlassPane {
             color: Qt.rgba(0, 0, 0, pressed ? 0.46 : hovered ? 0.38 : 0.3)
             labelColor: "#F5FFFFFF"; fontSize: cardFace.small ? 12 : 13
             width: cardFace.small ? 84 : 96; height: cardFace.small ? 26 : 30
+            opacity: basket.shown ? 0 : 1; visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
         }
         // Under the pointer a card is a little lighter, pressed a little darker.
         RoundedPanel {
@@ -275,6 +290,52 @@ GlassPane {
             visible: opacity > 0
             opacity: downloadCard.held || cardHover.hovered ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 120 } }
+        }
+    }
+    // Selecting: a mark on every card that can go along, and an outline on the picked ones.
+    // Made while it is on only.
+    Loader {
+        anchors.fill: parent; z: 2
+        property bool kept: false
+        active: basket.shown || kept
+        sourceComponent: Item {
+            id: pickMark
+            property bool shown: false
+            Component.onCompleted: { parent.kept = true; shown = Qt.binding(function() { return downloadCard.pickable || downloadCard.picked }) }
+            opacity: shown ? 1 : 0
+            onOpacityChanged: if (opacity === 0 && !basket.shown) Qt.callLater(function() { if (pickMark.parent && !basket.shown) pickMark.parent.kept = false })
+            Behavior on opacity { NumberAnimation { duration: 160 } }
+            RoundedPanel {
+                anchors.fill: parent; radius: downloadCard.radius
+                color: Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, 0.14)
+                rimWidth: appRoot.ultra ? 2.5 : 0; rimColor: appRoot.accent
+                opacity: downloadCard.picked ? 1 : 0; visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 140 } }
+                // Beside the panel's own rim, which is as faint as its fill.
+                ShaderEffect {
+                    visible: !appRoot.ultra
+                    parent: pickMark; anchors.fill: parent; opacity: downloadCard.picked ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 140 } }
+                    property real radius: downloadCard.radius
+                    property vector2d surfaceSize: Qt.vector2d(width, height)
+                    property real ringWidth: 2.5
+                    property color ringColor: appRoot.accent
+                    fragmentShader: "qrc:/pgshaders/continuousring.frag.qsb"
+                }
+            }
+            Rectangle {
+                x: downloadCard.cards ? (downloadCard.host.compactCards ? 10 : 14) : 8; y: x
+                width: 28; height: 28; radius: 14
+                color: downloadCard.picked ? appRoot.accent : "#59000000"
+                Behavior on color { ColorAnimation { duration: 120 } }
+                border.width: 2; border.color: "white"
+                SymbolImage {
+                    anchors.centerIn: parent; width: 16; height: 16; symbol: "checkmark"; tint: "white"
+                    scale: downloadCard.picked ? 1 : 0.3; opacity: downloadCard.picked ? 1 : 0
+                    Behavior on scale { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
+                    Behavior on opacity { NumberAnimation { duration: 100 } }
+                }
+            }
         }
     }
     // The list row's parts, built for rows only: every card made a hidden

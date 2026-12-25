@@ -128,7 +128,7 @@ Item {
         objectName: "settingsFlickable"
         x: 0; y: -pageContent.y-appRoot.contentItem.y
         width: parent.width; height: appRoot.height
-        contentWidth: width; contentHeight: settingsContent.y+settingsContent.implicitHeight+bottomDock.height+44
+        contentWidth: width; contentHeight: settingsContent.y+settingsContent.implicitHeight+bottomDock.barHeight+44
         clip: false; boundsBehavior: Flickable.StopAtBounds
         onContentYChanged: pageContent.syncRail()
         onContentHeightChanged: { if (pageContent.visible) pageContent.restorePlace(false); pageContent.syncRail() }

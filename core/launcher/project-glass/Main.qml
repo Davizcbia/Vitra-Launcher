@@ -294,6 +294,8 @@ ApplicationWindow {
         function onMeasured(address, colour) {
             if (address !== appRoot.wallpaper) return
             appRoot.pictureTintOf = address
+            // Without a colour of its own (black and white): the system's.
+            if (!colour.length) colour = String(appRoot.systemAccent)
             if (Qt.colorEqual(colour, appRoot.pictureTint)) return
             tintChange.stop()
             appRoot.pictureTintBefore = appRoot.pictureTintShown
@@ -1297,8 +1299,8 @@ ApplicationWindow {
     // One-tap downloads (App Store's Get): a card's Download takes the best release for the
     // selected instance, with what it requires, and shows its progress on the button. Several
     // taps wait their turn. The version page opens when nothing fits or the instance refuses.
-    // Each: { id, key, entry, target, loader, game, state, message }; state: waiting, finding,
-    // installing, done (until the installed marks are read again), failed.
+    // Each: { id, key, entry, target, state, message }; state: waiting, installing, done (until
+    // the installed marks are read again), failed. What is downloaded together is in `basket`.
     property var quickJobs: []
     property int quickRun: 0
     property bool quickStarting: false
@@ -1308,10 +1310,13 @@ ApplicationWindow {
             || (entry.category === "Mods" && targetLoader !== "Vanilla"))
     }
     function quickJob(entry) {
-        if (!entry || !quickJobs.length) return null
+        if (!entry || (!quickJobs.length && !basket.target)) return null
         var key = favoriteKey(entry)
-        for (var i = 0; i < quickJobs.length; i++) if (quickJobs[i].key === key && quickJobs[i].target === selectedId) return quickJobs[i]
-        return null
+        for (var i = 0; i < quickJobs.length; i++) if (quickJobs[i].key === key && quickJobs[i].target === selectedId)
+            return quickJobs[i].state === "installing" ? Object.assign({ progress: prismBridge.installProgress }, quickJobs[i]) : quickJobs[i]
+        var row = basket.target === selectedId ? basket.states[key] : null
+        if (!row) return null
+        return { id: 0, key: key, message: row.note, progress: row.progress, state: row.phase === "kept" ? "done" : row.phase === "done" || row.phase === "failed" ? row.phase : basket.running ? "installing" : "failed" }
     }
     function setQuickJob(id, change) {
         quickJobs = change ? quickJobs.map(function(j) { return j.id === id ? Object.assign({}, j, change) : j })
@@ -1321,44 +1326,36 @@ ApplicationWindow {
     // What a card's button does.
     function downloadPressed(entry, installed) {
         var job = quickJob(entry)
-        if (job && job.state === "failed") { setQuickJob(job.id, { state: "waiting", message: "" }); runQuickJobs(); return }
-        if (job && job.state !== "done") { cancelQuickJob(job); return }
+        // One that waits for something only the user can do is shown again, not broken off.
+        if (job && job.state === "installing" && (!job.id || prismBridge.batchWaits)) { batchSheet.open(); return }
+        if (job && job.id && job.state === "failed") { setQuickJob(job.id, { state: "waiting", message: "" }); runQuickJobs(); return }
+        if (job && job.id && job.state !== "done") { cancelQuickJob(job); return }
         if (entry.category === "Versions") sidebarQuickVersion = entry.version
         if (installed || !canQuickDownload(entry)) { beginDownload(entry); return }
-        quickJobs = quickJobs.concat([{ id: ++quickRun, key: favoriteKey(entry), entry: JSON.parse(JSON.stringify(entry)), target: selectedId,
-                                        loader: targetLoader, game: targetMinecraftVersion, state: "waiting", message: "" }])
+        quickJobs = quickJobs.concat([{ id: ++quickRun, key: favoriteKey(entry), entry: JSON.parse(JSON.stringify(entry)), target: selectedId, state: "waiting", message: "" }])
         runQuickJobs()
     }
     function cancelQuickJob(job) {
         if (job.state === "installing") { prismBridge.cancelInstall(); return }
-        if (job.state === "finding") downloadData.dropFind()
         setQuickJob(job.id, null)
         runQuickJobs()
     }
     function runQuickJobs() {
         var job = quickState("waiting")
-        if (!job || prismBridge.installing || missingModBusy || quickState("finding") || quickState("installing")) return
-        setQuickJob(job.id, { state: "finding" })
-        downloadData.findRelease(job.entry, job.loader, job.game, function(error, release) {
-            if (error) { quickFailed(job, error, false, false); return }
-            if (!release) { quickFailed(job, tr("No version of %1 works with %2. Choose another instance or project.").replace("%1", job.entry.name).replace("%2", job.loader + " " + job.game), true, false); return }
-            if (prismBridge.installing) { setQuickJob(job.id, { state: "waiting" }); return }
-            setQuickJob(job.id, { state: "installing" })
-            quickStarting = true
-            var e = job.entry
-            var started = e.provider === "CurseForge"
-                ? prismBridge.installCurseForge(job.target, e.category, e.projectId, e.name, release.raw, e.slug || "", e.icon || "")
-                : prismBridge.installModrinth(job.target, e.category, e.projectId, e.name, release.raw, e.slug || "", e.icon || "")
-            quickStarting = false
-            if (!started) quickFailed(job, prismBridge.status, true, true)
-            else if (!prismBridge.installing) quickFinished()
-        })
+        // The sheet of several stays as it is until it was read.
+        if (!job || prismBridge.installing || missingModBusy || quickState("installing") || (basket.target && batchSheet.shown)) return
+        setQuickJob(job.id, { state: "installing" })
+        quickStarting = true
+        var started = prismBridge.installBatch(job.target, [job.entry], fitDownloads, addRequiredMods)
+        quickStarting = false
+        if (!started) quickFailed(job, prismBridge.status, true, true)
+        else if (!prismBridge.installing) quickFinished()
     }
     // open: the reason is something to choose or put right, so the versions are shown (only
     // straight after the tap: nothing else waits and the list is still what's on screen).
     function quickFailed(job, message, open, refused) {
         var shown = !!downloadSelection && favoriteKey(downloadSelection) === job.key
-        if (open && quickJobs.length === 1 && activePage === "Download" && (!downloadSelection || shown) && selectedId === job.target) {
+        if (open && !basket.open && quickJobs.length === 1 && activePage === "Download" && (!downloadSelection || shown) && selectedId === job.target) {
             setQuickJob(job.id, null)
             if (shown) projectIntroduction = false; else beginDownload(job.entry)
             installRequested = refused
@@ -1370,7 +1367,12 @@ ApplicationWindow {
         if (job) {
             if (prismBridge.status === tr("Installation complete")) setQuickJob(job.id, { state: "done" })
             else if (prismBridge.status === tr("Installation cancelled")) setQuickJob(job.id, null)
-            else setQuickJob(job.id, { state: "failed", message: prismBridge.status })
+            else {
+                // Nothing fits: its versions are shown.
+                var row = prismBridge.batchRows[0]
+                if (row && !row.version && !row.offline) { quickFailed(job, row.note, true, false); return }
+                setQuickJob(job.id, { state: "failed", message: prismBridge.status })
+            }
         }
         Qt.callLater(runQuickJobs)
     }
@@ -1383,6 +1385,38 @@ ApplicationWindow {
         favoriteRows.clear()
         if (!downloadFavoritesOnly) return
         downloadFavorites.forEach(function(f) { if (f.category === downloadCategory) favoriteRows.append({ entry: f }) })
+    }
+    DownloadBasket { id: basket }
+    OnDemand { id: batchSheet; sourceComponent: BatchSheet { } }
+    OnDemand { id: blockedPackSheet; sourceComponent: BlockedPackSheet { } }
+    Connections { target: prismBridge; function onPackBlocked(name, page) { blockedPackSheet.get().show(name, page) } }
+    OnDemand { id: upgradeSheet; sourceComponent: UpgradeSheet { } }
+    Connections {
+        target: prismBridge
+        function onUpgradeEnded(key, good, text) {
+            if (!key) return
+            // The copy is the one to go on with.
+            chooseCard({ key: key })
+            if (activePage === "Instance") activePage = "Launch"
+            if (!batchSheet.shown) notify(good ? tr("Upgraded") : tr("Upgrade Minecraft"), good ? (text ? tr("Switched off, without a version for it: %1").replace("%1", text) : selectedLabel()) : text)
+        }
+    }
+    OnDemand { id: loaderSheet; sourceComponent: LoaderSheet { } }
+    // Instance editor › Version: another version of the mod loader.
+    property string loaderBusy: ""
+    function changeLoader(key, loader, version) {
+        loaderBusy = key // Before: the answer can come at once.
+        var problem = prismBridge.setLoaderVersion(key, loader, version)
+        if (problem.length) { loaderBusy = ""; notify(tr("Mod loader"), problem) }
+    }
+    function loaderProblem(kept, reason) { return (/ $/.test(kept) ? tr("The mod loader could not be added.") : tr("The version could not be changed, so %1 stays.").replace("%1", kept)) + (reason ? "\n" + reason : "") }
+    Connections {
+        target: prismBridge
+        function onLoaderChanged(key, loader, version, good, reason) {
+            if (appRoot.loaderBusy === key) appRoot.loaderBusy = ""
+            if (good) downloadToast.show(loader + " " + version, appRoot.tr("Mod loader updated"))
+            else if (!loaderSheet.shown) appRoot.notify(appRoot.tr("Mod loader"), appRoot.loaderProblem(loader + " " + version, reason))
+        }
     }
     // Instance editor › Mods › Undo update: the newest update that can be undone.
     property var editorRollback: ({})
@@ -1562,6 +1596,10 @@ ApplicationWindow {
     }
     // Only what works with the selected instance (the Download page's header switches it off).
     property bool downloadFitsOnly: true
+    // Settings › Downloads: what is downloaded has to work together, and with what is there; an
+    // earlier version is taken where the newest does not (ModSolver.h).
+    property bool fitDownloads: true
+    property bool addRequiredMods: true // With the mods that a download requires.
     readonly property bool downloadFitsKnown: quickReady && ["Mods", "Resource packs", "Shaders"].indexOf(downloadCategory) >= 0
         && (downloadCategory !== "Mods" || targetLoader !== "Vanilla" || downloadLoaderFilter !== "All loaders")
     readonly property bool downloadFitting: downloadFitsOnly && downloadFitsKnown
@@ -1950,7 +1988,9 @@ ApplicationWindow {
             prismBridge.installGame(downloadSelection.version, selectedLoader,
                                    selectedReleaseDetails ? selectedReleaseDetails.loaderVersion : "")
         } else if (selectedReleaseDetails && selectedReleaseDetails.eligible) {
-            if (downloadSelection.provider === "CurseForge")
+            if (downloadSelection.category !== "Modpacks")
+                prismBridge.installBatch(selectedId, [Object.assign({}, downloadSelection, { release: selectedReleaseDetails.raw })], fitDownloads, addRequiredMods)
+            else if (downloadSelection.provider === "CurseForge")
                 prismBridge.installCurseForge(selectedId, downloadSelection.category, downloadSelection.projectId,
                                               downloadSelection.name, selectedReleaseDetails.raw, downloadSelection.slug || "", downloadSelection.icon || "")
             else
@@ -2144,7 +2184,7 @@ ApplicationWindow {
         property alias backgroundImage: appRoot.backgroundImage
         property alias backgroundPlacement: appRoot.backgroundPlacement
         property alias pictureTint: appRoot.pictureTint
-        property alias pictureTintOf: appRoot.pictureTintOf
+        property alias pictureAccentOf: appRoot.pictureTintOf // 1.6.0 had another name, and greys
         property alias sidebarMode: appRoot.sidebarMode
         property alias sidebarWidth: appRoot.sidebarPreferredWidth
         property alias smartLayout: appRoot.smartLayout
@@ -2169,6 +2209,8 @@ ApplicationWindow {
         property alias downloadCategoryMenu: appRoot.downloadCategoryMenu
         property alias downloadListStyle: appRoot.downloadListStyle
         property alias downloadRowStyle: appRoot.downloadRowStyle
+        property alias fitDownloads: appRoot.fitDownloads
+        property alias addRequiredMods: appRoot.addRequiredMods
         property alias downloadCards: appRoot.downloadCards
         property alias downloadCardRadius: appRoot.downloadCardRadius
         property alias downloadCardScale: appRoot.downloadCardScale
@@ -2261,7 +2303,7 @@ ApplicationWindow {
     }
     function panelHeight(top) {
         // Full-window dock: bottom inset 20, then its height, then a 16pt clear gap.
-        return Math.max(0,height-contentItem.y-20-bottomDock.height-16-top)
+        return Math.max(0,height-contentItem.y-20-bottomDock.barHeight-16-top)
     }
     readonly property real compactContentRise: 12 * (1 - sidebarProgress)
     property bool sidebarDownloadExpanded: true
@@ -2469,13 +2511,17 @@ ApplicationWindow {
             if(!made || made.text!==text)made=madeCards[v.key]={text:text,card:card}
             return made.card
         })
-        if (sortMode === "Name") cards.sort(function(x,y) { return x.label.localeCompare(y.label) })
-        else if (sortMode === "Smart") cards.sort(function(x,y) { return y.hours - x.hours || y.launches - x.launches })
+        // The engine's sort does not keep the order of equals: cards nobody has played changed
+        // places whenever another one came or went.
+        var before = {}
+        cards.forEach(function(c, i) { before[c.key] = i })
+        if (sortMode === "Name") cards.sort(function(x,y) { return x.label.localeCompare(y.label) || before[x.key] - before[y.key] })
+        else if (sortMode === "Smart") cards.sort(function(x,y) { return y.hours - x.hours || y.launches - x.launches || before[x.key] - before[y.key] })
         else if (sortMode === "Custom") {
             var place={}
             customInstanceOrder.forEach(function(key,i){place[key]=i})
             function placeOf(card) { return place[card.key]===undefined ? 100000 : place[card.key] }
-            cards.sort(function(x,y) { return placeOf(x) - placeOf(y) })
+            cards.sort(function(x,y) { return placeOf(x) - placeOf(y) || before[x.key] - before[y.key] })
         }
         return cards
     }
@@ -3059,6 +3105,8 @@ ApplicationWindow {
     // textureSize must be explicit: LiquidGlass reads it for its edge clamp,
     // and an automatic size reports 0x0, which pins sampling to the centre.
     // Performance mode: 1x captures, a quarter of the pixels at 200 %.
+    // Counts up each time the window has made its graphics anew: what was kept as a picture is gone (Still.qml).
+    property int graphicsMade: 0
     readonly property real glassPixelRatio: performanceMode ? 1 : (Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1)
     // A background of one colour looks the same from a small texture, and blurred: a window full
     // of each came to 23 MB at 2560 x 1440, 42 MB with HDR.
@@ -3069,7 +3117,8 @@ ApplicationWindow {
     }
     ShaderEffectSource {
         id: wallpaperSharpTexture
-        format: appRoot.bufferFormat
+        // A photograph has 8 bits to begin with.
+        format: appRoot.pictured ? ShaderEffectSource.RGBA8 : appRoot.bufferFormat
         width: backgroundLayer.width; height: backgroundLayer.height
         textureSize: appRoot.wallpaperSize(appRoot.glassPixelRatio)
         sourceItem: appRoot.liquidGlass ? backgroundLayer : null
@@ -3181,6 +3230,26 @@ ApplicationWindow {
         readonly property bool active: appRoot.liquidGlass && appRoot.openGlassMenus > 0
         sourceItem: active ? menuBlur : null
         textureSize: Qt.size(Math.max(1, Math.ceil(contentScene.width / 2)), Math.max(1, Math.ceil(contentScene.height / 2)))
+        live: active
+        hideSource: false; visible: false; smooth: true
+    }
+
+    // Pop-ups (FrostPanel.qml) blur it until only colours are left: at a quarter of the size, so
+    // that it costs little. Only while one is open.
+    property int openFrostPanels: 0
+    MultiEffect {
+        id: sheetBlur
+        width: Math.max(1, Math.ceil(contentScene.width / 4)); height: Math.max(1, Math.ceil(contentScene.height / 4))
+        source: sceneSharpTexture
+        blurEnabled: true; blur: 0.62; blurMax: 64
+        autoPaddingEnabled: false; visible: false
+    }
+    ShaderEffectSource {
+        id: sheetFrostTexture
+        format: appRoot.bufferFormat
+        readonly property bool active: appRoot.liquidGlass && appRoot.openFrostPanels > 0
+        sourceItem: active ? sheetBlur : null
+        textureSize: Qt.size(sheetBlur.width, sheetBlur.height)
         live: active
         hideSource: false; visible: false; smooth: true
     }
@@ -3331,11 +3400,13 @@ ApplicationWindow {
     }
 
     // Back on the Download page: Esc, Alt+Left, and the mouse's Back button.
-    readonly property bool downloadBackPossible: activePage === "Download" && (!!downloadSelection || !!downloadShelf || downloadFavoritesOnly)
+    readonly property bool downloadBackPossible: activePage === "Download" && (basket.shown || !!downloadSelection || !!downloadShelf || downloadFavoritesOnly)
         && !accountMenuOpen && !instancePickerOpen && !searchExpanded && !Overlay.overlay.visible
     function downloadGoBack() {
         if (!downloadBackPossible) return
-        if (downloadSelection) downloadBack()
+        if (basket.unfolded) basket.listed = false
+        else if (basket.shown) basket.close()
+        else if (downloadSelection) downloadBack()
         else if (downloadFavoritesOnly) downloadFavoritesOnly = false
         else downloadShelf = null
     }
@@ -3418,22 +3489,7 @@ ApplicationWindow {
         onActivated: if(appRoot.searchExpanded)appRoot.searchExpanded=false;else appRoot.selectedCardKeys=[]
     }
     OnDemand { id: accountsPopup; sourceComponent: AccountsSheet { } }
-    OnDemand {
-        id: removeAccountPopup
-        sourceComponent: GlassSheet {
-            property string accountId: ""
-            width: Math.min(440, appRoot.width - 48)
-            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-            contentItem:ColumnLayout {spacing:18
-                GlassText {Layout.fillWidth:true;text:appRoot.tr("Remove this saved account?");color:appRoot.ink;font.pixelSize:20;font.bold:true;wrapMode:Text.Wrap}
-                RowLayout {Layout.fillWidth:true;spacing:10
-                    Item {Layout.fillWidth:true}
-                    ConnectionButton {text:appRoot.tr("Cancel");onClicked:removeAccountPopup.item.close()}
-                    ConnectionButton {primary:true;text:appRoot.tr("Remove");onClicked:{prismBridge.removeSavedAccount(removeAccountPopup.item.accountId);removeAccountPopup.item.close()}}
-                }
-            }
-        }
-    }
+    OnDemand { id: removeAccountPopup; sourceComponent: RemoveAccountSheet { } }
     OnDemand { id: loginPopup; sourceComponent: LoginSheet { } }
     OnDemand { id: accountSettingsPopup; sourceComponent: AccountSettingsSheet { } }
     OnDemand { id: themeLibraryPopup; sourceComponent: ThemeLibrarySheet { } }
