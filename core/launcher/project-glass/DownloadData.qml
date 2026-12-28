@@ -60,7 +60,7 @@ QtObject {
         requests[channel] = { url: url, done: done }
         if (flights[url]) return
         // Someone waits for the answer to a tap: one quick retry, then the reason.
-        var tapped = channel === "quick" || channel === "missingMod"
+        var tapped = channel === "quick" || channel === "missingMod" || channel === "controllerMod"
         flights[url] = { url: url, tries: 0, retries: tapped ? 1 : 2, patience: tapped ? 10 : 60 }
         watchdog.start()
         send(flights[url])

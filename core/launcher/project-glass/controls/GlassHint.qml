@@ -27,11 +27,11 @@ Item {
         y = Math.round(p.y + 8)
     }
     onWantedChanged: {
-        if (wanted) showDelay.restart()
+        if (wanted && inputMode.mouse) showDelay.restart()
         else { showDelay.stop(); shown = false }
     }
     // Made by the pointer that wants it (a Loader).
-    Component.onCompleted: if (wanted) showDelay.restart()
+    Component.onCompleted: if (wanted && inputMode.mouse) showDelay.restart()
     Timer { id: showDelay; interval: 450; onTriggered: { hint.place(); hint.shown = true } }
     GlassPane {
         anchors.fill: parent

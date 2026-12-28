@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import QtQuick
 import ProjectGlass
+import ProjectGlass.Native
 
 // Section rail, the page's scroll bar: one bar per section, the thumb
 // slides across them with the scroll position. A click jumps to a
@@ -16,6 +17,7 @@ Item {
     // Outside contentScene, like the dock: the floating labels' glass
     // refracts the settings behind it, which the scene capture holds.
     parent: bottomDock.parent
+    Pad.skip: true // A controller has its triggers for the sections.
     visible: pageContent.visible
     opacity: pageContent.opacity
     z: 84

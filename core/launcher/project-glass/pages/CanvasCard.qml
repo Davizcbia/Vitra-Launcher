@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Effects
 import ProjectGlass
+import ProjectGlass.Native
 
 GlassPane {
     id:instanceCard
@@ -12,7 +13,9 @@ GlassPane {
     // Only quick-download cards are glass. Installed cards are opaque: custom
     // artwork covers the card, default (loader) artwork sits on a solid fill
     // tinted with its colour.
-    readonly property bool defaultArtwork:modelData.installed && !modelData.background
+    readonly property bool defaultArtwork:modelData.installed && !modelData.background && !pinned
+    // A pinned world or server: its small picture on its own colours (PinFace.qml).
+    readonly property bool pinned:modelData.pin===true
     readonly property color artworkTint:defaultArtwork ? macWindowMetrics.artworkTint(appRoot.defaultCardArt(modelData)) || "#80466E41" : "transparent"
     // An opaque tint is the artwork's own background (Forge): used as is;
     // otherwise the tint colours a dark base.
@@ -59,7 +62,10 @@ GlassPane {
     // the accent colour.
     property real lift: selectedGlass && !glassTuning.reducedMotion ? 1 : 0
     Behavior on lift { enabled: !glassTuning.reducedMotion; SpringAnimation { spring: 4.2; damping: 0.38; epsilon: 0.002 } }
-    scale: 1 + appRoot.selectionLift * lift
+    // Under a resting finger it gives a little, then its menu opens and it stands out (iPadOS).
+    property real held: inputMode.resting === cardPress && !glassTuning.reducedMotion ? (inputMode.lifted ? 0.035 : -0.035) : 0
+    Behavior on held { enabled: !glassTuning.reducedMotion; SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.001 } }
+    scale: 1 + appRoot.selectionLift * lift + held
     required property var modelData
     property bool featured:false
     property bool resizeHovered:false
@@ -119,7 +125,7 @@ GlassPane {
                 made: JSON.stringify([instanceCard.modelData.background, instanceCard.placementData, instanceCard.defaultArtwork ? String(appRoot.defaultCardArt(instanceCard.modelData)) : "",
                                       String(instanceCard.iconBase), String(instanceCard.artworkTint), instanceCard.radius])
                 content: Item {
-                    readonly property bool ready: instanceCard.defaultArtwork ? glowIcon.status === Image.Ready || glowIcon.status === Image.Error : glowArtwork.ready
+                    readonly property bool ready: instanceCard.defaultArtwork ? glowIcon.status === Image.Ready || glowIcon.status === Image.Error : glowPin.item ? glowPin.item.ready : glowArtwork.ready
                     Item {
                         id: glowSource
                         anchors.fill: parent
@@ -152,9 +158,17 @@ GlassPane {
                                 layer.enabled: !instanceCard.defaultArtwork; layer.smooth: true
                                 layer.effect: ContinuousClip { radius: instanceCard.radius }
                                 visible: !instanceCard.defaultArtwork
-                                source: !instanceCard.defaultArtwork ? instanceCard.modelData.background : ""
+                                source: !instanceCard.defaultArtwork && !instanceCard.pinned ? instanceCard.modelData.background : ""
                                 placement: instanceCard.modelData.backgroundPlacement || ({})
                                 edge: 96
+                            }
+                            Loader {
+                                id: glowPin
+                                anchors.fill: parent
+                                active: instanceCard.pinned
+                                layer.enabled: active; layer.smooth: true
+                                layer.effect: ContinuousClip { radius: instanceCard.radius }
+                                sourceComponent: PinFace { card: instanceCard.modelData; plain: true }
                             }
                         }
                     }
@@ -206,7 +220,7 @@ GlassPane {
     Component {
         id: cardContent
         Item {
-        readonly property bool ready: !instanceCard.modelData.installed || (instanceCard.defaultArtwork ? cardIcon.status !== Image.Loading : cardPhotograph.ready)
+        readonly property bool ready: !instanceCard.modelData.installed || (pinFace.item ? pinFace.item.ready : instanceCard.defaultArtwork ? cardIcon.status !== Image.Loading : cardPhotograph.ready)
         Item {
             id:cardArtwork;anchors.fill:parent;visible:instanceCard.modelData.installed
             // Opaque base for default (loader) artwork, tinted with its colour.
@@ -230,9 +244,10 @@ GlassPane {
             CardArtwork {
                 id:cardPhotograph;largestZoom:appRoot.cardTextureZoom
                 anchors.fill:parent;visible:!instanceCard.defaultArtwork
-                source:instanceCard.modelData.installed && !instanceCard.defaultArtwork ? instanceCard.modelData.background : ""
+                source:instanceCard.modelData.installed && !instanceCard.defaultArtwork && !instanceCard.pinned ? instanceCard.modelData.background : ""
                 placement:instanceCard.modelData.backgroundPlacement || ({})
             }
+            Loader { id:pinFace;anchors.fill:parent;active:instanceCard.pinned;sourceComponent:PinFace { card:instanceCard.modelData } }
         }
         // The footer under the name: the card's picture blurred towards the bottom as on
         // the Download cards (shaders/cardfooter.frag; user, 2026-12-12), darkened where
@@ -277,6 +292,7 @@ GlassPane {
         }
     }
     }
+    Loader { active:instanceCard.pinned;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:14;sourceComponent:PinBadge { card:instanceCard.modelData } }
     // Glass cards (no opaque content to inset): an accent ring on the
     // card's own continuous contour, as wide as the opaque cards' ring.
     ShaderEffect {
@@ -323,7 +339,7 @@ GlassPane {
             width:Math.max(60,parent.width-40);spacing:5
             GlassText {
                 id:cardName
-                width:parent.width;text:modelData.label;font.bold:true;elide:Text.ElideRight
+                width:parent.width;text:modelData.label;textFormat:Text.PlainText;font.bold:true;elide:Text.ElideRight
                 font.pixelSize:featured?22:18;fontSizeMode:Text.HorizontalFit;minimumPixelSize:14
                 color:!modelData.installed || instanceCard.bareIcon?appRoot.ink:"white"
                 ToolTip.delay:500
@@ -339,7 +355,7 @@ GlassPane {
             GlassText {
                 id:cardVersion
                 width:Math.max(0,parent.width-(modelData.installed?cardStats.implicitWidth+8:0))
-                text:appRoot.tr(modelData.version);font.pixelSize:12;elide:Text.ElideRight
+                text:instanceCard.pinned?modelData.version:appRoot.tr(modelData.version);textFormat:Text.PlainText;font.pixelSize:12;elide:Text.ElideRight
                 color:!modelData.installed || instanceCard.bareIcon?appRoot.muted:"#DDE6ED"
             }
         }
@@ -349,7 +365,7 @@ GlassPane {
             anchors.right:parent.right;anchors.rightMargin:16
             anchors.bottom:parent.bottom;anchors.bottomMargin:18
             width:Math.min(100,implicitWidth);horizontalAlignment:Text.AlignRight;elide:Text.ElideRight
-            text:Number(Number(modelData.hours || 0).toFixed(2))+appRoot.tr(" h · ")+modelData.launches+appRoot.tr(" runs")
+            text:!instanceCard.pinned?appRoot.playedText(modelData.hours,modelData.launches):modelData.kind==="server"?(modelData.state==="online"?modelData.ping+" ms":""):modelData.gone?"":appRoot.agoText(modelData.played)
             color:instanceCard.bareIcon?appRoot.muted:"#DDE6ED";font.pixelSize:10
         }
     }
@@ -435,12 +451,20 @@ GlassPane {
         }
     }
     MouseArea {
+        id: cardPress
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
+        // A controller chooses by going there, and starts the game with its button.
+        Pad.quiet: true
+        Pad.first: appRoot.focusedCard===instanceCard.modelData.key
+        Pad.hint: instanceCard.modelData.installed ? "Launch" : "Download"
+        Pad.onEntered: if(appRoot.selectedCardKeys.length<2)appRoot.chooseCard(instanceCard.modelData)
+        Pad.onActivated: appRoot.activateCard(instanceCard.modelData)
         onClicked: function(mouse) {
             if(mouse.button===Qt.RightButton) {
-                var point=mapToItem(appRoot.contentItem,mouse.x,mouse.y)
+                // Not under the finger that asked for it: beside the card.
+                var point=inputMode.mouse ? mapToItem(appRoot.contentItem,mouse.x,mouse.y) : appRoot.besideItem(instanceCard)
                 appRoot.openCardMenu(modelData,point.x,point.y)
             } else appRoot.selectCanvasCard(modelData,mouse.modifiers)
         }

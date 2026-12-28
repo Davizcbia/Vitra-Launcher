@@ -2,17 +2,26 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import ProjectGlass
+import ProjectGlass.Native
 
 // macOS metrics, measured from the native window: 14 pt buttons, 23 pt
 // apart centre to centre; the same 9 pt inset from the left and top edges.
 Row {
     id: windowButtons
-    readonly property real buttonSize: 14
-    readonly property real inset: 9
+    // Under a finger (iPadOS): the first tap makes them large enough to be hit, the second is meant.
+    property bool grown: false
+    property real grow: grown ? 1 : 0
+    Behavior on grow { enabled: !glassTuning.reducedMotion; SpringAnimation { spring: 4.2; damping: 0.36; epsilon: 0.004 } }
+    readonly property real buttonSize: 14 + 20 * grow
+    readonly property real inset: 9 + 3 * grow
+    Timer { interval: 4000; running: windowButtons.grown; onTriggered: windowButtons.grown = false }
+    Connections { target: inputMode; function onDeviceChanged() { windowButtons.grown = false } }
+    Connections { target: appRoot; enabled: windowButtons.grown; function onActiveFocusItemChanged() { windowButtons.grown = false } function onActivePageChanged() { windowButtons.grown = false } }
     visible: appRoot.trafficLights
+    Pad.skip: true // A controller must not close the window by the way.
     z: 1001
     x: inset; y: inset - appRoot.contentItem.y
-    spacing: 9
+    spacing: 9 + 5 * grow
     HoverHandler { id: windowButtonsHover }
     Repeater {
         model: [{kind: "close", name: appRoot.tr("Close"), fill: "#FF5F57", edge: "#E0443E", glyph: "#4D0000"},
@@ -56,7 +65,7 @@ Row {
             // fractional display scales.
             Canvas {
                 anchors.fill: parent
-                visible: windowButtonsHover.hovered
+                visible: windowButtons.grow > 0.3 || (windowButtonsHover.hovered && !inputMode.touch)
                 onPaint: {
                     var ctx = getContext("2d"), c = width / 2, h = width * 0.243
                     ctx.reset(); ctx.strokeStyle = modelData.glyph; ctx.lineWidth = 1.4; ctx.lineCap = "round"
@@ -67,7 +76,7 @@ Row {
                 }
             }
             // Hit area spans the gaps (no dead space between buttons).
-            MouseArea { x: -windowButtons.spacing / 2; y: -7; width: parent.width + windowButtons.spacing; height: parent.height + 14; onClicked: appRoot.windowButton(modelData.kind) }
+            MouseArea { x: -windowButtons.spacing / 2; y: -7; width: parent.width + windowButtons.spacing; height: parent.height + 14 + (inputMode.touch ? 8 : 0); onClicked: if (inputMode.touch && !windowButtons.grown) windowButtons.grown = true; else { windowButtons.grown = false; appRoot.windowButton(modelData.kind) } }
         }
     }
 }

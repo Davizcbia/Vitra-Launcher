@@ -2,8 +2,10 @@
 #pragma once
 #include <QHash>
 #include <QList>
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
+#include <algorithm>
 
 // What a mod's jar says about itself. Read by ModScan.h, compared by ModSolver.h.
 namespace ModScan {
@@ -33,6 +35,24 @@ struct JarInfo {
 // Mod ids are compared without case, - and _ (fabric-api / fabric_api, Connector's
 // player-animator / playeranimator).
 inline QString idKey(const QString& id) { return id.toLower().remove('-').remove('_'); }
+
+// Essential itself, or a mod that brings it along (FriendSheet.qml).
+inline bool bringsEssential(const JarInfo& jar)
+{
+    static const QStringList names{ "essential", "essentialcontainer", "essentialloader" };
+    const auto known = [](const QString& id) { return names.contains(idKey(id)); };
+    return known(jar.id) || std::any_of(jar.ids.cbegin(), jar.ids.cend(), known) || std::any_of(jar.provides.cbegin(), jar.provides.cend(), known);
+}
+
+// A mod that lets the game be played with a controller (ControllerModSheet.qml). By the ids of the
+// ones there are; the names of small ones differ, so what calls itself that counts as well.
+inline bool readsController(const JarInfo& jar)
+{
+    static const QRegularExpression known(QStringLiteral("^(controlify|controllable|midnightcontrols|lambdacontrols|legacy|legacy4j|joypadmod|couchcontrols|stickshift|controllermod|controllerx)$|controllersupport|gamepadmod|midnightgamepad"));
+    QStringList names = jar.ids + jar.provides;
+    names << jar.file.section(QLatin1Char('.'), 0, 0).section(QRegularExpression(QStringLiteral("[-_ ]v?\\d")), 0, 0).remove(QLatin1Char(' '));
+    return std::any_of(names.cbegin(), names.cend(), [](const QString& name) { return known.match(idKey(name)).hasMatch(); });
+}
 
 // connector: Sinytra Connector is installed, which runs Fabric mods on NeoForge.
 inline bool accepts(const QString& loader, const JarInfo& jar, bool connector = false)

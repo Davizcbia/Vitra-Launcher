@@ -16,6 +16,8 @@ GlassPane {
     rimColor: appRoot.hairline
     z: 85
     readonly property real room: appRoot.width - appRoot.contentLeft - 48
+    // A pinned world or server is chosen: the bar shows that, and starts into it.
+    readonly property var pin: appRoot.selectedPin
     // 0 the launch bar, 1 the basket's; a spring, so it can turn round at any moment.
     readonly property bool turned: basket.shown || ((basket.running || prismBridge.batchWaits) && basket.here)
     onTurnedChanged: { if (turned) appRoot.instancePickerOpen = false; turn.set(turned ? 1 : 0, glassTuning.reducedMotion) }
@@ -40,7 +42,7 @@ GlassPane {
         objectName: "dockInputShield"
         anchors.fill: parent
         acceptedButtons: Qt.AllButtons
-        hoverEnabled: true; preventStealing: true
+        hoverEnabled: true; preventStealing: !inputMode.touch
         propagateComposedEvents: false
         scrollGestureEnabled: true
         onPressed: function(mouse) { mouse.accepted = true }
@@ -61,9 +63,10 @@ GlassPane {
             width: 46; height: 46; radius: 14
             // The opaque tile is drawn by RoundedInstanceImage, in its continuous corners.
             color: "transparent"
-            RoundedInstanceImage {anchors.fill:parent;source:appRoot.selectedDockArtwork;defaultArtwork:appRoot.selectedDockDefaultArtwork;cornerRadius:14
+            RoundedInstanceImage {anchors.fill:parent;readonly property string own:!bottomDock.pin ? "" : bottomDock.pin.background || (bottomDock.pin.kind==="world" ? String(Qt.resolvedUrl("../assets/version-grass.png")) : "")
+                source:own || appRoot.selectedDockArtwork;defaultArtwork:!own && appRoot.selectedDockDefaultArtwork;cornerRadius:14
                 backing: appRoot.darkMode ? "#2C2C2E" : "#E5E5EA"
-                placement:appRoot.selectedDockCard && appRoot.selectedDockCard.backgroundPlacement || ({})}
+                placement:!own && appRoot.selectedDockCard && appRoot.selectedDockCard.backgroundPlacement || ({})}
             // Open picker: the artwork turns into a close glyph (a chevron in
             // an outlined square), as a macOS Dock stack while it is open.
             Rectangle {
@@ -86,8 +89,8 @@ GlassPane {
             anchors.right: dockLaunchButton.left; anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter; spacing: 2
             // As the iPad's playback bar: both lines in pure white (light: black), only the weight differs.
-            GlassText { text: appRoot.selectedLabel(); color: appRoot.darkMode ? "white" : "black"; font.bold: true; font.pixelSize: 14; width: parent.width; elide: Text.ElideRight }
-            GlassText { text: appRoot.selectedVersion(); color: appRoot.darkMode ? "white" : "black"; font.pixelSize: 13; width: parent.width; elide: Text.ElideRight }
+            GlassText { text: bottomDock.pin ? bottomDock.pin.label : appRoot.selectedLabel(); color: appRoot.darkMode ? "white" : "black"; font.bold: true; font.pixelSize: 14; width: parent.width; elide: Text.ElideRight }
+            GlassText { text: bottomDock.pin ? bottomDock.pin.version : appRoot.selectedVersion(); color: appRoot.darkMode ? "white" : "black"; font.pixelSize: 13; width: parent.width; elide: Text.ElideRight }
         }
         GlassPane {
             id: dockLaunchButton
@@ -131,7 +134,7 @@ GlassPane {
                 // put them 1 px above the button's and the triangle's centre).
                 GlassText { anchors.verticalCenter: parent.verticalCenter; opticalOffset: 0; text: appRoot.tr("Launch"); color: dockLaunchButton.label; font.bold: true; font.pixelSize: 13 }
             }
-            MouseArea { id: dockLaunchArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; preventStealing: true; onClicked: appRoot.launchInstanceKey(appRoot.selectedId) }
+            MouseArea { id: dockLaunchArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; preventStealing: true; onClicked: if (bottomDock.pin) { appRoot.launchShowsEditor = false; appRoot.activePage = "Launch"; appRoot.playPin(bottomDock.pin) } else appRoot.launchInstanceKey(appRoot.selectedId) }
         }
     }
     // The list of what is picked stands on the pop-ups' glass, which comes in as the bar grows.

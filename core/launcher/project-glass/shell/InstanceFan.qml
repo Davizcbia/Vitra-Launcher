@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Effects
 import ProjectGlass
+import ProjectGlass.Native
 
 Item {
     id: instancePicker
@@ -19,6 +20,25 @@ Item {
         onWheel: function(event) {
             var delta = event.pixelDelta.y !== 0 ? event.pixelDelta.y / appRoot.pickerStep : event.angleDelta.y / 120
             appRoot.pickerOffset = Math.max(0, Math.min(appRoot.pickerMaxOffset, appRoot.pickerOffset + delta))
+        }
+    }
+    // A finger draws the list along, and it runs on a little.
+    DragHandler {
+        target: null
+        enabled: appRoot.instancePickerOpen
+        acceptedDevices: PointerDevice.TouchScreen
+        xAxis.enabled: false
+        property real from: 0
+        property real speed: 0
+        onActiveChanged: {
+            if (active) { from = appRoot.pickerOffset; return }
+            if (inputMode.rested()) speed = 0
+            appRoot.pickerOffset = Math.max(0, Math.min(appRoot.pickerMaxOffset, Math.round(appRoot.pickerOffset + speed * 0.25 / appRoot.pickerStep)))
+        }
+        onCentroidChanged: {
+            if (!active) return
+            speed = centroid.velocity.y
+            appRoot.pickerOffset = Math.max(0, Math.min(appRoot.pickerMaxOffset, from + (centroid.scenePosition.y - centroid.scenePressPosition.y) / appRoot.pickerStep))
         }
     }
     Repeater {
@@ -97,6 +117,7 @@ Item {
                 MouseArea {
                     id: fanArea
                     anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    Pad.first: fanItem.selected
                     onClicked: { appRoot.chooseCard(fanItem.card); appRoot.instancePickerOpen = false }
                 }
             }

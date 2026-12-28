@@ -5,10 +5,8 @@ import QtQuick.Layouts
 import ProjectGlass
 
 // Instance editor › Update: newer releases from Modrinth / CurseForge.
-Popup {
+GlassSheet {
     id: resourceUpdatePopup
-    parent: appRoot.contentItem
-    popupType: macWindowMetrics.nativeGlassDock ? Popup.Window : Popup.Item
     property string bucket: "mods"
     property var chosen: []
     readonly property var updates: prismBridge.resourceUpdates || []
@@ -28,16 +26,11 @@ Popup {
         target: prismBridge
         function onResourceUpdatesChecked(success, count, message) { resourceUpdatePopup.chosen = resourceUpdatePopup.all() }
     }
-    anchors.centerIn: parent
-    width: Math.min(560, appRoot.width - 48); padding: 24
-    modal: true; dim: true; focus: true
-    Overlay.modal: SheetDim {}
-    closePolicy: Popup.CloseOnEscape
+    width: Math.min(560, appRoot.width - 48)
     onClosed: {
         shown = false
         if (checking) prismBridge.cancelEditorUpdateCheck(); else prismBridge.dismissEditorUpdates()
     }
-    background: SheetBackground {}
     // Built as it opens: few sessions need it.
     property bool shown: false
     onAboutToShow: shown = true
@@ -75,10 +68,12 @@ Popup {
             }
             Rectangle { visible: !resourceUpdatePopup.checking && resourceUpdatePopup.updates.length > 0; width: parent.width; height: 1; color: appRoot.hairline }
             Flickable {
+                id: updateList
+                layer.enabled: contentHeight > height + 1; layer.smooth: true; layer.effect: EdgeFade { view: updateList }
                 visible: !resourceUpdatePopup.checking && resourceUpdatePopup.updates.length > 0
                 width: parent.width; height: Math.min(updateRows.implicitHeight, Math.max(160, appRoot.height - 360))
                 contentHeight: updateRows.implicitHeight; clip: true
-                boundsBehavior: Flickable.StopAtBounds
+                boundsBehavior: appRoot.listEdge
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 Column {
                     id: updateRows

@@ -12,10 +12,14 @@ Usage: python translation/check_translations.py [--strict]
   --strict  exit with status 1 when a direct string is missing
 """
 import re
+
 import sys
 from pathlib import Path
 
 from openpyxl import load_workbook
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 here = Path(__file__).resolve().parent
 src = here.parent / "core" / "launcher" / "project-glass"

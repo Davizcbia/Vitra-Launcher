@@ -599,6 +599,17 @@ InstanceList::InstListError InstanceList::loadList()
             removeNow();
         }
     }
+    // Vitra: a folder copied by hand has the uuid of the first one, and their play time would be one.
+    QSet<QString> uuids;
+    for (const auto& instance : m_instances) {
+        uuids.insert(instance->uuid());
+    }
+    for (const auto& instance : newList) {
+        if (uuids.contains(instance->uuid())) {
+            instance->regenerateUuid();
+        }
+        uuids.insert(instance->uuid());
+    }
     if (!newList.empty()) {
         add(newList);
     }

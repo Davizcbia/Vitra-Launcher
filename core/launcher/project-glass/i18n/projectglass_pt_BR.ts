@@ -4795,5 +4795,973 @@
         <source>The files for Minecraft %1 could not be found, so no copy was made. Check the connection and try again.</source>
         <translation>Os arquivos do Minecraft %1 não foram encontrados, então nenhuma cópia foi criada. Verifique a conexão e tente novamente.</translation>
     </message>
+    <message>
+        <source> h</source>
+        <translation> h</translation>
+    </message>
+    <message>
+        <source> run</source>
+        <translation> partida</translation>
+    </message>
+    <message>
+        <source>Clear the play history?</source>
+        <translation>Limpar o histórico de jogo?</translation>
+    </message>
+    <message>
+        <source>The days, the sessions and the ranking go and cannot be brought back. The total time on each card stays.</source>
+        <translation>Os dias, as sessões e a classificação serão apagados e não podem ser recuperados. O tempo total em cada cartão permanece.</translation>
+    </message>
+    <message>
+        <source>Played: </source>
+        <translation>Jogado: </translation>
+    </message>
+    <message>
+        <source>Touch and controllers</source>
+        <translation>Toque e controles</translation>
+    </message>
+    <message>
+        <source>Use a game controller</source>
+        <translation>Usar um controle</translation>
+    </message>
+    <message>
+        <source>%1 is not known as a controller</source>
+        <translation>%1 não é reconhecido como controle</translation>
+    </message>
+    <message>
+        <source>None connected</source>
+        <translation>Nenhum conectado</translation>
+    </message>
+    <message>
+        <source>Swap confirm and back</source>
+        <translation>Trocar confirmar e voltar</translation>
+    </message>
+    <message>
+        <source>Show what the buttons do</source>
+        <translation>Mostrar o que os botões fazem</translation>
+    </message>
+    <message>
+        <source>Buttons and gestures</source>
+        <translation>Botões e gestos</translation>
+    </message>
+    <message>
+        <source>Controller</source>
+        <translation>Controle</translation>
+    </message>
+    <message>
+        <source>Touch</source>
+        <translation>Toque</translation>
+    </message>
+    <message>
+        <source>Confirm; on a card, launch</source>
+        <translation>Confirmar; em um cartão, iniciar</translation>
+    </message>
+    <message>
+        <source>What else the item can do</source>
+        <translation>Outras ações do item</translation>
+    </message>
+    <message>
+        <source>Menu of the item</source>
+        <translation>Menu do item</translation>
+    </message>
+    <message>
+        <source>Other page</source>
+        <translation>Trocar de página</translation>
+    </message>
+    <message>
+        <source>Other section or tab; zoom the canvas</source>
+        <translation>Trocar de seção ou aba; zoom da tela</translation>
+    </message>
+    <message>
+        <source>Press: to the launch bar and back</source>
+        <translation>Pressionar: ir à barra de início e voltar</translation>
+    </message>
+    <message>
+        <source>Scroll; move the canvas</source>
+        <translation>Rolar; mover a tela</translation>
+    </message>
+    <message>
+        <source>Hold a card or an instance: its menu. Keep the finger down and slide to choose.</source>
+        <translation>Segure um cartão ou instância: o menu. Sem tirar o dedo, deslize para escolher.</translation>
+    </message>
+    <message>
+        <source>Hold a download: select it. Slide on to select more.</source>
+        <translation>Segure um download: seleciona. Continue deslizando para selecionar mais.</translation>
+    </message>
+    <message>
+        <source>Swipe in from the left edge: back, or the sidebar.</source>
+        <translation>Deslize da borda esquerda: voltar ou a barra lateral.</translation>
+    </message>
+    <message>
+        <source>Pull a window down to close it.</source>
+        <translation>Puxe uma janela para baixo para fechá-la.</translation>
+    </message>
+    <message>
+        <source>Pull a list down to load it again.</source>
+        <translation>Puxe uma lista para baixo para recarregá-la.</translation>
+    </message>
+    <message>
+        <source>Two fingers: move and zoom the canvas.</source>
+        <translation>Dois dedos: mover e ampliar a tela.</translation>
+    </message>
+    <message>
+        <source>Tap the top edge: to the beginning of the page.</source>
+        <translation>Toque na borda superior: ao início da página.</translation>
+    </message>
+    <message>
+        <source>Tap the window buttons once to enlarge them.</source>
+        <translation>Toque uma vez nos botões da janela para aumentá-los.</translation>
+    </message>
+    <message>
+        <source>If one press counts twice, Steam is turning the controller into a mouse as well: switch that off in Steam’s desktop layout.</source>
+        <translation>Se um toque contar duas vezes, o Steam também está usando o controle como mouse: desative isso no layout da área de trabalho do Steam.</translation>
+    </message>
+    <message>
+        <source>Play Time</source>
+        <translation>Tempo de jogo</translation>
+    </message>
+    <message>
+        <source>Play Time…</source>
+        <translation>Tempo de jogo…</translation>
+    </message>
+    <message>
+        <source>Statistics</source>
+        <translation>Estatísticas</translation>
+    </message>
+    <message>
+        <source>Record play time</source>
+        <translation>Registrar o tempo de jogo</translation>
+    </message>
+    <message>
+        <source>Play history</source>
+        <translation>Histórico de jogo</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>Limpar…</translation>
+    </message>
+    <message>
+        <source>Kept on this computer only, never sent anywhere. Switched off, nothing more is recorded; what there is stays until you clear it.</source>
+        <translation>Fica apenas neste computador e nunca é enviado. Desativado, nada mais é registrado; o que já existe fica até você limpar.</translation>
+    </message>
+    <message>
+        <source>Week</source>
+        <translation>Semana</translation>
+    </message>
+    <message>
+        <source>Month</source>
+        <translation>Mês</translation>
+    </message>
+    <message>
+        <source>Year</source>
+        <translation>Ano</translation>
+    </message>
+    <message>
+        <source>under 1 min</source>
+        <translation>menos de 1 min</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>%1 h</source>
+        <translation>%1 h</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 h %2 min</translation>
+    </message>
+    <message>
+        <source>Tap the bar again for all of them</source>
+        <translation>Toque na barra de novo para ver todas</translation>
+    </message>
+    <message>
+        <source>%1% more than the one before</source>
+        <translation>%1% a mais que o anterior</translation>
+    </message>
+    <message>
+        <source>%1% less than the one before</source>
+        <translation>%1% a menos que o anterior</translation>
+    </message>
+    <message>
+        <source>%1 a day on average</source>
+        <translation>%1 por dia em média</translation>
+    </message>
+    <message>
+        <source>Earlier</source>
+        <translation>Anterior</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Seguinte</translation>
+    </message>
+    <message>
+        <source>avg.</source>
+        <translation>média</translation>
+    </message>
+    <message>
+        <source>Nothing was played here.</source>
+        <translation>Nada foi jogado neste período.</translation>
+    </message>
+    <message>
+        <source>Nothing recorded yet. It begins with the next game you start.</source>
+        <translation>Nada registrado ainda. Começa no próximo jogo que você iniciar.</translation>
+    </message>
+    <message>
+        <source>Recording is switched off in Settings › Launch.</source>
+        <translation>O registro está desativado em Ajustes › Início.</translation>
+    </message>
+    <message>
+        <source>Times played</source>
+        <translation>Partidas</translation>
+    </message>
+    <message>
+        <source>Longest session</source>
+        <translation>Sessão mais longa</translation>
+    </message>
+    <message>
+        <source>Days played</source>
+        <translation>Dias jogados</translation>
+    </message>
+    <message>
+        <source>Most played</source>
+        <translation>Mais jogados</translation>
+    </message>
+    <message>
+        <source>deleted</source>
+        <translation>excluída</translation>
+    </message>
+    <message>
+        <source>%1×</source>
+        <translation>%1×</translation>
+    </message>
+    <message>
+        <source>Kept on this computer only.</source>
+        <translation>Fica apenas neste computador.</translation>
+    </message>
+    <message>
+        <source>Recorded since %1.</source>
+        <translation>Registrado desde %1.</translation>
+    </message>
+    <message>
+        <source>Done. Other players see it the next time they meet you.</source>
+        <translation>Pronto. Os outros jogadores verão na próxima vez que encontrarem você.</translation>
+    </message>
+    <message>
+        <source>Choose skins</source>
+        <translation>Escolher skins</translation>
+    </message>
+    <message>
+        <source>Skins (*.png)</source>
+        <translation>Skins (*.png)</translation>
+    </message>
+    <message>
+        <source>No skins yet. Import one, or drop a PNG file here.</source>
+        <translation>Ainda não há skins. Importe uma ou solte um arquivo PNG aqui.</translation>
+    </message>
+    <message>
+        <source>Wide arms</source>
+        <translation>Clássico</translation>
+    </message>
+    <message>
+        <source>Slim arms</source>
+        <translation>Fino</translation>
+    </message>
+    <message>
+        <source>No cape</source>
+        <translation>Sem capa</translation>
+    </message>
+    <message>
+        <source>Skins</source>
+        <translation>Skins</translation>
+    </message>
+    <message>
+        <source>Skins…</source>
+        <translation>Skins…</translation>
+    </message>
+    <message>
+        <source>Skins are PNG pictures of 64 × 64 pixels. Drop one here.</source>
+        <translation>Skins são imagens PNG de 64 × 64 pixels. Solte uma aqui.</translation>
+    </message>
+    <message>
+        <source>You can collect and look at skins here. To wear one, sign in with a Microsoft account: an offline profile has no skin of its own.</source>
+        <translation>Aqui você pode reunir e ver skins. Para usar uma, entre com uma conta Microsoft: um perfil offline não tem skin própria.</translation>
+    </message>
+    <message>
+        <source>Default skin…</source>
+        <translation>Skin padrão…</translation>
+    </message>
+    <message>
+        <source>Sign in…</source>
+        <translation>Entrar…</translation>
+    </message>
+    <message>
+        <source>Putting it on…</source>
+        <translation>Aplicando…</translation>
+    </message>
+    <message>
+        <source>Wear</source>
+        <translation>Usar</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Renomear…</translation>
+    </message>
+    <message>
+        <source>Delete this skin?</source>
+        <translation>Excluir esta skin?</translation>
+    </message>
+    <message>
+        <source>“%1” goes to the Recycle Bin.</source>
+        <translation>“%1” vai para a Lixeira.</translation>
+    </message>
+    <message>
+        <source>Back to the default skin?</source>
+        <translation>Voltar à skin padrão?</translation>
+    </message>
+    <message>
+        <source>Mojang’s own skin for your account is worn again. Your skins here stay.</source>
+        <translation>A skin da Mojang para sua conta volta a ser usada. Suas skins aqui permanecem.</translation>
+    </message>
+    <message>
+        <source>Use default</source>
+        <translation>Usar padrão</translation>
+    </message>
+    <message>
+        <source>Rename skin</source>
+        <translation>Renomear skin</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Renomear</translation>
+    </message>
+    <message>
+        <source>Adjust</source>
+        <translation>Ajustar</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Digitar</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Mais</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>Menu</translation>
+    </message>
+    <message>
+        <source>The file cannot be read.</source>
+        <translation>Não foi possível ler o arquivo.</translation>
+    </message>
+    <message>
+        <source>This is not a skin: a skin is a PNG picture of 64 × 64 or 64 × 32 pixels.</source>
+        <translation>Isto não é uma skin: uma skin é uma imagem PNG de 64 × 64 ou 64 × 32 pixels.</translation>
+    </message>
+    <message>
+        <source>The picture is damaged.</source>
+        <translation>A imagem está danificada.</translation>
+    </message>
+    <message>
+        <source>The file could not be copied.</source>
+        <translation>Não foi possível copiar o arquivo.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Digite um nome.</translation>
+    </message>
+    <message>
+        <source>There is a skin of this name already.</source>
+        <translation>Já existe uma skin com esse nome.</translation>
+    </message>
+    <message>
+        <source>The file could not be renamed.</source>
+        <translation>Não foi possível renomear o arquivo.</translation>
+    </message>
+    <message>
+        <source>This skin is worn at the moment. Put on another one first.</source>
+        <translation>Esta skin está em uso. Coloque outra primeiro.</translation>
+    </message>
+    <message>
+        <source>The file could not be moved to the Recycle Bin.</source>
+        <translation>Não foi possível mover o arquivo para a Lixeira.</translation>
+    </message>
+    <message>
+        <source>The sign-in has expired. Sign in again under Accounts.</source>
+        <translation>O login expirou. Entre novamente em Contas.</translation>
+    </message>
+    <message>
+        <source>Mojang cannot be reached. Check the connection and try again.</source>
+        <translation>Não foi possível contatar a Mojang. Verifique a conexão e tente de novo.</translation>
+    </message>
+    <message>
+        <source>Mojang allows only a few changes at a time. Wait a minute and try again.</source>
+        <translation>A Mojang permite poucas mudanças seguidas. Espere um minuto e tente de novo.</translation>
+    </message>
+    <message>
+        <source>Mojang does not accept this picture.</source>
+        <translation>A Mojang não aceita esta imagem.</translation>
+    </message>
+    <message>
+        <source>Mojang’s server has a problem at the moment. Try again later.</source>
+        <translation>O servidor da Mojang está com problemas no momento. Tente mais tarde.</translation>
+    </message>
+    <message>
+        <source>The skin could not be changed (%1).</source>
+        <translation>Não foi possível mudar a skin (%1).</translation>
+    </message>
+    <message>
+        <source>A new version is here</source>
+        <translation>Há uma nova versão</translation>
+    </message>
+    <message>
+        <source>Vitra Launcher %1 can be installed. You have %2.</source>
+        <translation>O Vitra Launcher %1 pode ser instalado. Você tem a %2.</translation>
+    </message>
+    <message>
+        <source>Skip this version</source>
+        <translation>Pular esta versão</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Agora não</translation>
+    </message>
+    <message>
+        <source>Update and restart</source>
+        <translation>Atualizar e reiniciar</translation>
+    </message>
+    <message>
+        <source>The skin is on, but the cape could not be changed.</source>
+        <translation>A skin foi aplicada, mas não foi possível mudar a capa.</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Página</translation>
+    </message>
+    <message>
+        <source>Section</source>
+        <translation>Seção</translation>
+    </message>
+    <message>
+        <source>Tab</source>
+        <translation>Aba</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Categoria</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>Turn</source>
+        <translation>Girar</translation>
+    </message>
+    <message>
+        <source>Earlier, later</source>
+        <translation>Antes, depois</translation>
+    </message>
+    <message>
+        <source>Capes</source>
+        <translation>Capas</translation>
+    </message>
+    <message>
+        <source>Adding %1</source>
+        <translation>Adicionando %1</translation>
+    </message>
+    <message>
+        <source>Download and start</source>
+        <translation>Baixar e iniciar</translation>
+    </message>
+    <message>
+        <source>Start without it</source>
+        <translation>Iniciar sem ele</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Tentar de novo</translation>
+    </message>
+    <message>
+        <source>The controller may not work in the game</source>
+        <translation>O controle pode não funcionar no jogo</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”. Looking for one that fits…</source>
+        <translation>“%1” não tem um mod de controle. Procurando um compatível…</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”. %2 fits this version and can be added now, with what it requires.</source>
+        <translation>“%1” não tem um mod de controle. %2 é compatível com esta versão e pode ser adicionado agora, com o que ele exige.</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”, and none was found for this version. A program that turns the controller into keys and a mouse, like Steam Input, still works.</source>
+        <translation>“%1” não tem um mod de controle, e nenhum foi encontrado para esta versão. Um programa que transforma o controle em teclado e mouse, como o Steam Input, ainda funciona.</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”, and the download sites cannot be reached right now.</source>
+        <translation>“%1” não tem um mod de controle, e os sites de download estão inacessíveis no momento.</translation>
+    </message>
+    <message>
+        <source>“%1” has no mod loader, so it cannot take a controller mod. A loader can be added under Edit › Version.</source>
+        <translation>“%1” não tem um carregador de mods, então não aceita um mod de controle. Um carregador pode ser adicionado em Editar › Versão.</translation>
+    </message>
+    <message>
+        <source>Started without it, this instance does not ask again.</source>
+        <translation>Iniciada sem ele, esta instância não pergunta de novo.</translation>
+    </message>
+    <message>
+        <source>Look for a controller mod before the game starts</source>
+        <translation>Procurar um mod de controle antes de iniciar o jogo</translation>
+    </message>
+    <message>
+        <source>Sign in to play online</source>
+        <translation>Entre para jogar online</translation>
+    </message>
+    <message>
+        <source>Accounts…</source>
+        <translation>Contas…</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>Não encontrado</translation>
+    </message>
+    <message>
+        <source>Pinned</source>
+        <translation>Fixados</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>Fixar</translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>Desafixar</translation>
+    </message>
+    <message>
+        <source>Pin a World or Server…</source>
+        <translation>Fixar um mundo ou servidor…</translation>
+    </message>
+    <message>
+        <source>Pin to the Launch page</source>
+        <translation>Fixar na página Iniciar</translation>
+    </message>
+    <message>
+        <source>Double-click a pinned card to start “%1” and go straight in.</source>
+        <translation>Clique duas vezes em um cartão fixado para iniciar “%1” e entrar direto.</translation>
+    </message>
+    <message>
+        <source>This instance has no worlds or servers yet. They appear here once they are in the game.</source>
+        <translation>Esta instância ainda não tem mundos nem servidores. Eles aparecem aqui quando estiverem no jogo.</translation>
+    </message>
+    <message>
+        <source>Play this world</source>
+        <translation>Jogar neste mundo</translation>
+    </message>
+    <message>
+        <source>Join this server</source>
+        <translation>Entrar neste servidor</translation>
+    </message>
+    <message>
+        <source>Open the instance only</source>
+        <translation>Iniciar só a instância</translation>
+    </message>
+    <message>
+        <source>Show in the instance's worlds</source>
+        <translation>Mostrar nos mundos da instância</translation>
+    </message>
+    <message>
+        <source>Show in the instance's servers</source>
+        <translation>Mostrar nos servidores da instância</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>Copiar endereço</translation>
+    </message>
+    <message>
+        <source>This world is no longer in “%1”.</source>
+        <translation>Este mundo não está mais em “%1”.</translation>
+    </message>
+    <message>
+        <source>Minecraft %1 cannot open a world by itself. Choose it under Singleplayer.</source>
+        <translation>O Minecraft %1 não abre um mundo sozinho. Escolha-o em Um jogador.</translation>
+    </message>
+    <message>
+        <source>Just now</source>
+        <translation>Agora mesmo</translation>
+    </message>
+    <message>
+        <source>%1 min ago</source>
+        <translation>Há %1 min</translation>
+    </message>
+    <message>
+        <source>%1 h ago</source>
+        <translation>Há %1 h</translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <translation>Ontem</translation>
+    </message>
+    <message>
+        <source>%1 days ago</source>
+        <translation>Há %1 dias</translation>
+    </message>
+    <message>
+        <source>Survival</source>
+        <translation>Sobrevivência</translation>
+    </message>
+    <message>
+        <source>Creative</source>
+        <translation>Criativo</translation>
+    </message>
+    <message>
+        <source>Spectator</source>
+        <translation>Espectador</translation>
+    </message>
+    <message>
+        <source>Share as a file</source>
+        <translation>Compartilhar como arquivo</translation>
+    </message>
+    <message>
+        <source>Ready to send</source>
+        <translation>Pronto para enviar</translation>
+    </message>
+    <message>
+        <source>Send the file to your friend. Dropped on their Vitra, it creates the same instance.</source>
+        <translation>Envie o arquivo ao seu amigo. Solto no Vitra dele, cria a mesma instância.</translation>
+    </message>
+    <message>
+        <source>A small file for a friend who is somewhere else. Their launcher downloads the same game, mod loader and files by itself.</source>
+        <translation>Um arquivo pequeno para um amigo que está em outro lugar. O launcher dele baixa sozinho o mesmo jogo, carregador de mods e arquivos.</translation>
+    </message>
+    <message>
+        <source>%1 to download</source>
+        <translation>%1 para baixar</translation>
+    </message>
+    <message>
+        <source>%1 missing</source>
+        <translation>%1 faltando</translation>
+    </message>
+    <message>
+        <source>Send these files along</source>
+        <translation>Envie estes arquivos também</translation>
+    </message>
+    <message>
+        <source>They cannot be downloaded automatically. The list only names them.</source>
+        <translation>Não podem ser baixados automaticamente. A lista só traz os nomes.</translation>
+    </message>
+    <message>
+        <source>Save…</source>
+        <translation>Salvar…</translation>
+    </message>
+    <message>
+        <source>Save instance list</source>
+        <translation>Salvar lista da instância</translation>
+    </message>
+    <message>
+        <source>Instance lists (*.vitra-instance.json)</source>
+        <translation>Listas de instâncias (*.vitra-instance.json)</translation>
+    </message>
+    <message>
+        <source>New instance from a list</source>
+        <translation>Nova instância a partir de uma lista</translation>
+    </message>
+    <message>
+        <source>Sync from a list</source>
+        <translation>Sincronizar a partir de uma lista</translation>
+    </message>
+    <message>
+        <source>Sync from a list…</source>
+        <translation>Sincronizar a partir de uma lista…</translation>
+    </message>
+    <message>
+        <source>Instance list for a friend…</source>
+        <translation>Lista da instância para um amigo…</translation>
+    </message>
+    <message>
+        <source>%1 files cannot be downloaded automatically</source>
+        <translation>%1 arquivos não podem ser baixados automaticamente</translation>
+    </message>
+    <message>
+        <source>Ask your friend for them, or download them from the website, then drop them here. Mods run as programs on this computer: take them only from someone you trust.</source>
+        <translation>Peça ao seu amigo ou baixe do site e solte aqui. Mods rodam como programas neste computador: aceite só de quem você confia.</translation>
+    </message>
+    <message>
+        <source>Website</source>
+        <translation>Site</translation>
+    </message>
+    <message>
+        <source>Choose files…</source>
+        <translation>Escolher arquivos…</translation>
+    </message>
+    <message>
+        <source>Create Instance</source>
+        <translation>Criar instância</translation>
+    </message>
+    <message>
+        <source>Mods and packs (*.jar *.zip *.litemod)</source>
+        <translation>Mods e pacotes (*.jar *.zip *.litemod)</translation>
+    </message>
+    <message>
+        <source>Import from file</source>
+        <translation>Importar de um arquivo</translation>
+    </message>
+    <message>
+        <source>Import from file…</source>
+        <translation>Importar de um arquivo…</translation>
+    </message>
+    <message>
+        <source>Modpacks and instance lists (*.mrpack *.zip *.json)</source>
+        <translation>Modpacks e listas de instâncias (*.mrpack *.zip *.json)</translation>
+    </message>
+    <message>
+        <source>Drop a modpack or an instance list to create an instance</source>
+        <translation>Solte um modpack ou uma lista para criar uma instância</translation>
+    </message>
+    <message>
+        <source>This is neither a modpack (.mrpack, .zip) nor an instance list.</source>
+        <translation>Não é um modpack (.mrpack, .zip) nem uma lista de instância.</translation>
+    </message>
+    <message>
+        <source>This file is not an instance list, or it is damaged.</source>
+        <translation>Este arquivo não é uma lista de instância ou está danificado.</translation>
+    </message>
+    <message>
+        <source>This list was made by a newer version of the launcher. Update the launcher to open it.</source>
+        <translation>Esta lista foi feita por uma versão mais nova do launcher. Atualize-o para abri-la.</translation>
+    </message>
+    <message>
+        <source>An instance list of Vitra Launcher. Drop this file on the launcher and it creates the same instance.</source>
+        <translation>Uma lista de instância do Vitra Launcher. Solte este arquivo no launcher e ele cria a mesma instância.</translation>
+    </message>
+    <message>
+        <source>%1 files to download</source>
+        <translation>%1 arquivos para baixar</translation>
+    </message>
+    <message>
+        <source>Not available for download: %1</source>
+        <translation>Não disponíveis para baixar: %1</translation>
+    </message>
+    <message>
+        <source>The list could not be saved there.</source>
+        <translation>Não foi possível salvar a lista ali.</translation>
+    </message>
+    <message>
+        <source>Not one of the missing files, or another version: %1</source>
+        <translation>Não é um dos que faltam, ou é outra versão: %1</translation>
+    </message>
+    <message>
+        <source>Still missing: %1. When you have them, add them in the instance's editor.</source>
+        <translation>Ainda faltam: %1. Quando tiver, adicione no editor da instância.</translation>
+    </message>
+    <message>
+        <source>Pin a friend's world</source>
+        <translation>Fixar o mundo de um amigo</translation>
+    </message>
+    <message>
+        <source>A friend's world…</source>
+        <translation>Mundo de um amigo…</translation>
+    </message>
+    <message>
+        <source>Friends</source>
+        <translation>Amigos</translation>
+    </message>
+    <message>
+        <source>Name on the card</source>
+        <translation>Nome no cartão</translation>
+    </message>
+    <message>
+        <source>Double-click the card to start “%1” and join the world your friend is hosting. This uses the Essential mod, which both of you need.</source>
+        <translation>Clique duas vezes no cartão para iniciar “%1” e entrar no mundo que seu amigo está hospedando. Isso usa o mod Essential, que vocês dois precisam ter.</translation>
+    </message>
+    <message>
+        <source>Your friend's Minecraft name</source>
+        <translation>Nome do seu amigo no Minecraft</translation>
+    </message>
+    <message>
+        <source>Someone else</source>
+        <translation>Outra pessoa</translation>
+    </message>
+    <message>
+        <source>Essential in this instance</source>
+        <translation>Essential nesta instância</translation>
+    </message>
+    <message>
+        <source>Not possible without a mod loader. Add one under Edit › Version.</source>
+        <translation>Não é possível sem um carregador de mods. Adicione um em Editar › Versão.</translation>
+    </message>
+    <message>
+        <source>Not installed yet</source>
+        <translation>Ainda não instalado</translation>
+    </message>
+    <message>
+        <source>You get in while your friend hosts a world with Essential that they have added you to, and your game version and mods match theirs. The launcher cannot see whether they are hosting.</source>
+        <translation>Você entra enquanto seu amigo hospeda com o Essential um mundo ao qual adicionou você, e se a versão do jogo e os mods forem iguais. O launcher não consegue ver se ele está hospedando.</translation>
+    </message>
+    <message>
+        <source>Join this friend</source>
+        <translation>Entrar com este amigo</translation>
+    </message>
+    <message>
+        <source>Essential was not found in “%1”. Without it the game cannot reach your friend's world.</source>
+        <translation>O Essential não foi encontrado em “%1”. Sem ele, o jogo não alcança o mundo do seu amigo.</translation>
+    </message>
+    <message>
+        <source>A Minecraft name has up to 16 letters, digits or underscores.</source>
+        <translation>Um nome do Minecraft tem até 16 letras, dígitos ou sublinhados.</translation>
+    </message>
+    <message>
+        <source>There is no Minecraft player with this name.</source>
+        <translation>Não há jogador de Minecraft com este nome.</translation>
+    </message>
+    <message>
+        <source>Too many questions in a short time. Try again in a minute.</source>
+        <translation>Muitas consultas em pouco tempo. Tente de novo em um minuto.</translation>
+    </message>
+    <message>
+        <source>Mojang could not be reached. Check your connection and try again.</source>
+        <translation>Não foi possível contatar a Mojang. Verifique sua conexão e tente de novo.</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Verificando…</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Album</source>
+        <translation>Álbum</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>Hoje</translation>
+    </message>
+    <message>
+        <source>All instances</source>
+        <translation>Todas as instâncias</translation>
+    </message>
+    <message>
+        <source>No screenshots yet</source>
+        <translation>Ainda não há capturas</translation>
+    </message>
+    <message>
+        <source>Press F2 in the game. What you take in any instance appears here.</source>
+        <translation>Pressione F2 no jogo. O que você capturar em qualquer instância aparece aqui.</translation>
+    </message>
+    <message>
+        <source>Use as card picture</source>
+        <translation>Usar como imagem do cartão</translation>
+    </message>
+    <message>
+        <source>Move to Recycle Bin</source>
+        <translation>Mover para a lixeira</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Anterior</translation>
+    </message>
+    <message>
+        <source>Not possible</source>
+        <translation>Não foi possível</translation>
+    </message>
+    <message>
+        <source>The picture could not be moved to the Recycle Bin.</source>
+        <translation>Não foi possível mover a imagem para a lixeira.</translation>
+    </message>
+    <message>
+        <source>“%1” has this picture on its card now.</source>
+        <translation>“%1” agora tem esta imagem no cartão.</translation>
+    </message>
+    <message>
+        <source>Copied. Paste it into a chat or a document.</source>
+        <translation>Copiado. Cole em um chat ou documento.</translation>
+    </message>
+    <message>
+        <source>The picture could not be read.</source>
+        <translation>Não foi possível ler a imagem.</translation>
+    </message>
+    <message>
+        <source>Show the album</source>
+        <translation>Mostrar o álbum</translation>
+    </message>
+    <message>
+        <source>Screenshots of all instances</source>
+        <translation>Capturas de todas as instâncias</translation>
+    </message>
+    <message>
+        <source>Recently played</source>
+        <translation>Jogado recentemente</translation>
+    </message>
+    <message>
+        <source>Play from the taskbar</source>
+        <translation>Jogar pela barra de tarefas</translation>
+    </message>
+    <message>
+        <source>Right-click the launcher on the taskbar to start what you pinned to the Launch page or played last. Anyone who uses this computer can see that list.</source>
+        <translation>Clique com o botão direito no launcher na barra de tarefas para iniciar o que você fixou ou jogou por último. Qualquer pessoa que use este computador pode ver essa lista.</translation>
+    </message>
+    <message>
+        <source>It is about %1 (%2).</source>
+        <translation>Trata-se de %1 (%2).</translation>
+    </message>
+    <message>
+        <source>%1 probably crashed the game</source>
+        <translation>Provavelmente %1 travou o jogo</translation>
+    </message>
+    <message>
+        <source>The game says that this mod failed to start: %1</source>
+        <translation>O jogo diz que este mod não conseguiu iniciar: %1</translation>
+    </message>
+    <message>
+        <source>The error happened in this mod's code: %1</source>
+        <translation>O erro ocorreu no código deste mod: %1</translation>
+    </message>
+    <message>
+        <source>The game was busy with something from this mod: %1</source>
+        <translation>O jogo estava ocupado com algo deste mod: %1</translation>
+    </message>
+    <message>
+        <source>At that moment it was handling “%1”.</source>
+        <translation>Naquele momento, processava “%1”.</translation>
+    </message>
+    <message>
+        <source>It called something that is not there. That usually means that it does not fit the version of the game or of another mod: updating it often helps.</source>
+        <translation>Ele chamou algo que não existe. Normalmente significa que não combina com a versão do jogo ou de outro mod: atualizá-lo costuma ajudar.</translation>
+    </message>
+    <message>
+        <source>Also involved: %1</source>
+        <translation>Também envolvidos: %1</translation>
+    </message>
+    <message>
+        <source>Another program stopped the game</source>
+        <translation>Outro programa parou o jogo</translation>
+    </message>
+    <message>
+        <source>The crash happened in %1, which had put itself into the game. Close it, or switch off its display over games, and start again.</source>
+        <translation>A falha ocorreu em %1, que havia se inserido no jogo. Feche-o ou desative a sobreposição e inicie de novo.</translation>
+    </message>
+    <message>
+        <source>The disk is full</source>
+        <translation>O disco está cheio</translation>
+    </message>
+    <message>
+        <source>The game could not write its files. Free some space on the disk of this instance and start again.</source>
+        <translation>O jogo não conseguiu gravar os arquivos. Libere espaço no disco desta instância e inicie de novo.</translation>
+    </message>
+    <message>
+        <source>Without %1 it crashes as well.</source>
+        <translation>Sem %1 ele também trava.</translation>
+    </message>
+    <message>
+        <source>Enable %1 again</source>
+        <translation>Reativar %1</translation>
+    </message>
+    <message>
+        <source>Enable them again</source>
+        <translation>Reativá-los</translation>
+    </message>
 </context>
 </TS>

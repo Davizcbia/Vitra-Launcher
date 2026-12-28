@@ -1689,8 +1689,8 @@ void Application::launchFromCommandLine(const QString& id,
     }
 #ifdef PROJECTGLASS_NATIVE_FRONTEND
     // The interface checks the mods and backs the worlds up first, as for its own Launch button.
-    if (server.isEmpty() && world.isEmpty() && profile.isEmpty() && !offline) {
-        emit projectGlassLaunchRequested(instance->id());
+    if (profile.isEmpty() && !offline) {
+        emit projectGlassLaunchRequested(instance->id(), server, world);
         return;
     }
 #endif

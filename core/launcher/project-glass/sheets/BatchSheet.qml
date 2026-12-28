@@ -21,15 +21,15 @@ GlassSheet {
     property int failed: 0
     property int manual: 0
     property int clashes: 0
-    enter: Transition {
-        enabled: !glassTuning.reducedMotion
+    enter: glassTuning.reducedMotion ? null : growIn
+    exit: glassTuning.reducedMotion ? null : shrinkAway
+    readonly property Transition growIn: Transition {
         ParallelAnimation {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160; easing.type: Easing.OutCubic }
             NumberAnimation { property: "scale"; from: 0.86; to: 1; duration: 340; easing.type: Easing.OutExpo }
         }
     }
-    exit: Transition {
-        enabled: !glassTuning.reducedMotion
+    readonly property Transition shrinkAway: Transition {
         ParallelAnimation {
             NumberAnimation { property: "opacity"; to: 0; duration: 160; easing.type: Easing.InCubic }
             NumberAnimation { property: "scale"; to: 0.9; duration: 180; easing.type: Easing.InCubic }
@@ -74,7 +74,8 @@ GlassSheet {
             id: list
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(contentHeight, Math.max(120, appRoot.height - 300))
-            clip: true; boundsBehavior: Flickable.StopAtBounds
+            clip: true; boundsBehavior: appRoot.listEdge
+            layer.enabled: contentHeight > height + 1; layer.smooth: true; layer.effect: EdgeFade { view: list }
             model: rows; spacing: 2
             ScrollBar.vertical: ScrollBar { policy: list.contentHeight > list.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
             add: Transition { enabled: batchSheet.opened && !glassTuning.reducedMotion; NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 220 } }

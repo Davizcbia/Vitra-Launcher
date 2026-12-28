@@ -82,7 +82,9 @@ inline QVariantList servers(const QString &path,QStringList &errors) {
         int index=0;for(const auto &entry:list) {
             const auto &server=entry.as<nbt::tag_compound>();
             const std::string name(server.at("name")),address(server.at("ip"));
-            result.append(QVariantMap{{"name",QString::fromUtf8(name.c_str())},{"address",QString::fromUtf8(address.c_str())},{"index",index++}});
+            // The picture the server showed last (base64), kept by the game.
+            const std::string icon=server.has_key("icon",nbt::tag_type::String) ? std::string(server.at("icon")) : std::string();
+            result.append(QVariantMap{{"name",QString::fromUtf8(name.c_str())},{"address",QString::fromUtf8(address.c_str())},{"icon",QString::fromLatin1(icon.c_str())},{"index",index++}});
         }
     } catch(const std::exception &error){errors.append("Cannot read servers.dat: "+QString::fromUtf8(error.what()));}
     return result;

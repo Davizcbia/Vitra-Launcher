@@ -210,7 +210,7 @@ class Application : public QApplication {
     // Prism's Widgets main window).
     void projectGlassActivateRequested();
     // Another copy was started with --launch, or with a modpack file.
-    void projectGlassLaunchRequested(const QString &id);
+    void projectGlassLaunchRequested(const QString &id, const QString &server, const QString &world);
     void projectGlassImportRequested(const QUrl &file);
     void projectGlassUpdaterReady();
     void updateAllowedChanged(bool status);

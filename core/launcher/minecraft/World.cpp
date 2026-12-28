@@ -124,7 +124,8 @@ QString GameType::toLogString() const
 std::unique_ptr<nbt::tag_compound> parseLevelDat(QByteArray data)
 {
     QByteArray output;
-    if (!GZip::unzip(data, output)) {
+    // A few KB can claim to be many GB. Large mod packs reach some MB.
+    if (!GZip::unzip(data, output, 64 * 1024 * 1024)) {
         return nullptr;
     }
     std::istringstream foo(std::string(output.constData(), output.size()));
@@ -138,7 +139,8 @@ std::unique_ptr<nbt::tag_compound> parseLevelDat(QByteArray data)
             return nullptr;
 
         return std::move(pair.second);
-    } catch (const nbt::io::input_error& e) {
+    } catch (const std::exception& e) {
+        // Also std::bad_alloc: a list says how long it is before it is read.
         qWarning() << "Unable to parse level.dat:" << e.what();
         return nullptr;
     }
@@ -507,15 +509,8 @@ void World::loadFromLevelDat(QByteArray data)
     if (!randomSeed) {
         randomSeed = read_long(val, "RandomSeed");
     }
+    // Not into the log: a world's name and seed are nobody else's business.
     m_randomSeed = randomSeed ? *randomSeed : 0;
-
-    qDebug() << "World Name:" << m_actualName;
-    qDebug() << "Last Played:" << m_lastPlayed.toString();
-    if (randomSeed) {
-        qDebug() << "Seed:" << *randomSeed;
-    }
-    qDebug() << "Size:" << m_size;
-    qDebug() << "GameType:" << m_gameType.toLogString();
 }
 
 bool World::destroy()

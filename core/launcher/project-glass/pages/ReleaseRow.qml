@@ -153,7 +153,7 @@ GlassPane {
         // took the exclusive grab and the tap never fired.
         MouseArea {
             id: releaseGetTap
-            anchors.fill:parent;preventStealing:true
+            anchors.fill:parent;preventStealing:!inputMode.touch
             cursorShape:releaseCard.downloadEnabled?Qt.PointingHandCursor:Qt.ArrowCursor
             onClicked:appRoot.downloadRelease(releaseCard.modelData)
         }

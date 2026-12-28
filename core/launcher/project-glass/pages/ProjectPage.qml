@@ -247,7 +247,7 @@ Item {
                     InstallButton {
                         visible: !appRoot.projectIntroduction && (prismBridge.installing || (releasePage.game && appRoot.selectedLoader === "Vanilla"))
                         Layout.alignment: Qt.AlignVCenter
-                        ready: !prismBridge.installing && !downloadData.releaseBusy && !downloadData.releaseError && ((releasePage.game && appRoot.selectedLoader === "Vanilla" && downloadData.vanillaValid) || (appRoot.selectedReleaseDetails !== null && appRoot.selectedReleaseDetails.eligible && (releasePage.game || appRoot.downloadSelection.category === "Modpacks" || appRoot.selectedId.indexOf("prism:") === 0)))
+                        ready: !prismBridge.installing && !downloadData.releaseBusy && !downloadData.releaseError && ((releasePage.game && appRoot.selectedLoader === "Vanilla" && downloadData.vanillaValid) || (appRoot.selectedReleaseDetails !== null && appRoot.selectedReleaseDetails.eligible && (releasePage.game || (!!appRoot.downloadSelection && appRoot.downloadSelection.category === "Modpacks") || appRoot.selectedId.indexOf("prism:") === 0)))
                         onInstall: appRoot.installSelectedRelease()
                     }
                 }

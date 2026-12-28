@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import QtQuick
-import ProjectGlass.Native
 import ProjectGlass
+import ProjectGlass.Native
 import "../DownloadLogic.js" as DownloadLogic
 
 // One project: a card (grid, browse rows) or a list row.
@@ -95,12 +95,30 @@ GlassPane {
     readonly property real padding: compact ? 12 : 16
     MouseArea {
         id: cardArea
-        anchors.fill: parent
+        // While several are picked the gaps between the cards belong to them too.
+        anchors.fill: parent; anchors.margins: basket.shown ? -Math.min(8, Math.max(0, (downloadCard.host.cellHeight - downloadCard.height) / 2)) : 0
+        // A controller: Ⓧ downloads, as the button on the card does; ≡ begins picking several.
+        Pad.hint: basket.shown ? (downloadCard.picked ? "Remove" : "Select") : "Open"
+        Pad.secondaryHint: "Download"
+        Pad.menuHint: basket.shown ? "Stop selecting" : "Select"
+        Pad.onSecondary: if (!basket.shown) appRoot.downloadPressed(downloadCard.modelData, appRoot.isInstalled(downloadCard.modelData))
+        Pad.onMenu: if (basket.shown) basket.close(); else if (basket.can(downloadCard.modelData)) basket.begin(downloadCard.modelData)
         cursorShape: Qt.PointingHandCursor
         // Selecting: a click picks the card. Held down, a card begins it (Photos).
         onClicked: if (basket.shown) basket.toggle(downloadCard.modelData); else appRoot.openProject(downloadCard.modelData)
         pressAndHoldInterval: 450
-        onPressAndHold: if (!basket.shown && basket.can(downloadCard.modelData)) basket.begin(downloadCard.modelData)
+        // The finger that began it goes on over the next cards and takes them along (Photos).
+        property bool sweeps: false
+        preventStealing: sweeps
+        onPressAndHold: function(mouse) {
+            // Not accepted, a press held that long still is a click: slow ones picked nothing.
+            if (basket.shown || !basket.can(downloadCard.modelData)) { mouse.accepted = false; return }
+            sweeps = inputMode.touch
+            basket.begin(downloadCard.modelData)
+        }
+        onPositionChanged: function(mouse) { if (sweeps) appRoot.sweepCards(downloadCard.host, mapToItem(downloadCard.host, mouse.x, mouse.y)) }
+        onReleased: sweeps = false
+        onCanceled: sweeps = false
     }
     // Answers the press at once, as a button does; not while a button on it is pressed.
     HoverHandler { id: cardHover }
@@ -261,7 +279,7 @@ GlassPane {
             id: cardStar
             // Only where it is wanted: a favorite, or the card under the pointer.
             visible: downloadCard.modelData.category !== "Versions" && opacity > 0
-            opacity: !basket.shown && (downloadCard.favorite || cardHover.hovered) ? 1 : 0
+            opacity: !basket.shown && (downloadCard.favorite || cardHover.hovered || inputMode.touch) ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 120 } }
             x: cardFace.inset - 4; y: cardFace.inset - 4
             liquidGlass: false; border.width: 0; edgeGlow: false
@@ -269,7 +287,7 @@ GlassPane {
             width: cardFace.small ? 26 : 30; height: width; radius: width / 2
             SymbolImage { anchors.centerIn: parent; width: parent.width * 0.55; height: width; symbol: downloadCard.favorite ? "star.fill" : "star"; tint: downloadCard.favorite ? "#FFD60A" : "#C8FFFFFF" }
             HoverHandler { id: cardStarHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { id: cardStarTap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: appRoot.toggleFavorite(downloadCard.modelData) }
+            TapHandler { id: cardStarTap; margin: inputMode.touch ? 9 : 0; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: appRoot.toggleFavorite(downloadCard.modelData) }
         }
         // Bottom-right corner, inset as the text is (18 pt from the right and
         // bottom; 14 on Compact cards).
@@ -288,7 +306,7 @@ GlassPane {
             anchors.fill: parent; radius: downloadCard.radius
             color: downloadCard.held ? "#24000000" : "#0FFFFFFF"
             visible: opacity > 0
-            opacity: downloadCard.held || cardHover.hovered ? 1 : 0
+            opacity: downloadCard.held || (cardHover.hovered && !inputMode.touch) ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 120 } }
         }
     }
@@ -324,11 +342,14 @@ GlassPane {
                 }
             }
             Rectangle {
-                x: downloadCard.cards ? (downloadCard.host.compactCards ? 10 : 14) : 8; y: x
+                // A card carries it in its corner; a row makes room for it in front (DownloadRow.qml), as a list in edit mode does.
+                x: downloadCard.cards ? (downloadCard.host.compactCards ? 10 : 14) : downloadCard.padding + 2
+                y: downloadCard.cards ? x : downloadCard.narrow ? downloadCard.padding + (downloadCard.height - 2 * downloadCard.padding - height) / 2 : (downloadCard.height - height) / 2
                 width: 28; height: 28; radius: 14
-                color: downloadCard.picked ? appRoot.accent : "#59000000"
+                readonly property bool onPage: !downloadCard.cards && !downloadCard.picked
+                color: downloadCard.picked ? appRoot.accent : onPage ? "transparent" : "#59000000"
                 Behavior on color { ColorAnimation { duration: 120 } }
-                border.width: 2; border.color: "white"
+                border.width: 2; border.color: !onPage ? "white" : appRoot.darkMode ? "#8CFFFFFF" : "#59000000"
                 SymbolImage {
                     anchors.centerIn: parent; width: 16; height: 16; symbol: "checkmark"; tint: "white"
                     scale: downloadCard.picked ? 1 : 0.3; opacity: downloadCard.picked ? 1 : 0

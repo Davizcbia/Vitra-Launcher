@@ -11,7 +11,7 @@ ListView {
     objectName: "downloadShelves"
     visible: appRoot.downloadShelvesShown
     Layout.fillWidth: true; Layout.fillHeight: true
-    clip: false; boundsBehavior: Flickable.StopAtBounds
+    clip: false; boundsBehavior: appRoot.listEdge
     // Nothing is asked for before the page is first opened.
     property bool opened: false
     readonly property bool wanted: appRoot.activePage === "Download" && appRoot.downloadShelvesShown
@@ -51,6 +51,10 @@ ListView {
     onContentYChanged: scrolledAt = Date.now()
     function inWindow(row) { return row.y + row.height > contentY - displayMarginBeginning && row.y < contentY + height }
     function feedSome() {
+        // A row that is being taken down can still ask to be filled.
+        var there = feeding.filter(function(r) { return r && typeof r.feed === "function" })
+        if (there.length !== feeding.length) feeding = there
+        if (!there.length) return
         var started = Date.now()
         do {
             var row = feeding.reduce(function(a, b) {
@@ -83,5 +87,6 @@ ListView {
     }
     footer: Item { width: 1; height: bottomDock.barHeight + 32 }
     ScrollBar.vertical: ScrollBar { }
+    PullToRefresh { view: shelfList; busy: downloadData.shelvesBusy > 0; onRefresh: { downloadData.dropShelves(); appRoot.refreshCatalogue(true) } }
     delegate: DownloadShelf { }
 }

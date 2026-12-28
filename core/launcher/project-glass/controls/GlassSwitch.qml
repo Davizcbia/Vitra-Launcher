@@ -10,15 +10,16 @@ import ProjectGlass
 // lens shrinks back from ~230 ms after the press; a held lens follows the
 // pointer and rubber-bands past either end; the track recolours late.
 // Click, drag and keys keep the stock Switch behaviour, including toggled().
-// Geometry is the lab's (113 x 50 track) scaled to this track.
+// Its measures are the iPad's Settings (recording of 2026-12-26, 2 px = 1 pt): track 63 x 28, thumb 37 x 24,
+// lens 59 x 38, and the shadow right under the lens.
 Switch {
     id: glassSwitch
     readonly property bool calm: glassTuning.reducedMotion
-    readonly property real trackWidth: 64
+    readonly property real trackWidth: 63
     readonly property real trackHeight: 28
     readonly property real unit: trackHeight / 50
     readonly property real inset: 2
-    readonly property real thumbWidth: appRoot.customWindowChrome ? 38 : 40
+    readonly property real thumbWidth: appRoot.customWindowChrome ? 37 : 40
     readonly property real thumbHeight: 24
     readonly property real travel: trackWidth - thumbWidth - 2 * inset
     // Pointer drag with a rubber band past either end (the stock Switch clamps).
@@ -146,8 +147,8 @@ Switch {
         GlassThumb {
             // The resting thumb's centre stays fixed while the lens grows; only a
             // drag may leave the track (rubber band), a settling thumb never does.
-            readonly property real lensWidth: 106.5 / 113 * glassSwitch.trackWidth
-            readonly property real lensHeight: 70 / 50 * glassSwitch.trackHeight
+            readonly property real lensWidth: 59
+            readonly property real lensHeight: 38
             readonly property real position: glassSwitch.dragging ? glassSwitch.thumbPosition : Math.max(0, Math.min(1, glassSwitch.thumbPosition))
             width: (glassSwitch.thumbWidth + (lensWidth - glassSwitch.thumbWidth) * glassSwitch.grow) * (1 + .14 * glassSwitch.crossing * Math.min(1, glassSwitch.grow))
             height: glassSwitch.thumbHeight + (lensHeight - glassSwitch.thumbHeight) * glassSwitch.grow
@@ -158,10 +159,10 @@ Switch {
             held: glassSwitch.pressed || glassSwitch.glassActive
             refractionDirection: -1
             gain: 3
-            magnificationScale: 1 - .25 * glassSwitch.interactionAmount
-            // Lab, dark: 20 pt lower, spread 2.5, blur 7, 20 %; light: fainter and softer.
-            shadowStyle: Qt.vector4d(20 * glassSwitch.unit, (appRoot.darkMode ? 2.5 : 5.5) * glassSwitch.unit,
-                                     (appRoot.darkMode ? 7 : 12) * glassSwitch.unit, appRoot.darkMode ? .20 : .055)
+            magnificationScale: 1 - .23 * glassSwitch.interactionAmount
+            // Dark: an eighth darker from 2 pt under the lens on. Light: fainter and softer.
+            shadowStyle: Qt.vector4d((appRoot.darkMode ? 18 : 20) * glassSwitch.unit, (appRoot.darkMode ? 0.5 : 5.5) * glassSwitch.unit,
+                                     (appRoot.darkMode ? 13 : 12) * glassSwitch.unit, appRoot.darkMode ? .14 : .055)
             pointer: switchPointer.active ? mapFromItem(glassSwitch, switchPointer.point.position.x, switchPointer.point.position.y)
                                           : Qt.point(width / 2, height / 2)
         }

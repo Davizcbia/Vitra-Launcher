@@ -25,8 +25,33 @@ Popup {
     width: appRoot.customWindowChrome && inSidebar ? sidebar.width-24 : Math.min(appRoot.customWindowChrome?280:340,appRoot.width-24)
     height: appRoot.customWindowChrome ? accountCard.implicitHeight : 216
     x: Math.max(12,Math.min(appRoot.width-width-12,inSidebar?sidebar.x+(appRoot.customWindowChrome?12:22):compactAccountButton.x+compactAccountButton.width-width))
-    y: Math.max(12,Math.min(appRoot.height-height-12,inSidebar?sidebarAccountFooter.y-height-(appRoot.customWindowChrome?6:10):compactAccountButton.y+compactAccountButton.height+10))
+    y: Math.max(12,Math.min(appRoot.height-height-12,inSidebar?sidebarAccountFooter.y-height-(appRoot.customWindowChrome?6:10):compactAccountButton.y+(drops?0:compactAccountButton.height+10)))
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    // Windows: it is the button that opens into the menu, and closes into the button again. From the
+    // sidebar's foot it grows out of that row.
+    readonly property bool drops: appRoot.customWindowChrome && !drop.still
+    readonly property bool tookButton: visible && drops && !inSidebar
+    DropMotion { id: drop; kind: accountPopup.inSidebar ? "point" : "button"; panelWidth: accountPopup.width; panelHeight: accountPopup.height; corner: 20 }
+    // What is on its way takes no clicks. (Switched off, it would turn grey.)
+    MouseArea { parent: accountPopup.contentItem ? accountPopup.contentItem.parent : null; anchors.fill: parent; z: 100; visible: drop.busy; acceptedButtons: Qt.AllButtons; hoverEnabled: true }
+    function aim() { var from = inSidebar ? sidebarAccountFooter : compactAccountButton; drop.source = Qt.rect(from.x - x, from.y - y, from.width, from.height) }
+    enter: drops ? dropOut : null
+    exit: drops ? goBack : null
+    onAboutToHide: aim()
+    readonly property Transition dropOut: Transition {
+        SequentialAnimation {
+            ScriptAction { script: { accountPopup.aim(); drop.begin(true) } }
+            NumberAnimation { target: drop; property: "clock"; from: 0; to: 1; duration: drop.openMs }
+            ScriptAction { script: drop.settle() }
+        }
+    }
+    readonly property Transition goBack: Transition {
+        SequentialAnimation {
+            ScriptAction { script: drop.begin(false) }
+            NumberAnimation { target: drop; property: "clock"; from: 0; to: 1; duration: drop.closeMs }
+            ScriptAction { script: drop.settle() }
+        }
+    }
     onOpened: if (macWindowMetrics.nativeGlassDock) macWindowMetrics.setAccountGlass(accountMenu, true)
     onClosed: {
         appRoot.accountMenuOpen = false
@@ -43,54 +68,67 @@ Popup {
             anchors.fill: parent
             visible: appRoot.customWindowChrome
             open: appRoot.customWindowChrome && accountPopup.visible
+            radius: 20; bloom: drop
+            // The button's picture falls out with the drop and comes back with it.
+            AccountFace {
+                visible: accountPopup.tookButton && drop.busy && drop.seed > 0.02
+                x: drop.capX - width / 2; y: drop.capY - height / 2
+                scale: Math.max(0.01, drop.seed); opacity: drop.open ? 1 - drop.ease(0.02, 0.2, drop.pw) : drop.ease(0.1, 0.9, drop.seed)
+            }
         }
     }
-    contentItem: Loader { id: accountCard; active: accountPopup.made; sourceComponent: card }
+    contentItem: Loader {
+        id: accountCard; active: accountPopup.made; sourceComponent: appRoot.customWindowChrome ? menuRows : card
+        opacity: drop.busy ? drop.clear : 1
+        transform: Matrix4x4 { matrix: drop.matrixAt(0, 0) }
+        layer.enabled: drop.busy; layer.smooth: true
+        layer.effect: DropMotion.Contents { bloom: drop }
+    }
+    // Windows: the rows sit straight on the menu panel behind them.
+    Component { id: menuRows; AccountMenuRows { } }
     Component {
         id: card
-        // Windows: the rows sit straight on the menu panel behind them.
         GlassPane {
             id: accountMenu
             objectName: "menuPanelContent"
-            color: macWindowMetrics.nativeAccountGlass || appRoot.customWindowChrome ? "transparent" : appRoot.glassStrong
-            border.width: macWindowMetrics.nativeAccountGlass || appRoot.customWindowChrome ? 0 : 1
+            color: macWindowMetrics.nativeAccountGlass ? "transparent" : appRoot.glassStrong
+            border.width: macWindowMetrics.nativeAccountGlass ? 0 : 1
             border.color: appRoot.outline
-            edgeGlow: !macWindowMetrics.nativeAccountGlass && !appRoot.customWindowChrome
-            radius: appRoot.customWindowChrome ? 13 : 24
+            edgeGlow: !macWindowMetrics.nativeAccountGlass
+            radius: 24
             emphasized: true
-            clip: !appRoot.customWindowChrome
+            clip: true
             solidInPopup: false
             implicitHeight: accountMenuColumn.implicitHeight + 16
             Column {
                 id: accountMenuColumn
                 anchors.fill: parent
-                anchors.margins: appRoot.customWindowChrome ? 8 : 16
-                spacing: appRoot.customWindowChrome ? 4 : 12
+                anchors.margins: 16
+                spacing: 12
                 Row {
                     width: parent.width
-                    height: appRoot.customWindowChrome ? 52 : 46
-                    leftPadding: appRoot.customWindowChrome ? 8 : 0
-                    spacing: appRoot.customWindowChrome ? 10 : 12
+                    height: 46
+                    spacing: 12
                     GlassSurface {
                         TapHandler {onTapped:{appRoot.accountMenuOpen=false;accountsPopup.open()}}
                         objectName: "accountGlassControl"
                         solidInPopup: false
                         anchors.verticalCenter: parent.verticalCenter
-                        width: appRoot.customWindowChrome ? 36 : 44; height: width; radius: width / 2
+                        width: 44; height: width; radius: width / 2
                         color: macWindowMetrics.nativeAccountGlass ? "transparent" : (appRoot.darkMode ? "#527FA0C4" : "#9ED5EBFC")
-                        Rectangle { anchors.fill: parent; anchors.margins: 3; radius: width / 2; visible: appRoot.customWindowChrome && !appRoot.darkMode; color: "#7D93A8" } // the default picture is white
-                        Image { anchors.centerIn: parent; width: parent.width * 0.68; height: width; source: macWindowMetrics.defaultAccountAvatar; fillMode: Image.PreserveAspectFit }
+                        Image { anchors.centerIn: parent; width: parent.width * 0.68; height: width; source: macWindowMetrics.defaultAccountAvatar; fillMode: Image.PreserveAspectFit; visible: !accountFace.visible }
+                        PlayerFace { id: accountFace }
                     }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: appRoot.customWindowChrome ? 2 : 4
+                        spacing: 4
                         TextField {
                             id: profileName
                             // Not while it is typed in: the bridge signals on every step of an install.
                             Binding on text { when: profileName.readOnly; value: prismBridge.offlineMode ? prismBridge.offlineName : (prismBridge.currentAccountName || appRoot.tr("Not signed in")); restoreMode: Binding.RestoreNone }
-                            width: accountMenu.width-(appRoot.customWindowChrome?80:112); height:appRoot.customWindowChrome?22:26; padding:0;leftInset:0;rightInset:0;leftPadding:0;rightPadding:0
+                            width: accountMenu.width-112; height:26; padding:0;leftInset:0;rightInset:0;leftPadding:0;rightPadding:0
                             readOnly: true; selectByMouse: !readOnly
-                            font.bold:true;font.pixelSize:appRoot.customWindowChrome?14:15
+                            font.bold:true;font.pixelSize:15
                             color:readOnly?"transparent":appRoot.ink
                             GlassText {visible:profileName.readOnly;x:0;anchors.verticalCenter:parent.verticalCenter;width:parent.width;text:profileName.text;color:appRoot.ink;font:profileName.font;elide:Text.ElideRight}
                             background:Rectangle {color:profileName.readOnly?"transparent":appRoot.glassSoft;radius:6}
@@ -102,41 +140,15 @@ Popup {
                             onEditingFinished: if(!readOnly && !activeFocus){prismBridge.renameOffline(text);refused=false;readOnly=true}
                             Keys.onEscapePressed: { refused=false;readOnly=true;focus=false }
                         }
-                        GlassText { text: profileName.refused ? prismBridge.status : prismBridge.offlineMode ? appRoot.tr("Offline profile") : (prismBridge.currentAccountName?appRoot.tr("Microsoft account"):appRoot.tr("Not signed in")); font.pixelSize: appRoot.customWindowChrome ? 12 : 11; color: appRoot.muted; width: accountMenu.width - (appRoot.customWindowChrome ? 80 : 112); elide: Text.ElideRight }
+                        GlassText { text: profileName.refused ? prismBridge.status : prismBridge.offlineMode ? appRoot.tr("Offline profile") : (prismBridge.currentAccountName?appRoot.tr("Microsoft account"):appRoot.tr("Not signed in")); font.pixelSize: 11; color: appRoot.muted; width: accountMenu.width - 112; elide: Text.ElideRight }
                     }
                 }
-                // macOS menu separator: inset hairline.
+                // Inset hairline.
                 Rectangle {
-                    x: appRoot.customWindowChrome ? 8 : 0
-                    width: parent.width - 2 * x; height: 1
-                    color: appRoot.customWindowChrome ? (appRoot.darkMode ? "#26FFFFFF" : "#1A000000") : appRoot.outline
-                }
-                // Windows menu rows: leading symbol, left-aligned title, accent
-                // highlight with white text under the pointer.
-                AccountMenuRow {
-                    visible: appRoot.customWindowChrome
-                    symbol: "person.crop.circle"; title: appRoot.tr("Add Microsoft account…")
-                    onActivated: { appRoot.accountMenuOpen = false; loginPopup.open(); prismBridge.useMicrosoft() }
-                }
-                AccountMenuRow {
-                    visible: appRoot.customWindowChrome && !prismBridge.microsoftClientId()
-                    symbol: "gearshape"; title: appRoot.tr("Account settings…")
-                    onActivated: { appRoot.accountMenuOpen = false; accountSettingsPopup.open() }
-                }
-                Item {
-                    visible: appRoot.customWindowChrome
-                    width: parent.width; height: 40
-                    SymbolImage { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; symbol: "wifi.slash"; tint: appRoot.ink }
-                    GlassText { x: 36; anchors.verticalCenter: parent.verticalCenter; text: appRoot.tr("Play offline"); color: appRoot.ink; font.pixelSize: 13 }
-                    GlassSwitch {
-                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                        padding: 0; scale: 0.8; transformOrigin: Item.Right
-                        checked: prismBridge.offlineMode; onToggled: prismBridge.setOfflineMode(checked)
-                        Accessible.name: appRoot.tr("Play offline")
-                    }
+                    width: parent.width; height: 1
+                    color: appRoot.outline
                 }
                 GlassSurface {
-                    visible: !appRoot.customWindowChrome
                     objectName: "accountGlassControl"
                     property bool glassHovered: microsoftHover.hovered
                     width: parent.width; height: 40; radius: 16
@@ -159,7 +171,6 @@ Popup {
                     }
                 }
                 RowLayout {
-                    visible:!appRoot.customWindowChrome
                     width:parent.width;spacing:8
                     Row {
                         spacing:8

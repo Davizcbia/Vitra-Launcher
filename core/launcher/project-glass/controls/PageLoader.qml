@@ -23,7 +23,7 @@ Loader {
             // Letting a page go takes a frame or two: not while something is moved or scrolled.
             if (!appRoot.ultra && wallpapers.moving()) { interval = 1000; restart(); return }
             lingering = false
-            if (appRoot.ultra) prismBridge.trimInterface()
+            prismBridge.trimInterface()
         }
     }
     active: appRoot.eagerPages || needed || lingering || (kept && !appRoot.ultra && appRoot.pagesWarm)

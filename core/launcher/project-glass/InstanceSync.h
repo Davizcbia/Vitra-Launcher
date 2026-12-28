@@ -35,6 +35,7 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "InstanceBackground.h"
+#include "InstanceListFile.h"
 #include "PgTranslate.h"
 #include "SyncFiles.h"
 #include "minecraft/MinecraftInstance.h"
@@ -67,6 +68,10 @@
 // A receiver without a target instance gets a new one: the core installs the
 // shared game and loader, then the content downloads into it.
 //
+// The same list goes into a file for a friend elsewhere (InstanceListFile.h): prepareList and
+// writeList, openList. There is no computer to take a file from then, so what neither site has
+// is missing, until the receiver has it from the friend and gives it (giveFiles, by SHA-512).
+//
 // The instance changes only once everything has arrived. What changes then is written to a
 // journal first (SyncFiles.h), and a sync that was cut off is undone at the next start.
 class InstanceSync final : public QObject {
@@ -80,6 +85,8 @@ class InstanceSync final : public QObject {
     Q_PROPERTY(int completed READ completed NOTIFY changed)
     Q_PROPERTY(int total READ total NOTIFY changed)
     Q_PROPERTY(QStringList failures READ failures NOTIFY changed)
+    // Of an opened list: [{name, page (CurseForge's, or ""), given}]
+    Q_PROPERTY(QVariantList missing READ missing NOTIFY changed)
    public:
     using Resolver = std::function<MinecraftInstance*(const QString&)>;
     // game version, loader name ("Vanilla", "Fabric"…), loader version, instance name
@@ -123,6 +130,13 @@ class InstanceSync final : public QObject {
     int completed() const { return m_completed; }
     int total() const { return m_downloads.size(); }
     QStringList failures() const { return m_failures; }
+    QVariantList missing() const
+    {
+        QVariantList list;
+        for (const auto& file : m_downloads)
+            if (file.missing) list.append(QVariantMap{ { "name", file.name }, { "page", file.page }, { "given", !file.localPath.isEmpty() } });
+        return list;
+    }
     // Once: what was undone at this start, or empty.
     Q_INVOKABLE QString takeNotice() { return std::exchange(m_notice, QString()); }
 
@@ -161,6 +175,109 @@ class InstanceSync final : public QObject {
             [this](const Share& share) { lookUpDownloads(share); });
     }
 
+    // ---- A list as a file ----
+    // Reads the instance and looks its files up: state "listed", with what is in it as preview.
+    Q_INVOKABLE void prepareList(const QString& key)
+    {
+        cancel();
+        if (m_state == "error") return;
+        auto* instance = m_resolver(key);
+        if (!instance) return setState("error", pgTr("Instance unavailable. Refresh the list."));
+        m_forFile = true;
+        setState("preparing", pgTr("Reading the instance…"));
+        const auto folders = contentFolders(instance);
+        Share share;
+        share.components = sharedComponents(instance->instanceRoot());
+        share.kinds = folders.keys();
+        share.name = instance->name();
+        runAsync(
+            [share, folders, stop = m_stop]() mutable {
+                share.files = scan(folders, *stop);
+                return share;
+            },
+            [this](const Share& share) { lookUpDownloads(share); });
+    }
+    Q_INVOKABLE void writeList(const QUrl& target, const QStringList& kinds)
+    {
+        if (m_state != "listed" && m_state != "saved") return;
+        const auto chosen = [&kinds](const QJsonArray& entries) {
+            QJsonArray list;
+            for (const auto& entry : entries)
+                if (kinds.contains(entry.toObject().value("kind").toString())) list.append(entry);
+            return list;
+        };
+        auto list = m_manifest;
+        const auto files = chosen(list.value("files").toArray()), folders = chosen(list.value("unavailable").toArray());
+        list.insert("files", files);
+        list.insert("unavailable", folders);
+        list.insert("kinds", QJsonArray::fromStringList(kinds));
+        QStringList versions, missing;
+        for (const auto& component : list.value("components").toArray())
+            versions << componentName(component.toObject()) + " " + component.toObject().value("version").toString();
+        for (const auto& entry : files)
+            if (!entry.toObject().contains("url")) missing << entry.toObject().value("name").toString();
+        for (const auto& entry : folders) missing << entry.toObject().value("name").toString();
+        QStringList about{ pgTr("An instance list of Vitra Launcher. Drop this file on the launcher and it creates the same instance."),
+                           versions.join(", "), pgTr("%1 files to download").arg(files.size() + folders.size() - missing.size()) };
+        if (!missing.isEmpty()) about << pgTr("Not available for download: %1").arg(missing.join(", "));
+        if (InstanceListFile::write(target, list, about)) setState("saved", QString());
+        else setState("listed", pgTr("The list could not be saved there."));
+    }
+    Q_INVOKABLE bool isList(const QUrl& url) const { return InstanceListFile::is(url); }
+    // An empty key makes a new instance of it.
+    Q_INVOKABLE void openList(const QString& key, const QUrl& url)
+    {
+        cancel();
+        if (m_state == "error") return;
+        QString problem;
+        const auto list = InstanceListFile::read(url, problem);
+        if (!problem.isEmpty()) return setState("error", problem);
+        m_targetKey = key;
+        m_createNew = key.isEmpty();
+        m_fromFile = true;
+        receiveManifest(list);
+    }
+    // Files the user has from elsewhere. Which one of the missing it is, its content tells.
+    Q_INVOKABLE void giveFiles(const QList<QUrl>& urls)
+    {
+        if (m_state != "review") return;
+        QStringList paths;
+        for (const auto& url : urls)
+            if (url.isLocalFile() && QFileInfo(url.toLocalFile()).isFile()) paths << url.toLocalFile();
+        runAsync(
+            [paths, stop = m_stop] {
+                QHash<QString, QString> hashes;
+                for (const auto& path : paths) hashes.insert(path, SyncFiles::fileHash(path, *stop));
+                return hashes;
+            },
+            [this](const QHash<QString, QString>& hashes) {
+                if (m_state != "review") return;
+                QStringList strange;
+                for (auto it = hashes.begin(); it != hashes.end(); ++it) {
+                    bool wanted = false;
+                    for (auto& file : m_downloads)
+                        if (file.missing && file.sha512 == it.value()) {
+                            file.localPath = it.key();
+                            wanted = true;
+                        }
+                    if (!wanted) strange << QFileInfo(it.key()).fileName();
+                }
+                setState("review", strange.isEmpty() ? QString() : pgTr("Not one of the missing files, or another version: %1").arg(strange.join(", ")));
+            });
+    }
+    // The downloads that failed, once more; the others are here already. False: that is not what went wrong.
+    Q_INVOKABLE bool retry()
+    {
+        if (m_state != "error" || m_failures.isEmpty() || !m_journal || !changeable(m_resolver(m_targetKey))) return false;
+        m_failures.clear();
+        m_next = m_active = 0;
+        m_completed = int(std::count_if(m_downloads.cbegin(), m_downloads.cend(), [](const Download& file) { return file.ok; }));
+        for (auto& file : m_downloads) file.sourceResolved = false;
+        setState("downloading", pgTr("Downloading…"));
+        pump();
+        return true;
+    }
+
     // ---- Receiving side ----
     // A code is the six digits, or digits@host:port where broadcasts don't arrive.
     // An empty key creates a new instance from the share.
@@ -183,6 +300,12 @@ class InstanceSync final : public QObject {
         // A background is a decoded picture, not a program: it needs no consent.
         if (m_state == "review" && !allowDirect)
             m_downloads.removeIf([](const Download& file) { return file.direct && file.kind != "background"; });
+        if (m_state == "review")
+            m_downloads.removeIf([this](const Download& file) {
+                const bool without = file.missing && file.localPath.isEmpty();
+                if (without) m_leftOut << file.name;
+                return without;
+            });
         if (m_state == "review" && m_createNew) return createInstance();
         auto* instance = m_resolver(m_targetKey);
         if (m_state != "review" || !changeable(instance)) return setState("error", pgTr("Stop the instance before syncing."));
@@ -260,6 +383,8 @@ class InstanceSync final : public QObject {
         m_moves.clear();
         m_renames.clear();
         m_failures.clear();
+        m_leftOut.clear();
+        m_forFile = m_fromFile = false;
         m_completed = 0;
         setState(problems.isEmpty() ? "idle" : "error", problems.join('\n'));
     }
@@ -278,6 +403,8 @@ class InstanceSync final : public QObject {
         qint64 size = 0;
         QString url;  // from the folder's .index metadata, then the sites
         QString version;
+        QString page;         // CurseForge's, where its author allows downloads only there
+        qint64 projectId = 0, fileId = 0;
         bool listed = false;  // a site knows this file: no need to ask the next one
     };
     struct Share {
@@ -297,6 +424,8 @@ class InstanceSync final : public QObject {
         bool ok = false;
         bool direct = false;  // from the sharer, not from a site
         int directId = -1;
+        bool missing = false;  // no site has it: only from a file the user gives
+        QString page, localPath;
         // Download source setting: the address actually requested (mirror or
         // official) and the other one, tried once after a failure. url stays
         // the official address.
@@ -418,6 +547,7 @@ class InstanceSync final : public QObject {
                 if (stop) return files;
                 const QString name = activeName(entry.fileName());
                 const QString extension = QFileInfo(name).suffix().toLower();
+                if (name.startsWith('.')) continue;  // .index and the like: a program's own notes
                 if (!entry.isDir() && extension != "jar" && extension != "litemod" && extension != "zip") continue;
                 LocalFile file;
                 file.kind = folder.key();
@@ -446,6 +576,14 @@ class InstanceSync final : public QObject {
         return list;
     }
 
+    // An instance that never ran has no names in its list yet.
+    static QString componentName(const QJsonObject& component)
+    {
+        static const QHash<QString, QString> known{ { "net.minecraft", "Minecraft" }, { "net.fabricmc.fabric-loader", "Fabric Loader" }, { "org.quiltmc.quilt-loader", "Quilt Loader" },
+                                                    { "net.minecraftforge", "Forge" }, { "net.neoforged", "NeoForge" } };
+        const QString uid = component.value("uid").toString(), name = component.value("name").toString();
+        return name.isEmpty() ? known.value(uid, uid) : name;
+    }
     static QJsonObject sharedPicture(const QString& path, const QJsonObject& placement, const std::atomic_bool& stop)
     {
         const QString type = path.isEmpty() ? QString() : InstanceBackground::imageType(path);
@@ -525,28 +663,54 @@ class InstanceSync final : public QObject {
                 for (const auto fingerprint : fingerprints) list.append(fingerprint);
                 auto request = apiRequest(BuildConfig.FLAME_BASE_URL + QStringLiteral("/fingerprints/%1").arg(MinecraftGameId));
                 request.setRawHeader("x-api-key", key.toUtf8());
-                ask(request, { { "fingerprints", list } }, [this, share, fingerprints](bool answered, const QJsonObject& reply) {
-                    QHash<qint64, QString> urls;
+                ask(request, { { "fingerprints", list } }, [this, share, fingerprints, key](bool answered, const QJsonObject& reply) {
+                    QHash<qint64, QJsonObject> found;
                     for (const auto& value : reply.value("data").toObject().value("exactMatches").toArray()) {
                         const auto file = value.toObject().value("file").toObject();
-                        urls.insert(file.value("fileFingerprint").toInteger(), file.value("downloadUrl").toString());
+                        found.insert(file.value("fileFingerprint").toInteger(), file);
                     }
                     auto resolved = share;
                     resolved.unreachable = resolved.unreachable || !answered;
                     for (auto& file : resolved.files) {
-                        const auto match = urls.constFind(fingerprints.value(file.path, -1));
-                        if (file.listed || match == urls.cend()) continue;
+                        const auto match = found.constFind(fingerprints.value(file.path, -1));
+                        if (file.listed || match == found.cend()) continue;
                         // An empty address is the author's refusal of third-party
                         // downloads, whatever an older .index entry says.
-                        file.url = *match;
+                        file.url = match->value("downloadUrl").toString();
+                        file.version = match->value("displayName").toString();
+                        if (file.url.isEmpty()) {
+                            file.projectId = match->value("modId").toInteger();
+                            file.fileId = match->value("id").toInteger();
+                        }
                         file.listed = true;
                     }
+                    if (m_forFile) return lookUpPages(resolved, key);
                     publish(resolved);
                 });
             });
     }
+    // Where the files can be had by hand whose authors want that: the page of this very version.
+    void lookUpPages(const Share& share, const QString& key)
+    {
+        QJsonArray ids;
+        for (const auto& file : share.files)
+            if (file.projectId && !ids.contains(file.projectId)) ids.append(file.projectId);
+        if (ids.isEmpty()) return publish(share);
+        auto request = apiRequest(BuildConfig.FLAME_BASE_URL + QStringLiteral("/mods"));
+        request.setRawHeader("x-api-key", key.toUtf8());
+        ask(request, { { "modIds", ids } }, [this, share](bool, const QJsonObject& reply) {
+            QHash<qint64, QString> pages;
+            for (const auto& value : reply.value("data").toArray())
+                pages.insert(value.toObject().value("id").toInteger(), value.toObject().value("links").toObject().value("websiteUrl").toString());
+            auto resolved = share;
+            for (auto& file : resolved.files)
+                if (const QString page = pages.value(file.projectId); !page.isEmpty()) file.page = InstanceListFile::page(page + QStringLiteral("/download/%1").arg(file.fileId));
+            publish(resolved);
+        });
+    }
     void publish(const Share& share)
     {
+        if (m_forFile) return offerList(share);
         QJsonArray entries, unavailable;
         for (const auto& file : share.files) {
             QJsonObject entry{ { "kind", file.kind }, { "name", file.name }, { "sha512", file.sha512 }, { "size", file.size }, { "enabled", file.enabled }, { "version", file.version } };
@@ -578,6 +742,41 @@ class InstanceSync final : public QObject {
         m_preview = QVariantMap{ { "shared", int(entries.size()) }, { "unavailableCount", int(unavailable.size()) }, { "directCount", directFiles },
                                  { "background", !share.background.isEmpty() }, { "unreachable", unreachable } };
         serve();
+    }
+    void offerList(const Share& share)
+    {
+        QJsonArray entries, folders;
+        QMap<QString, QPair<int, QStringList>> kinds;  // to download, missing
+        for (const auto& kind : share.kinds) kinds[kind];
+        for (const auto& file : share.files) {
+            auto& kind = kinds[file.kind];
+            // No hash: a folder, or a file that could not be read. Its name is all there is to tell.
+            if (file.sha512.isEmpty()) {
+                folders.append(QJsonObject{ { "kind", file.kind }, { "name", file.name } });
+                kind.second << file.name;
+                continue;
+            }
+            QJsonObject entry{ { "kind", file.kind }, { "name", file.name }, { "sha512", file.sha512 }, { "size", file.size }, { "enabled", file.enabled }, { "version", file.version } };
+            if (allowedUrl(file.url)) {
+                entry.insert("url", file.url);
+                ++kind.first;
+            } else {
+                if (!file.page.isEmpty()) entry.insert("page", file.page);
+                kind.second << file.name;
+            }
+            entries.append(entry);
+        }
+        m_manifest = QJsonObject{ { "format", 2 }, { "name", share.name }, { "components", share.components }, { "files", entries }, { "unavailable", folders } };
+        QVariantList plans;
+        bool missing = false;
+        for (auto kind = kinds.cbegin(); kind != kinds.cend(); ++kind) {
+            missing = missing || !kind->second.isEmpty();
+            if (kind->first || !kind->second.isEmpty()) plans.append(QVariantMap{ { "kind", kind.key() }, { "count", kind->first }, { "missing", kind->second } });
+        }
+        QStringList versions;
+        for (const auto& component : share.components) versions << componentName(component.toObject()) + " " + component.toObject().value("version").toString();
+        m_preview = QVariantMap{ { "name", sharedName() }, { "versions", versions }, { "kinds", plans }, { "unreachable", share.unreachable && missing } };
+        setState("listed", QString());
     }
     void serve()
     {
@@ -888,11 +1087,13 @@ class InstanceSync final : public QObject {
             // Also when it cannot be offered: this instance's own copy is not an extra mod.
             const QString key = keyOf(file.kind, file.name);
             wanted.append(key);
-            if (!allowedName(file.kind, file.name) || (!file.direct && !allowedUrl(file.url)) || !validHash(file.sha512) || file.size <= 0) {
+            file.missing = m_fromFile && file.url.isEmpty();
+            file.page = file.missing ? InstanceListFile::page(entry.value("page").toString()) : QString();
+            if (!allowedName(file.kind, file.name) || (!file.direct && !file.missing && !allowedUrl(file.url)) || !validHash(file.sha512) || file.size <= 0) {
                 plan.unavailable.append(file.name);
                 continue;
             }
-            matched.append(key);
+            if (!file.missing) matched.append(key);
             const auto existing = takeExisting(key, file);
             if (existing && existing->sha512 == file.sha512) {
                 ++plan.unchanged;
@@ -900,11 +1101,12 @@ class InstanceSync final : public QObject {
                     m_renames.append({ existing->path, QDir(file.folder).filePath(file.enabled ? file.name : file.name + ".disabled") });
                 continue;
             }
-            if (existing) {
-                file.replaces = existing->path;
-                ++plan.replace;
-            } else
-                ++plan.add;
+            if (existing) file.replaces = existing->path;
+            if (file.missing) {
+                m_downloads.append(file);
+                continue;
+            }
+            ++(existing ? plan.replace : plan.add);
             plan.bytes += file.size;
             if (file.direct) direct.append(file.name);
             m_downloads.append(file);
@@ -953,10 +1155,10 @@ class InstanceSync final : public QObject {
         for (const auto& value : theirs) {
             const auto component = value.toObject();
             const QString uid = component.value("uid").toString(), version = component.value("version").toString();
-            if (!safe.match(uid).hasMatch() || !safe.match(version).hasMatch()) return setState("error", pgTr("The list from the other computer is not valid."));
+            if (!safe.match(uid).hasMatch() || !safe.match(version).hasMatch()) return setState("error", m_fromFile ? pgTr("This file is not an instance list, or it is damaged.") : pgTr("The list from the other computer is not valid."));
             theirIds.insert(uid);
             const auto current = mine.constFind(uid);
-            const QString label = component.value("name").toString(uid);
+            const QString label = componentName(component);
             if (current == mine.cend())
                 versionChanges.append(label + " " + version);
             else if (current->first != version)
@@ -1011,7 +1213,7 @@ class InstanceSync final : public QObject {
     void pump()
     {
         while (m_active < 4 && m_next < m_downloads.size())
-            if (const int index = m_next++; !fetch(index)) record(index, false);
+            if (const int index = m_next++; !m_downloads.at(index).ok && !fetch(index)) record(index, false);
         // The state: a connection that fails at once has already come through here from fetch().
         if (m_state == "downloading" && m_active == 0 && m_next >= m_downloads.size()) install();
     }
@@ -1021,6 +1223,7 @@ class InstanceSync final : public QObject {
         auto& file = m_downloads[index];
         file.tempPath = QDir(m_tempDir).filePath(QString::number(index));
         if (file.direct) return fetchDirect(index);
+        if (!file.localPath.isEmpty()) return fetchGiven(index);
         auto output = std::make_shared<QFile>(file.tempPath);
         auto received = std::make_shared<qint64>(0);
         if (!output->open(QIODevice::WriteOnly)) return false;
@@ -1067,6 +1270,19 @@ class InstanceSync final : public QObject {
                 pump();
             });
         });
+        return true;
+    }
+    // Compared once more: it can have changed since it was given.
+    bool fetchGiven(int index)
+    {
+        ++m_active;
+        const auto file = m_downloads.at(index);
+        runAsync(
+            [file, stop = m_stop] {
+                QFile::remove(file.tempPath);
+                return QFile::copy(file.localPath, file.tempPath) && SyncFiles::verified(file.tempPath, file.size, file.sha512, *stop);
+            },
+            [this, index](bool ok) { downloadFinished(index, ok); });
         return true;
     }
     // The file is read again as it is on the disk, by a worker: a pack can have hundreds of MB.
@@ -1225,7 +1441,9 @@ class InstanceSync final : public QObject {
         m_componentBackup.clear();
         const QString background = placeBackground();
         endJournal();
-        setState("done", pgTr("Sync complete. %1 files downloaded.").replace("%1", QString::number(m_downloads.size())));
+        QString summary = pgTr("Sync complete. %1 files downloaded.").replace("%1", QString::number(m_downloads.size()));
+        if (!m_leftOut.isEmpty()) summary += "\n" + pgTr("Still missing: %1. When you have them, add them in the instance's editor.").arg(m_leftOut.join(", "));
+        setState("done", summary);
         if (!background.isEmpty())
             emit backgroundReceived(m_targetKey, QUrl::fromLocalFile(background).toString(),
                                     QString::fromUtf8(QJsonDocument(m_receivedPlacement).toJson(QJsonDocument::Compact)));
@@ -1314,6 +1532,7 @@ class InstanceSync final : public QObject {
     std::shared_ptr<std::atomic_bool> m_stop = std::make_shared<std::atomic_bool>(false);  // for the workers of this run
     QSet<QThread*> m_workers;
     QStringList m_failures;
+    QStringList m_leftOut;  // missing files the user went on without
     QJsonObject m_manifest;
     QTcpServer m_server;
     QUdpSocket m_discovery;
@@ -1333,4 +1552,5 @@ class InstanceSync final : public QObject {
     quint16 m_peerPort = 0;
     int m_run = 0, m_secondsLeft = 0, m_lifetime = 300, m_failedProofs = 0, m_completed = 0, m_active = 0, m_next = 0;
     bool m_singleUse = true, m_componentChanges = false, m_probing = false, m_createNew = false;
+    bool m_forFile = false, m_fromFile = false;  // the list goes into, or came from, a file
 };

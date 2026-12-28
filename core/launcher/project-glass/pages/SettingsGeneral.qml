@@ -115,6 +115,11 @@ Column {
             GlassSwitch { checked: appRoot.startupAnimation; onToggled: appRoot.startupAnimation = checked }
         }
         SettingsRow {
+            visible: appRoot.customWindowChrome
+            symbol: "photo"; tileColor: "#FF9F0A"; title: appRoot.tr("Show the album"); value: appRoot.tr("Screenshots of all instances")
+            GlassSwitch { checked: appRoot.albumShown; onToggled: appRoot.albumShown = checked }
+        }
+        SettingsRow {
             symbol: "questionmark.circle"; tileColor: "#8E8E93"; title: appRoot.tr("Show sidebar guide")
             chevron: true; last: true
             onClicked: appRoot.showSidebarGuide()

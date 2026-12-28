@@ -164,10 +164,34 @@ std::error_code EnableAnsiSupport()
 
 void FreeWindowsConsole()
 {
-    fclose(stdout);
-    fclose(stdin);
-    fclose(stderr);
+    // Not closed: what is written after this (Qt does, as its last objects go) ends the process with a fault.
+    FILE* dummyFile;
+    freopen_s(&dummyFile, "nul", "w", stdout);
+    freopen_s(&dummyFile, "nul", "r", stdin);
+    freopen_s(&dummyFile, "nul", "w", stderr);
     FreeConsole();
+}
+
+static bool (*s_quit)() = nullptr;
+static HANDLE s_over = nullptr;  // all is put away
+
+static BOOL WINAPI terminalEnds(DWORD event)
+{
+    if (!s_quit || !s_quit()) {
+        return FALSE;
+    }
+    // A terminal that closes takes the process with it as soon as this returns, or after five seconds.
+    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT) {
+        WaitForSingleObject(s_over, 10000);
+    }
+    return TRUE;
+}
+
+void onTerminalEnd(bool (*quit)())
+{
+    s_quit = quit;
+    s_over = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    SetConsoleCtrlHandler(terminalEnds, TRUE);
 }
 
 WindowsConsoleGuard::WindowsConsoleGuard() : m_consoleAttached(false)
@@ -182,6 +206,9 @@ WindowsConsoleGuard::WindowsConsoleGuard() : m_consoleAttached(false)
 
 WindowsConsoleGuard::~WindowsConsoleGuard()
 {
+    if (s_over) {
+        SetEvent(s_over);
+    }
     // Detach from Windows console
     if (m_consoleAttached) {
         console::FreeWindowsConsole();

@@ -26,6 +26,10 @@
         "zstd"
       ]
     },
+    {
+      "name": "sdl3",
+      "platform": "windows"
+    },
     "tomlplusplus",
     "zlib"
   ]

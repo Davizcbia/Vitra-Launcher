@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QMutex>
+#include <QPointer>
 #include <QStandardPaths>
 #include <QThread>
 #include <atomic>
@@ -24,10 +25,14 @@ namespace AppIcon {
 // from the .lnk: they name one of the exe's two icons (VitraLauncher.rc.in:
 // 0 light, 1 dark). Only shortcuts that start this exe, and only those still
 // showing one of its own icons: a picture the user chose stays.
+inline std::atomic_bool leaving = false;
+inline QList<QPointer<QThread>> readers;
+
 inline void updateShortcuts(bool dark)
 {
-    // Runs follow one another, and each one uses the newest appearance.
-    static QMutex running;
+    // Runs follow one another, and each one uses the newest appearance. (Never destroyed: one
+    // that is slow may still hold it as the process ends.)
+    static QMutex& running = *new QMutex;
     static std::atomic_bool newest;
     newest = dark;
     const QString exe = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
@@ -42,7 +47,7 @@ inline void updateShortcuts(bool dark)
         for (const QString& folder : folders) {
             if (folder.isEmpty()) continue;
             QDirIterator it(folder, { QStringLiteral("*.lnk") }, QDir::Files, folder == menu ? QDirIterator::Subdirectories : QDirIterator::NoIteratorFlags);
-            while (it.hasNext()) {
+            while (!leaving && it.hasNext()) {
                 const QString path = QDir::toNativeSeparators(it.next());
                 IShellLinkW* link = nullptr;
                 if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link)))) continue;
@@ -65,8 +70,20 @@ inline void updateShortcuts(bool dark)
         CoUninitialize();
     });
     QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    readers.removeAll(nullptr);
+    readers.append(worker);
     worker->start(QThread::LowPriority);
 }
+
+// The launcher closes: a shortcut that is just being written is finished, the rest waits for the next start.
+inline void finish()
+{
+    leaving = true;
+    for (const auto& reader : std::as_const(readers))
+        if (reader) reader->wait(1500);
+}
+#else
+inline void finish() {}
 #endif
 
 // The window's and taskbar button's icon, and the shortcuts' once per change.

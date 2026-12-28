@@ -9,7 +9,7 @@ ListView {
     readonly property var kinds: ["Mods", "Resource packs", "Shaders"]
     readonly property real wanted: contentHeight + topMargin + bottomMargin
     topMargin: 14; bottomMargin: 4
-    clip: true; boundsBehavior: Flickable.StopAtBounds
+    clip: true; boundsBehavior: appRoot.listEdge
     interactive: wanted > height + 1
     ScrollBar.vertical: ScrollBar { policy: list.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
     // The rows keep their items, so that one that goes can fade and the others close up.

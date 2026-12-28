@@ -8,7 +8,7 @@ GlassSheet {
     id: canvasQuickDownload
     width: Math.min(360,appRoot.width-40); height: Math.min(appRoot.height-40,contentItem.implicitHeight+padding*2)
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    onOpened: downloadData.loadQuickVersions(false)
+    onVisibleChanged: if (visible) downloadData.loadQuickVersions(false)
     contentItem:Column {
         spacing:14
         GlassText {text:appRoot.tr("Quick Download");font.pixelSize:20;font.bold:true;color:appRoot.ink}

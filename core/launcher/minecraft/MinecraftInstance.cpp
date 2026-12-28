@@ -1179,7 +1179,9 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
         }
     }
 
-    if (targetToJoin && targetToJoin->port == 25565) {
+    // The address of a friend's world hosted with Essential is no name on the internet: the mod
+    // knows where it leads, and nobody else has to be asked for it.
+    if (targetToJoin && targetToJoin->port == 25565 && !targetToJoin->address.endsWith(QLatin1String(".essential-sps"))) {
         // Resolve server address to join on launch
         auto step = makeShared<LookupServerAddress>(pptr);
         step->setLookupAddress(targetToJoin->address);

@@ -60,6 +60,10 @@ int main(int argc, char* argv[])
 #if defined Q_OS_WIN32
     // used on Windows to attach the standard IO streams
     console::WindowsConsoleGuard _consoleGuard;
+    console::onTerminalEnd([] {
+        auto* app = QCoreApplication::instance();
+        return app && QMetaObject::invokeMethod(app, &QCoreApplication::quit, Qt::QueuedConnection);
+    });
 #endif
 
 #ifdef Q_OS_MACOS

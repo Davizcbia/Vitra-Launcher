@@ -2,37 +2,41 @@
 import QtQuick
 import ProjectGlass
 
-// Progress bar (Glisse's Progress): a thin track. While the end is unknown
-// a part of it slides back and forth (macOS).
+// The progress bar of macOS 27.
+// Apple's design kit: 10 pt high, 6 small; a track of 6 % black (8 % white in dark) with half a point of 7 % (4 %)
+// round it; at nothing there is still a dot of 10 (8) pt. Without an end 60 % of it goes to and fro.
+// Not glass, on the Mac neither. handoff/HANDOFF-progress.md
 Item {
-    id: glassProgress
+    id: progress
     property real value: 0
     property bool indeterminate: false
+    property bool small: false
     readonly property real shown: Math.max(0, Math.min(1, value || 0))
+    readonly property alias drawn: glide.shown
+    readonly property Item fill: fill
     implicitWidth: 200; implicitHeight: 18
     Accessible.role: Accessible.ProgressBar
     Accessible.name: indeterminate ? "" : Math.floor(shown * 100 + 0.000001) + "%"
+    ProgressGlide { id: glide; target: progress.shown; still: glassTuning.reducedMotion || !progress.visible }
     Rectangle {
+        id: track
         anchors.verticalCenter: parent.verticalCenter
-        width: parent.width
-        height: 6; radius: 3
-        color: appRoot.darkMode ? "#26FFFFFF" : "#1A000000"
+        width: parent.width; height: progress.small ? 6 : 10; radius: height / 2
+        color: appRoot.darkMode ? "#14FFFFFF" : "#0F000000"
+        // Half a point: a whole one at half its strength.
+        border.width: 1; border.color: appRoot.darkMode ? "#05FFFFFF" : "#09000000"
         Rectangle {
-            visible: !glassProgress.indeterminate && glassProgress.shown > 0
-            width: Math.max(height, parent.width * glassProgress.shown); height: parent.height; radius: 3
-            color: appRoot.accent
-            Behavior on width { enabled: glassProgress.visible && !glassTuning.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        }
-        Rectangle {
+            id: fill
             property real phase: 0
-            visible: glassProgress.indeterminate
-            width: Math.max(24, parent.width * 0.3); height: parent.height; radius: 3
-            x: (parent.width - width) * phase
+            readonly property real least: progress.small ? 8 : 10
+            width: progress.indeterminate ? track.width * 0.6 : Math.min(track.width, Math.max(least, track.width * glide.shown))
+            x: progress.indeterminate ? (track.width - width) * phase : 0
+            height: parent.height; radius: height / 2
             color: appRoot.accent
             SequentialAnimation on phase {
-                running: glassProgress.indeterminate && glassProgress.visible; loops: Animation.Infinite
-                NumberAnimation { from: 0; to: 1; duration: 1200; easing.type: Easing.InOutSine }
-                NumberAnimation { from: 1; to: 0; duration: 1200; easing.type: Easing.InOutSine }
+                running: progress.indeterminate && progress.visible && !glassTuning.reducedMotion; loops: Animation.Infinite
+                NumberAnimation { from: 0; to: 1; duration: 1000; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 1; to: 0; duration: 1000; easing.type: Easing.InOutSine }
             }
         }
     }

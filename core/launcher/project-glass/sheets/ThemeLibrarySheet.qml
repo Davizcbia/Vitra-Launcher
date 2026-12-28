@@ -26,14 +26,14 @@ LazySheet {
         implicitHeight: themeSheetHeader.height + 16 + themeGallery.implicitHeight + themeSheetFooter.height
         function begin() { themeLibraryScroll.contentY = -themeLibraryScroll.topMargin }
         layer.enabled: true; layer.smooth: true
-        layer.effect: ContinuousClip { radius: 30; rimWidth: appRoot.customWindowChrome ? 1 : 0; rimColor: appRoot.darkMode ? "#1FFFFFFF" : "#14000000" }
+        layer.effect: ContinuousClip { radius: 36; rimWidth: 0; rimColor: appRoot.darkMode ? "#1FFFFFFF" : "#14000000" }
         // What the bars blur.
         Item {
             anchors.fill: parent
             Item {
                 id: themeSheetScene
                 anchors.fill: parent
-                FrostPanel { anchors.fill: parent; visible: appRoot.customWindowChrome; radius: 30 }
+                FrostPanel { anchors.fill: parent; visible: appRoot.customWindowChrome; radius: 36 }
                 Flickable {
                     id: themeLibraryScroll
                     anchors.fill: parent
@@ -41,7 +41,7 @@ LazySheet {
                     // button bar; the last row can scroll clear of it.
                     topMargin: themeSheetHeader.height + 16; bottomMargin: themeSheetFooter.height
                     contentHeight: themeGallery.implicitHeight; contentWidth: width
-                    boundsBehavior: Flickable.StopAtBounds
+                    boundsBehavior: appRoot.listEdge
                     ScrollBar.vertical: ScrollBar { topPadding: themeSheetHeader.height + 4; bottomPadding: themeSheetFooter.height + 4 }
                     ThemeGallery {
                         id: themeGallery; x: 24; width: themeLibraryScroll.width - 48; height: implicitHeight

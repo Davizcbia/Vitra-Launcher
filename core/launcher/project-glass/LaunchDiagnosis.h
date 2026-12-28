@@ -8,6 +8,7 @@
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
+#include "ModBlame.h"
 
 // Why a game that just stopped did not start, or crashed while running, from
 // the crash report, the log and the JVM's own crash file it left behind.
@@ -30,7 +31,10 @@ enum class Kind {
     WrongJava,         // classes built for a newer Java
     OutOfMemory,       // the heap ran out
     MemoryReserve,     // the JVM could not reserve the heap it was given
-    GraphicsDriver     // no usable OpenGL, or a crash inside the driver
+    GraphicsDriver,    // no usable OpenGL, or a crash inside the driver
+    OtherProgram,      // another program had put itself into the game, and crashed there
+    DiskFull,
+    ModCode            // none of the above, but the error came from a mod's code (ModBlame.h)
 };
 struct Missing {
     QString id, name;
@@ -44,6 +48,13 @@ struct Result {
     QList<Missing> missing;
     QStringList files;        // jar files named by the loader
     int javaRequired = 0;
+    // For ModBlame: ids the loader names as the one that failed, the code the game was in, and
+    // the entity or block it was busy with ("create:belt").
+    QStringList named;
+    QList<ModBlame::Frame> trace;
+    QString thing;
+    bool otherVersion = false;  // code was called that is not there: made for another version
+    QString program;            // OtherProgram: its name
     QString exception, description;
     QString reportPath, logPath, nativePath;
     bool gameRan = false;     // the game wrote a log, report or JVM crash file this launch
@@ -55,6 +66,12 @@ inline QString tail(const QString& path, qint64 limit)
     if (!file.open(QIODevice::ReadOnly)) return {};
     if (file.size() > limit) file.seek(file.size() - limit);
     return QString::fromUtf8(file.read(limit));
+}
+// Java's own crash file says what happened first, then lists memory and libraries at length.
+inline QString head(const QString& path, qint64 limit)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.read(limit)) : QString();
 }
 inline void addUnique(QStringList& list, const QString& value)
 {
@@ -74,6 +91,18 @@ inline QStringList linesWith(const QString& text, const QString& needle, int lim
             if (lines.size() >= limit) break;
         }
     return lines;
+}
+
+// Without a crash report: what the log says about the end, if it says something. Mods write many
+// errors that harm nothing, so only one that is marked as the end counts, and only near the end.
+inline QString lastFailure(const QString& log)
+{
+    static const QRegularExpression end(QStringLiteral("Exception in thread \"(?:main|Render thread|Server thread)|Unreported exception thrown|Reported exception thrown|Failed to start (?:Minecraft|the minecraft server)|"
+                                                       "Minecraft has crashed|A mod crashed on startup|Could not execute entrypoint|/FATAL\\]|Encountered an unexpected exception"));
+    const auto at = log.lastIndexOf(end);
+    if (at < 0) return {};
+    const QString rest = log.mid(at);
+    return rest.count('\n') <= 400 ? rest : QString();
 }
 
 inline Result analyze(const QString& report, const QString& log, const QString& native = {})
@@ -180,6 +209,36 @@ inline Result analyze(const QString& report, const QString& log, const QString& 
     }
     for (const char* platform : { "minecraft", "forge", "neoforge", "fabricloader", "java", "mixinextras" }) result.suspects.removeAll(platform);
 
+    // ---- Who was at work ----
+    // Fabric: "Could not execute entrypoint stage 'client' due to errors, provided by 'sodium' at '...'"
+    static const QRegularExpression entrypoint(QStringLiteral("Could not execute entrypoint[^\\n]*? provided by '([^'\\n]+)'"));
+    for (auto it = entrypoint.globalMatch(all); it.hasNext();) addUnique(result.named, it.next().captured(1));
+    // NeoForge, Forge: "Failure message: Create (create) encountered an error during the common_setup event phase", "... has failed to load correctly"
+    static const QRegularExpression failed(QStringLiteral("\\(([a-z0-9_.\\-]+)\\) (?:encountered an error|has failed to load|has class loading errors)"));
+    for (auto it = failed.globalMatch(all); it.hasNext();) addUnique(result.named, it.next().captured(1));
+    if (mixin)
+        for (auto it = mixinMod.globalMatch(all); it.hasNext();) {
+            const auto m = it.next();
+            addUnique(result.named, m.captured(1) + m.captured(2) + m.captured(3));
+        }
+    const QString trace = report.isEmpty() ? lastFailure(log) : report.section(QStringLiteral("A detailed walkthrough of the error"), 0, 0);
+    result.trace = ModBlame::frames(trace);
+    if (report.isEmpty() && !native.isEmpty()) result.trace << ModBlame::frames(native);
+    static const QRegularExpression missingCode(QStringLiteral("(?:NoSuchMethodError|NoSuchFieldError|NoClassDefFoundError|AbstractMethodError|IncompatibleClassChangeError|ClassNotFoundException)\\b"));
+    result.otherVersion = missingCode.match(trace).hasMatch();
+    static const QRegularExpression thing(QStringLiteral("^\\s*(?:Entity Type|Item Type|Name):\\s*([a-z0-9_.\\-]+:[a-z0-9_./\\-]+)"), QRegularExpression::MultilineOption);
+    if (const auto m = thing.match(report); m.hasMatch() && !m.captured(1).startsWith(QLatin1String("minecraft:"))) result.thing = m.captured(1);
+    // Java's own crash file: "# C  [RTSSHooks64.dll+0x1234]". These draw over games or change their sound.
+    static const QRegularExpression problemFrame(QStringLiteral("^#\\s+C\\s+\\[([^\\]+]+)"), QRegularExpression::MultilineOption);
+    const QString library = problemFrame.match(native).captured(1).toLower();
+    static const QList<QPair<QString, QString>> programs{ { "rtsshooks", "RivaTuner Statistics Server" }, { "nahimic", "Nahimic" }, { "discordhook", "Discord" }, { "owclient", "Overwolf" }, { "owutils", "Overwolf" },
+                                                          { "gameoverlayrenderer", "Steam" }, { "bdcam", "Bandicam" }, { "fraps", "Fraps" }, { "graphics-hook", "OBS Studio" }, { "action_x", "Action!" },
+                                                          { "medal", "Medal" }, { "sonicaudio", "ASUS Sonic Studio" }, { "a-volute", "Nahimic" }, { "eosovh", "Epic Games" } };
+    for (const auto& known : programs)
+        if (library.contains(known.first)) result.program = known.second;
+    static const QRegularExpression noRoom(QStringLiteral("There is not enough space on the disk|No space left on device|磁盘空间不足|磁碟空間不足|ディスクに十分な空き領域がありません"));
+    const bool diskFull = noRoom.match(all).hasMatch();
+
     // ---- What it says ----
     static const QRegularExpression description(QStringLiteral("^Description:\\s*(.+)$"), QRegularExpression::MultilineOption);
     result.description = description.match(report).captured(1).trimmed();
@@ -202,7 +261,9 @@ inline Result analyze(const QString& report, const QString& log, const QString& 
     else if (!result.issues.isEmpty() && !graphics) result.kind = Kind::ModLoading;
     else if (reserve) result.kind = Kind::MemoryReserve;
     else if (outOfMemory) result.kind = Kind::OutOfMemory;
+    else if (diskFull) result.kind = Kind::DiskFull;
     else if (graphics) result.kind = Kind::GraphicsDriver;
+    else if (!result.program.isEmpty()) result.kind = Kind::OtherProgram;
     else if (mixin) result.kind = Kind::MixinFailure;
     if (result.kind == Kind::MissingMods) result.issues = linesWith(all, QStringLiteral("which is missing"), 8) + result.issues;
     if (result.kind == Kind::DuplicateMods && result.issues.isEmpty()) result.issues = linesWith(all, QStringLiteral("uplicate mod"), 6);
@@ -219,7 +280,7 @@ inline Result diagnose(const QString& gameRoot, const QDateTime& since)
     const QFileInfo latest(game.filePath("logs/latest.log"));
     if (latest.exists() && latest.lastModified() >= since) { logPath = latest.filePath(); log = tail(logPath, 1024 * 1024); }
     const auto jvmCrashes = game.entryInfoList({ "hs_err_pid*.log" }, QDir::Files, QDir::Time);
-    if (!jvmCrashes.isEmpty() && jvmCrashes.first().lastModified() >= since) { nativePath = jvmCrashes.first().filePath(); native = tail(nativePath, 256 * 1024); }
+    if (!jvmCrashes.isEmpty() && jvmCrashes.first().lastModified() >= since) { nativePath = jvmCrashes.first().filePath(); native = head(nativePath, 256 * 1024); }
     Result result = analyze(reportPath.isEmpty() ? QString() : tail(reportPath, 4 * 1024 * 1024), log, native);
     result.reportPath = reportPath;
     result.logPath = logPath;
@@ -242,6 +303,9 @@ inline QString kindName(Kind kind)
         case Kind::OutOfMemory: return QStringLiteral("memory");
         case Kind::MemoryReserve: return QStringLiteral("memoryReserve");
         case Kind::GraphicsDriver: return QStringLiteral("graphics");
+        case Kind::OtherProgram: return QStringLiteral("program");
+        case Kind::DiskFull: return QStringLiteral("disk");
+        case Kind::ModCode: return QStringLiteral("modCode");
         default: return QStringLiteral("unknown");
     }
 }

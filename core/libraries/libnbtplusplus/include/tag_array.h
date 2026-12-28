@@ -23,6 +23,7 @@
 #include "crtp_tag.h"
 #include "io/stream_reader.h"
 #include "io/stream_writer.h"
+#include <algorithm>
 #include <type_traits>
 #include <vector>
 #include <istream>
@@ -136,8 +137,16 @@ inline void tag_array<int8_t>::read_payload(io::stream_reader& reader)
     if(!reader.get_istr())
         throw io::input_error("Error reading length of tag_byte_array");
 
-    data.resize(length);
-    reader.get_istr().read(reinterpret_cast<char*>(data.data()), length);
+    //The length is only what the file claims: memory is taken as the contents come
+    data.clear();
+    while(length > 0 && reader.get_istr())
+    {
+        const int32_t part = std::min(length, 1 << 20);
+        const size_t have = data.size();
+        data.resize(have + part);
+        reader.get_istr().read(reinterpret_cast<char*>(data.data()) + have, part);
+        length -= part;
+    }
     if(!reader.get_istr())
         throw io::input_error("Error reading contents of tag_byte_array");
 }
@@ -153,8 +162,8 @@ inline void tag_array<T>::read_payload(io::stream_reader& reader)
         throw io::input_error("Error reading length of generic array tag");
 
     data.clear();
-    data.reserve(length);
-    for(T i = 0; i < length; ++i)
+    data.reserve(std::min(length, 1 << 16));
+    for(T i = 0; i < length && reader.get_istr(); ++i)
     {
         T val;
         reader.read_num(val);
@@ -175,8 +184,8 @@ inline void tag_array<int64_t>::read_payload(io::stream_reader& reader)
         throw io::input_error("Error reading length of tag_long_array");
 
     data.clear();
-    data.reserve(length);
-    for(int32_t i = 0; i < length; ++i)
+    data.reserve(std::min(length, 1 << 16));
+    for(int32_t i = 0; i < length && reader.get_istr(); ++i)
     {
         int64_t val;
         reader.read_num(val);

@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import ProjectGlass
+import ProjectGlass.Native
 
 // Unified Apple Music-inspired compact navigation.
 GlassPane {
@@ -101,6 +102,7 @@ GlassPane {
         selectedLabelWeight: labelWeight
         ownLabelWeight: true
         // Text only (user, 2026-12-09): no icons above the labels.
+        tabs: appRoot.pages
         badges: ({ Settings: appRoot.updatesPending })
         currentIndex: Math.max(0, tabs.indexOf(appRoot.activePage))
         reducedMotion: glassTuning.reducedMotion
@@ -158,7 +160,8 @@ GlassPane {
             Behavior on opacity { NumberAnimation { duration: 120 } }
             Behavior on scale { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
         }
-        MouseArea { id: barSidebarArea; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: appRoot.sidebarMode = true }
+        Item { id: barSidebarRound; x: 32.25 - width / 2; anchors.verticalCenter: parent.verticalCenter; width: 36; height: 36 }
+        MouseArea { id: barSidebarArea; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; Pad.shape: barSidebarRound; onClicked: appRoot.sidebarMode = true }
     }
     Item {
         id: barSearchButton
@@ -176,6 +179,7 @@ GlassPane {
             SymbolImage { id: topSearchSymbol; anchors.fill: parent; symbol: "magnifyingglass"; tint: appRoot.pageSearchOpen ? compactTabs.selectedForeground : appRoot.navigationText }
             GlassText { anchors.centerIn: parent; visible: topSearchSymbol.status !== Image.Ready; text: "⌕"; font.pixelSize: 27; color: appRoot.ink }
         }
-        MouseArea { id: barSearchArea; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: appRoot.barSearch() }
+        Item { id: barSearchRound; x: barSearchButton.width - 29.25 - width / 2; anchors.verticalCenter: parent.verticalCenter; width: 36; height: 36 }
+        MouseArea { id: barSearchArea; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; Pad.shape: barSearchRound; onClicked: appRoot.barSearch() }
     }
 }

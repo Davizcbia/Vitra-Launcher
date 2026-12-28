@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import ProjectGlass
+import ProjectGlass.Native
 
 LazySheet {
     id: colorPicker
@@ -16,9 +17,9 @@ LazySheet {
     function startEyedropper() {
         eyedropping = true
         close()
-        // After the close transition and a rendered frame.
-        prismBridge.pickScreenColor(260)
     }
+    // Gone, and a frame without it drawn.
+    onClosed: if (eyedropping) prismBridge.pickScreenColor(100)
     property real hue: 0
     property real saturation: 1
     property real brightness: 1
@@ -218,6 +219,9 @@ LazySheet {
                     }
                     MouseArea {
                         anchors.fill: parent; anchors.margins: -6; preventStealing: true
+                        Pad.atStart: colorPicker.hue <= 0
+                        Pad.atEnd: colorPicker.hue >= 0.999
+                        Pad.onStepped: function(steps) { colorPicker.hue = Math.max(0, Math.min(0.9999, colorPicker.hue + steps * 0.01)) }
                         function pick(mouse) { colorPicker.hue = Math.max(0, Math.min(0.9999, (mouse.x - 6) / hueStrip.width)) }
                         onPressed: function(mouse) { pick(mouse) }
                         onPositionChanged: function(mouse) { if (pressed) pick(mouse) }

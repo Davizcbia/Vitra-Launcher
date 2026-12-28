@@ -11,6 +11,7 @@ Popup {
     popupType:macWindowMetrics.nativeGlassDock ? Popup.Window : Popup.Item
     onOpened:if(macWindowMetrics.nativeGlassDock)macWindowMetrics.setAccountGlass(contentItem,true)
     onClosed: {
+        drop.open = false; drop.settle()
         if (macWindowMetrics.nativeGlassDock) macWindowMetrics.setAccountGlass(contentItem, false)
         pressing = false; dragIndex = -1; litRow = -1; leanX = 0; leanY = 0
     }
@@ -22,21 +23,17 @@ Popup {
     // In the window the field keeps the focus: ComboBox takes the arrows, Enter and Space.
     focus: popupType === Popup.Window
     modal: false
-    // Windows: the Glass Lab's menu picker (2026-12-09), aligned frame by
-    // frame with the iOS Settings picker recording (60 fps):
-    //  open    the field's label vanishes at once; a round, clear glass blob
-    //          starts on the field, grows into the menu (held by the field's
-    //          right edge) in ~150 ms, overshoots ~3 % and settles by ~200 ms
-    //          while it frosts and its rows come into focus.
+    // Windows: iPadOS's pull-down (the Glass Lab's, 2026-12-27; Files' View Options on the iPad, 60 fps):
+    //  open    the words turn into a clear drop that grows over them into the menu, its top edge where it
+    //          is, passes its size a little and settles, while it frosts and its rows come into focus.
     //  press   one highlight capsule follows the pointer from row to row and
     //          the menu leans a few pixels after it; the row it's released on
     //          is chosen.
-    //  close   the menu turns clear at once and shrinks back into the field
-    //          in ~130 ms; only then the label fades and grows back (~170 ms),
-    //          already showing the new value.
+    //  close   clear at once, back into the words, which come out of the last of it with the new value.
+    // The motion is DropMotion.qml's.
     // With no room below, the window's margins push the card up; it still grows out of the field.
     readonly property bool growMenu: appRoot.customWindowChrome
-    readonly property bool calm: glassTuning.reducedMotion
+    readonly property bool calm: glassTuning.reducedMotion || appRoot.ultra
     readonly property real cardRadius: growMenu ? 20 : 14
     // Windows: as wide as its longest option.
     FontMetrics { id: selectMenuMetrics; font.pixelSize: 14; font.bold: appRoot.boldText }
@@ -46,15 +43,17 @@ Popup {
             widest = Math.max(widest, selectMenuMetrics.advanceWidth(appRoot.tr(field.options[i])))
         return Math.ceil(widest)
     }
-    padding: 6
+    // A list that scrolls runs to the menu's edges, and is cut there: the padding is its own then.
+    readonly property bool scrolls: growMenu && field.options.length * field.rowHeight + 12 > height + 1
+    padding: 6; topPadding: scrolls ? 0 : 6; bottomPadding: scrolls ? 0 : 6
     z: 300
     margins: growMenu ? 8 : -1
-    width: growMenu ? Math.min(appRoot.width - 16, Math.max(field.width, menuTextWidth + 32 + 12 + 2 * padding))
+    width: growMenu ? Math.min(appRoot.width - 16, Math.max(field.width, menuTextWidth + 32 + 12 + 12))
                     : field.width
     // Up to 12 rows show whole. A longer list (languages, game versions) is ten and
     // a half high and scrolls: the cut row says that there is more.
     readonly property real visibleRows: field.options.length > 12 ? 10.5 : field.options.length
-    height: Math.min(visibleRows * field.rowHeight + 2 * padding, appRoot.height - 24)
+    height: Math.min(visibleRows * field.rowHeight + 12, appRoot.height - 24)
     // The field's top in the window as the menu opens (macOS: under the field, or over it).
     property real fieldTop: 0
     x: growMenu ? field.width - width : 0
@@ -63,75 +62,40 @@ Popup {
                   ? field.height + 8 : -height - 8
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
-    // The selector in the card's coordinates, taken as the menu opens
+    // The words in the card's coordinates, taken as the menu opens
     // (the window's margins may have pushed the card off its edge).
-    property rect triggerRect: Qt.rect(width - field.width, 0, field.width, field.height)
     function captureTrigger() {
+        var w = field.wordsWidth, left = field.width - w
         // From the card's requested place: the popup item isn't moved
         // there yet when the enter transition starts. Corrected a moment
         // later in case the window's margins pushed it.
-        triggerRect = Qt.rect(-x, -y, field.width, field.height)
+        drop.source = Qt.rect(left - x, -y, w, field.height)
         Qt.callLater(function() {
             if (!selectorPopup.visible) return
-            var p = field.mapToItem(selectorBackground, 0, 0)
-            selectorPopup.triggerRect = Qt.rect(p.x, p.y, field.width, field.height)
+            var p = field.mapToItem(selectorBackground, left, 0)
+            drop.source = Qt.rect(p.x, p.y, w, field.height)
         })
     }
-    // 0 = the field, 1 = the menu; unclamped, so the overshoot carries the
-    // size past the end.
-    property real progress: 1
-    property bool leaving: false
-    enter: Transition {
-        enabled: selectorPopup.growMenu
+    DropMotion { id: drop; kind: "label"; panelWidth: selectorPopup.width; panelHeight: selectorPopup.height; corner: selectorPopup.cardRadius }
+    readonly property DropMotion bloom: drop
+    readonly property bool leaving: drop.busy && !drop.open
+    Binding { target: selectorPopup.field; property: "labelReveal"; value: 0; when: selectorPopup.growMenu && selectorPopup.visible }
+    enter: growMenu && !calm ? growIn : null
+    exit: growMenu && !calm ? shrinkAway : null
+    readonly property Transition growIn: Transition {
         SequentialAnimation {
-            ScriptAction { script: {
-                selectorPopup.captureTrigger()
-                selectorPopup.leaving = false
-                field.hideLabel()
-                selectorPopup.progress = 0
-            } }
-            NumberAnimation { target: selectorPopup; property: "progress"; to: 1; duration: selectorPopup.calm ? 0 : 230; easing.type: Easing.OutBack; easing.overshoot: 1.0 }
+            ScriptAction { script: { selectorPopup.captureTrigger(); drop.begin(true) } }
+            NumberAnimation { target: drop; property: "clock"; from: 0; to: 1; duration: drop.openMs }
+            ScriptAction { script: drop.settle() }
         }
     }
-    exit: Transition {
-        enabled: selectorPopup.growMenu
+    readonly property Transition shrinkAway: Transition {
         SequentialAnimation {
-            ScriptAction { script: { selectorPopup.leaving = true; field.showLabel() } }
-            NumberAnimation { target: selectorPopup; property: "progress"; to: 0; duration: selectorPopup.calm ? 0 : 130; easing.type: Easing.InOutQuad }
+            ScriptAction { script: drop.begin(false) }
+            NumberAnimation { target: drop; property: "clock"; from: 0; to: 1; duration: drop.closeMs }
+            ScriptAction { script: drop.settle() }
         }
     }
-
-    // ── The morph, from progress ──
-    function clamp01(v) { return Math.max(0, Math.min(1, v)) }
-    readonly property real p: growMenu ? progress : 1
-    readonly property real shapeT: clamp01(p)
-    readonly property bool morphing: growMenu && shapeT > 0.001 && shapeT < 0.999
-    readonly property real fromW: triggerRect.width
-    readonly property real fromH: triggerRect.height
-    // The glass grows between the field's rectangle and the menu's, held by
-    // the field's right edge, dipping ~10 pt on the way. It ends on the card's own
-    // place: the window's margins may have pushed the card off the field (it used to
-    // stay at the field then, its last rows below the window).
-    readonly property real dropW: fromW + (width - fromW) * p
-    readonly property real dropH: fromH + (height - fromH) * p
-    readonly property real fromRight: triggerRect.x + triggerRect.width
-    readonly property real heldRight: fromRight + (width - fromRight) * p
-    readonly property real bump: Math.sin(Math.PI * shapeT) * 10
-    readonly property real dropX: heldRight - dropW + leanX
-    readonly property real dropY: triggerRect.y * (1 - p) + bump + leanY
-    // Round while small, the card's corners once open.
-    readonly property real dropCorner: Math.min(dropW / 2, dropH / 2, cardRadius + Math.max(0, dropH / 2 - cardRadius) * (1 - shapeT))
-    // The rows: scaled about the glass' middle (0.55 -> 1.04 with the
-    // overshoot), coming into focus as it opens.
-    readonly property real contentScale: growMenu ? Math.min(1.04, 0.55 + 0.45 * p) : 1
-    readonly property real contentX: dropX + (dropW - width * contentScale) / 2
-    readonly property real contentY: dropY + (dropH - height * contentScale) / 2
-    readonly property real contentOpacity: !growMenu ? 1 : clamp01((shapeT - 0.2) / 0.5)
-    // Clear and strongly refracting while small, dense frost once open; it
-    // clears again the moment it is dismissed.
-    readonly property real glassOpacity: !growMenu ? 1 : leaving ? Math.min(1, shapeT * 1.4) * 0.75 : Math.min(1, shapeT * 4)
-    readonly property real glassFrost: leaving ? 0.25 * shapeT : 0.15 + 0.85 * shapeT
-    readonly property real glassRefraction: 0.6 * (1 - shapeT)
 
     // ── Pressed: the menu leans a few pixels after the pointer ──
     property bool pressing: false
@@ -145,50 +109,45 @@ Popup {
     Behavior on leanY { enabled: !selectorPopup.pressing && !selectorPopup.calm; NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
     function lean(delta) { return calm ? 0 : 9 * delta / (Math.abs(delta) + 90) }
     onAboutToShow: {
+        if (calm || !growMenu) { drop.open = true; drop.settle() }
         fieldTop = field.mapToItem(appRoot.contentItem, 0, 0).y
         pressing = false; dragIndex = -1; litRow = -1; highlightMoved = false; leanX = 0; leanY = 0
         // A long list opens with the chosen row in the middle (its rows exist once it is visible).
         Qt.callLater(function() { if (visible && selectorList.interactive && field.currentIndex >= 0) selectorList.positionViewAtIndex(field.currentIndex, ListView.Center) })
     }
-    // The rows' list (at the padding) onto the glass: card point q goes to
-    // (contentX, contentY) + s·q.
-    readonly property matrix4x4 contentMatrix: {
-        var s = contentScale, p = leftPadding, q = topPadding
-        return Qt.matrix4x4(s, 0, 0, s * p + contentX - p,
-                            0, s, 0, s * q + contentY - q,
-                            0, 0, 1, 0,
-                            0, 0, 0, 1)
-    }
-
     background: Item {
         id: selectorBackground
-        // The card's glass: the blob while it morphs, then the card.
-        Item {
-            id: grownCard
-            visible: selectorPopup.growMenu && selectorPopup.shapeT > 0.001
-            x: selectorPopup.dropX
-            y: selectorPopup.dropY
-            width: Math.max(1, selectorPopup.dropW)
-            height: Math.max(1, selectorPopup.dropH)
-            opacity: selectorPopup.glassOpacity
-            layer.enabled: selectorPopup.morphing
-            layer.smooth: true
-            layer.effect: MenuMorphEffect {
-                shapeRect: Qt.rect(0, 0, grownCard.width, grownCard.height)
-                cornerX: selectorPopup.dropCorner
-                headY: selectorPopup.dropCorner
-                footY: selectorPopup.dropCorner
-                // Its own lit edge while it is still a clear blob.
-                rim: (appRoot.darkMode ? 0.22 : 0.5) * (1 - selectorPopup.shapeT)
+        // The card's glass: the drop while it moves, then the card.
+        MenuPanel {
+            visible: selectorPopup.growMenu
+            x: selectorPopup.leanX; y: selectorPopup.leanY; width: parent.width; height: parent.height
+            open: selectorPopup.growMenu && selectorPopup.visible
+            host: selectorPopup.field
+            overArtwork: selectorPopup.field.overArtwork
+            radius: selectorPopup.cardRadius
+            bloom: drop
+            // The field's words, on the glass: under it they would be bent by its edge.
+            // On its way out or back its rows take no clicks (the second of two would choose the first row),
+            // but where the field is, one opens it again.
+            MouseArea {
+                parent: selectorList.parent; anchors.fill: parent; z: 200
+                visible: drop.busy && (!drop.open || drop.pw < 0.85)
+                acceptedButtons: Qt.AllButtons; hoverEnabled: true
+                onClicked: function(mouse) {
+                    var at = mapToItem(selectorPopup.field, mouse.x, mouse.y)
+                    if (selectorPopup.leaving && selectorPopup.field.contains(at)) selectorPopup.open()
+                }
             }
-            MenuPanel {
-                anchors.fill: parent
-                open: selectorPopup.growMenu && selectorPopup.visible
-                host: selectorPopup.field
-                overArtwork: selectorPopup.field.overArtwork
-                radius: selectorPopup.morphing ? selectorPopup.dropCorner : selectorPopup.cardRadius
-                glassFrost: selectorPopup.glassFrost
-                glassRefraction: selectorPopup.glassRefraction
+            Item {
+                visible: drop.busy && opacity > 0.01
+                opacity: drop.open ? drop.words : drop.ease(0.05, 0.75, drop.seed)
+                x: drop.source.x; y: drop.source.y; width: drop.source.width; height: drop.source.height
+                GlassText {
+                    readonly property Item own: selectorPopup.field.contentItem
+                    anchors.fill: parent; leftPadding: selectorPopup.field.plain ? 0 : own.leftPadding; rightPadding: own.rightPadding
+                    text: own.text; color: own.color; font.pixelSize: 13; horizontalAlignment: own.horizontalAlignment; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+                }
+                NativeChevron { anchors.right: parent.right; anchors.rightMargin: selectorPopup.field.plain ? 2 : 7; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; symbol: "appkit.selector"; tint: appRoot.ink; opacity: selectorPopup.field.plain ? 0.6 : 1 }
             }
         }
         Loader {
@@ -210,26 +169,18 @@ Popup {
         model: selectorPopup.visible ? selectorPopup.field.delegateModel : null
         currentIndex: selectorPopup.field.highlightedIndex
         onContentYChanged:if(selectorPopup.visible && macWindowMetrics.nativeGlassDock)macWindowMetrics.setAccountGlass(selectorPopup.contentItem,true)
-        implicitHeight: contentHeight
+        topMargin: selectorPopup.scrolls ? 6 : 0; bottomMargin: topMargin
+        implicitHeight: contentHeight + 2 * topMargin
         // A drag across the rows selects; the list only scrolls when it must.
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height + 1
         ScrollBar.vertical: ScrollBar { }
-        opacity: selectorPopup.contentOpacity
-        transform: Matrix4x4 { matrix: selectorPopup.growMenu ? selectorPopup.contentMatrix : Qt.matrix4x4() }
-        // Clipped to the drop (in the list's own coordinates) and coming into focus.
-        layer.enabled: selectorPopup.morphing
+        opacity: selectorPopup.growMenu ? drop.clear : 1
+        transform: [Matrix4x4 { matrix: drop.matrixAt(selectorPopup.leftPadding, selectorPopup.topPadding) }, Translate { x: selectorPopup.leanX; y: selectorPopup.leanY }]
+        // Cut to the drop and coming into focus.
+        layer.enabled: drop.busy || selectorPopup.scrolls
         layer.smooth: true
-        layer.effect: MenuMorphEffect {
-            readonly property real s: Math.max(0.001, selectorPopup.contentScale)
-            shapeRect: Qt.rect((selectorPopup.dropX - selectorPopup.contentX) / s - selectorPopup.leftPadding,
-                               (selectorPopup.dropY - selectorPopup.contentY) / s - selectorPopup.topPadding,
-                               selectorPopup.dropW / s, selectorPopup.dropH / s)
-            cornerX: selectorPopup.dropCorner / s
-            headY: selectorPopup.dropCorner / s
-            footY: selectorPopup.dropCorner / s
-            blur: 8 * (1 - selectorPopup.shapeT)
-        }
+        layer.effect: DropMotion.Contents { bloom: drop; atX: selectorPopup.leftPadding; atY: selectorPopup.topPadding }
         // The plate: lights the row under the pointer. The first row lights
         // up in place and at once; later rows slide to it.
         Rectangle {

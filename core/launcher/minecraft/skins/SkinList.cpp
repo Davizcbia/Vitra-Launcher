@@ -88,7 +88,8 @@ bool SkinList::update()
     }
 
     bool needsSave = false;
-    const auto& skin = m_acct->accountData()->minecraftProfile.skin;
+    // Vitra: without an account there is still the library.
+    const auto skin = m_acct ? m_acct->accountData()->minecraftProfile.skin : Skin();
     if (!skin.url.isEmpty() && !skin.data.isEmpty()) {
         QPixmap skinTexture;
         SkinModel* nskin = nullptr;
@@ -104,7 +105,8 @@ bool SkinList::update()
                 name = QUrl(skin.url).fileName() + ".png";
             }
             auto path = m_dir.absoluteFilePath(name);
-            if (skinTexture.loadFromData(skin.data, "PNG") && skinTexture.save(path)) {
+            // Vitra: the picture as it is, not drawn anew.
+            if (skinTexture.loadFromData(skin.data, "PNG") && FS::write(path, skin.data)) {
                 SkinModel s(path);
                 s.setModel(skin.variant.toUpper() == "SLIM" ? SkinModel::SLIM : SkinModel::CLASSIC);
                 s.setCapeId(m_acct->accountData()->minecraftProfile.currentCape);
@@ -112,10 +114,8 @@ bool SkinList::update()
                 newSkins << s;
                 needsSave = true;
             }
-        } else {
-            nskin->setCapeId(m_acct->accountData()->minecraftProfile.currentCape);
-            nskin->setModel(skin.variant.toUpper() == "SLIM" ? SkinModel::SLIM : SkinModel::CLASSIC);
         }
+        // Vitra: what is chosen for a skin here stays; SkinLibrary::open() takes over what is worn.
     }
 
     auto folderContents = m_dir.entryInfoList();
@@ -370,7 +370,9 @@ void SkinList::save()
 
 int SkinList::getSelectedAccountSkin()
 {
-    const auto& skin = m_acct->accountData()->minecraftProfile.skin;
+    const auto skin = m_acct ? m_acct->accountData()->minecraftProfile.skin : Skin();
+    if (skin.url.isEmpty())
+        return -1;
     for (int i = 0; i < m_skinList.count(); i++) {
         if (m_skinList[i].getURL() == skin.url) {
             return i;

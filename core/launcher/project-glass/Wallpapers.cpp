@@ -37,6 +37,15 @@ QString folderOfCopies()
     static const auto name = QDir::current().absoluteFilePath(QStringLiteral("wallpapers"));
     return name;
 }
+// Windows does not tell capitals apart, and a shortcut may start the launcher from "z:/vitra" as well as from "Z:/Vitra".
+bool samePath(const QString& one, const QString& other)
+{
+#ifdef Q_OS_LINUX
+    return one == other;
+#else
+    return one.compare(other, Qt::CaseInsensitive) == 0;
+#endif
+}
 qint64 now() { return QDateTime::currentMSecsSinceEpoch(); }
 QString addressOf(const QString& file) { return QString::fromLatin1(QUrl::fromLocalFile(file).toEncoded()); }
 
@@ -151,7 +160,7 @@ QString slide(const QString& name, const QString& shownBefore)
         return name;
     // The one before is still on the screen.
     for (const auto& old : QDir(folderOfCopies()).entryInfoList({ QStringLiteral("slide-*") }, QDir::Files))
-        if (old.absoluteFilePath() != target && old.absoluteFilePath() != shownBefore)
+        if (!samePath(old.absoluteFilePath(), target) && !samePath(old.absoluteFilePath(), shownBefore))
             QFile::remove(old.absoluteFilePath());
     return target;
 }
@@ -169,6 +178,9 @@ QString copyOf(const QString& name)
     }
     if (!file.open(QIODevice::ReadOnly) || PictureStore::read(name, SampleEdge).isNull())
         return {};
+    // A copy already, chosen by hand: not a copy of the copy.
+    if (const QFileInfo info(name); samePath(info.absolutePath(), folderOfCopies()) && !info.fileName().startsWith(QLatin1String("slide-")))
+        return info.absoluteFilePath();
     QCryptographicHash hash(QCryptographicHash::Sha256);
     hash.addData(&file);
     // Its own name stays readable in the settings (SettingsAppearance.qml).
@@ -177,7 +189,7 @@ QString copyOf(const QString& name)
         return {};
     int others = 0;
     for (const auto& old : QDir(folderOfCopies()).entryInfoList(QDir::Files, QDir::Time))
-        if (!old.fileName().startsWith(QLatin1String("slide-")) && old.absoluteFilePath() != target && ++others >= KeptCopies)
+        if (!old.fileName().startsWith(QLatin1String("slide-")) && !samePath(old.absoluteFilePath(), target) && ++others >= KeptCopies)
             QFile::remove(old.absoluteFilePath());
     return target;
 }
@@ -440,7 +452,7 @@ void Wallpapers::found(const Answer& answer)
         m_shown = answer.shown;
         store("current", m_current);
         const QFileInfo info(m_shown);
-        store("shown", info.absolutePath() == folderOfCopies() ? info.fileName() : m_shown);
+        store("shown", samePath(info.absolutePath(), folderOfCopies()) ? info.fileName() : m_shown);
     }
     emit currentChanged();
     plan();
@@ -484,7 +496,7 @@ bool Wallpapers::moving() const { return QGuiApplication::mouseButtons() != Qt::
 bool Wallpapers::isKept(const QString& address) const
 {
     const auto folder = QFileInfo(QUrl(address).toLocalFile()).absolutePath();
-    return folder == folderOfCopies() || folder == QDir::current().absoluteFilePath(QStringLiteral("themes/wallpapers"));
+    return samePath(folder, folderOfCopies()) || samePath(folder, QDir::current().absoluteFilePath(QStringLiteral("themes/wallpapers")));
 }
 
 void Wallpapers::keep(const QString& source)

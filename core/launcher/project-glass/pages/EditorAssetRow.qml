@@ -31,6 +31,14 @@ Item {
         }
         Image {source:entry.icon || "";Layout.preferredWidth:32;Layout.preferredHeight:32}
         GlassText {text:entry.name+"  "+(entry.version || "");color:appRoot.ink;Layout.fillWidth:true;elide:Text.ElideRight}
+        Loader {
+            active:bucket==="worlds" && editor.core;visible:active;Layout.preferredWidth:appRoot.editorButtonWidth
+            sourceComponent:GroupButton {
+                readonly property bool pinned:appRoot.isPinned(editor.instanceKey,"world",entry.fileName)
+                text:pinned?appRoot.tr("Unpin"):appRoot.tr("Pin")
+                onClicked:appRoot.setPinned(editor.instanceKey,"world",entry.fileName,entry.name,!pinned)
+            }
+        }
         GroupButton {Layout.preferredWidth:appRoot.editorButtonWidth;text:appRoot.tr("Open");onClicked:editor.openAsset(bucket,entry)}
         GroupButton {Layout.preferredWidth:appRoot.editorButtonWidth;text:appRoot.tr("Remove");onClicked:editor.removeAsset(bucket,entry)}
     }

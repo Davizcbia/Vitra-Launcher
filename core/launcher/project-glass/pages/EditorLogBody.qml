@@ -42,7 +42,7 @@ Flickable {
     clip: !macWindowMetrics.nativeGlassDock
     contentWidth: width
     contentHeight: logTextArea.height
-    boundsBehavior: Flickable.StopAtBounds
+    boundsBehavior: appRoot.listEdge
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
     TextArea {
         id: logTextArea

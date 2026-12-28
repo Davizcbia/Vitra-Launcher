@@ -36,7 +36,7 @@ GlassPane {
         }
     }
     HoverHandler { id: getHover; cursorShape: Qt.PointingHandCursor }
-    TapHandler { id: getTap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: appRoot.downloadPressed(getButton.entry, getButton.installed) }
+    TapHandler { id: getTap; margin: inputMode.touch ? 9 : 0; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: appRoot.downloadPressed(getButton.entry, getButton.installed) }
     // Made only when there is something to say: a hint per card made every card heavier.
     Loader {
         active: !!getButton.job && getButton.job.state === "failed"

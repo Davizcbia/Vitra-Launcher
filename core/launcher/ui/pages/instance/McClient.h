@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QFuture>
 #include <QJsonObject>
 #include <QObject>
@@ -13,6 +14,8 @@ class McClient : public QObject {
     explicit McClient(QObject* parent, QString domain, QString ip, uint16_t port);
     //! Read status data of the server, and calls the succeeded() signal with the parsed JSON data
     void getStatusData();
+    //! ms from the question to the whole answer; valid once succeeded() was emitted
+    int roundTrip() const { return m_roundTrip; }
 
    signals:
     void succeeded(QJsonObject data);
@@ -40,4 +43,6 @@ class McClient : public QObject {
     ResponseReadState m_responseReadState = ResponseReadState::Waiting;
     int32_t m_wantedRespLength = 0;
     QByteArray m_resp;
+    QElapsedTimer m_asked;
+    int m_roundTrip = 0;
 };

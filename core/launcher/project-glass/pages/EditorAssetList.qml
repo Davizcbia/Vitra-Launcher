@@ -195,7 +195,7 @@ EditorGlassPane {
             anchors.fill: parent
             topMargin: assetPage.headerHeight + 8; bottomMargin: 16
             clip: true; spacing: 8
-            boundsBehavior: Flickable.StopAtBounds
+            boundsBehavior: appRoot.listEdge
             displayMarginBeginning: assetPage.edgeHeight
             model: appRoot.customWindowChrome ? assetRows : null
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; topPadding: assetPage.headerHeight + 4; bottomPadding: 16; rightPadding: 4 }
@@ -235,6 +235,7 @@ EditorGlassPane {
             GroupButton { glass: true; Layout.preferredWidth: appRoot.editorButtonWidth; visible: !!appRoot.editorDownloadCategories[assetList.bucket]; text: appRoot.tr("Download"); onClicked: appRoot.downloadForEditor(assetList.bucket) }
             GroupButton { glass: true; Layout.preferredWidth: appRoot.editorButtonWidth; visible: assetList.canUpdate; text: appRoot.tr("Update"); onClicked: appRoot.checkEditorUpdates(assetList.bucket) }
             GroupButton { glass: true; Layout.preferredWidth: appRoot.editorButtonWidth; visible: assetList.bucket === "mods" && !!appRoot.editorRollback.set; text: appRoot.tr("Undo Update"); onClicked: undoUpdateSheet.open() }
+            GroupButton { glass: true; Layout.preferredWidth: Math.max(appRoot.editorButtonWidth, implicitWidth); visible: assetList.bucket === "screenshots"; text: appRoot.tr("All instances"); onClicked: appRoot.activePage = "Album" }
             GroupButton { glass: true; Layout.preferredWidth: appRoot.editorButtonWidth; visible: assetList.bucket === "worlds"; text: appRoot.tr("Backups"); onClicked: worldBackupSheet.get().begin(editor.instanceKey) }
             GroupButton { glass: true; Layout.preferredWidth: appRoot.editorButtonWidth; text: assetList.addText; onClicked: appRoot.openEditorAssets(assetList.bucket) }
         }

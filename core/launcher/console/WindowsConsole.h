@@ -31,6 +31,10 @@ void BindCrtHandlesToStdHandles(bool bindStdIn, bool bindStdOut, bool bindStdErr
 bool AttachWindowsConsole();
 std::error_code EnableAnsiSupport();
 void FreeWindowsConsole();
+// The terminal the program was started from is closed, or Ctrl+C is pressed in it. Windows would end the process
+// from a thread of its own while everything is still at work; `quit` is called there instead and returns whether
+// the program goes by itself.
+void onTerminalEnd(bool (*quit)());
 
 class WindowsConsoleGuard {
    public:

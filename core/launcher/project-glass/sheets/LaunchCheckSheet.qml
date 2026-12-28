@@ -81,7 +81,7 @@ GlassSheet {
             radius: 16; color: appRoot.darkMode ? "#14FFFFFF" : "#0A000000"; clip: true
             Flickable {
                 anchors.fill: parent; contentHeight: checkRows.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
+                boundsBehavior: appRoot.listEdge
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 Column {
                     id: checkRows

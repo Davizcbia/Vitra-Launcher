@@ -10,11 +10,12 @@ find_package(Qt6 6.8 REQUIRED GLOBAL COMPONENTS Qml Quick QuickControls2 ShaderT
 target_compile_definitions(Launcher_logic PRIVATE PROJECTGLASS_NATIVE_FRONTEND)
 # windows.h must not define min/max: Qt headers follow it in the moc bundle.
 target_compile_definitions(${Launcher_Name} PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX>)
-target_sources(${Launcher_Name} PRIVATE Frontend.cpp SettingsStore.h SettingsStore.cpp PersistentSettings.h PersistentSettings.cpp LateAnswer.h CardStore.h CardStore.cpp PictureStore.h PictureStore.cpp Wallpapers.h Wallpapers.cpp Diagnostics.h Diagnostics.cpp GraphicsPreference.h GraphicsPreference.cpp PrismBridge.h InstanceSync.h SyncFiles.h ThemeStore.h ThemeStore.cpp InstanceEditorFiles.h ModrinthInstallTask.h ResourceUpdates.h ModpackDrop.h MacWindowMetrics.h ScreenColorPicker.h PgTranslate.h MemoryOptimizer.h LaunchDiagnosis.h InterfaceFont.h InterfaceFontInstall.h ModScan.h ModJar.h ModSolver.h ModVersions.h BatchInstall.h BatchInstall.cpp RemoteJar.h FolderRead.h WorldBackups.h ForeignInstances.h HdrOutput.h HdrOutput.cpp SceneRect.h StartupWarmup.h SymbolImages.h)
+target_sources(${Launcher_Name} PRIVATE Frontend.cpp SettingsStore.h SettingsStore.cpp PersistentSettings.h PersistentSettings.cpp LateAnswer.h CardStore.h CardStore.cpp PictureStore.h PictureStore.cpp Wallpapers.h Wallpapers.cpp Diagnostics.h Diagnostics.cpp GraphicsPreference.h GraphicsPreference.cpp PrismBridge.h InstanceSync.h InstanceListFile.h SyncFiles.h ThemeStore.h ThemeStore.cpp InstanceEditorFiles.h ModrinthInstallTask.h ResourceUpdates.h ModpackDrop.h MacWindowMetrics.h ScreenColorPicker.h PgTranslate.h MemoryOptimizer.h LaunchDiagnosis.h ModBlame.h InterfaceFont.h InterfaceFontInstall.h ModScan.h ModJar.h ModSolver.h ModVersions.h BatchInstall.h BatchInstall.cpp RemoteJar.h FolderRead.h WorldBackups.h ForeignInstances.h HdrOutput.h HdrOutput.cpp InputMode.h InputMode.cpp InputScript.h InputScript.cpp ItemTree.h PadInput.h PadInput.cpp PadNavigator.h PadNavigator.cpp PlayStats.h PlayStats.cpp LaunchPins.h LaunchPins.cpp PlayerLookup.h PlayerLookup.cpp Taskbar.h Taskbar.cpp Album.h Album.cpp FaceImage.h SkinLibrary.h SkinLibrary.cpp SkinView.h SkinView.cpp SceneRect.h StartupWarmup.h SymbolImages.h)
 target_include_directories(${Launcher_Name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # SceneRect.h listens to ancestor geometry changes (QQuickItemChangeListener).
-find_package(Qt6 REQUIRED COMPONENTS QuickPrivate)
-target_link_libraries(${Launcher_Name} PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QuickPrivate)
+# PadNavigator.cpp looks at the items and pop-ups on the screen.
+find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QuickPrivate QuickTemplates2Private)
+target_link_libraries(${Launcher_Name} PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::GuiPrivate Qt6::QuickPrivate Qt6::QuickTemplates2Private)
 if(APPLE)
     target_sources(${Launcher_Name} PRIVATE MacWindow.mm NativeCanvas.inc NativePages.inc NativeDownloadRow.inc)
     set_source_files_properties(MacWindow.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
@@ -23,6 +24,9 @@ endif()
 qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX /qt/qml NO_GENERATE_QMLTYPES
     QML_FILES
         controls/BackdropText.qml
+        controls/EdgeFade.qml
+        controls/DropMotion.qml
+        controls/AccountFace.qml
         controls/ButtonRim.qml
         controls/ColorHexField.qml
         controls/ColorTrack.qml
@@ -36,6 +40,7 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
         controls/GlassMenuSeparator.qml
         controls/GlassPane.qml
         controls/GlassProgress.qml
+        controls/GlassSegments.qml
         controls/GlassSelect.qml
         controls/GlassSelectMenu.qml
         controls/GlassSheet.qml
@@ -53,16 +58,22 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
         controls/LazySlot.qml
         controls/MenuMorphEffect.qml
         controls/MenuPanel.qml
+        controls/MacMenuGlass.qml
+        controls/MenuAim.qml
         controls/NativeChevron.qml
         controls/NotificationBadge.qml
         controls/OnDemand.qml
         controls/Still.qml
         controls/PageLoader.qml
         controls/PaneEdgeBlur.qml
+        controls/TabletGlass.qml
         controls/AlertButton.qml
         controls/FrostPanel.qml
         controls/PillFill.qml
         controls/ProgressRing.qml
+        controls/PlayerFace.qml
+        controls/ProgressGlide.qml
+        controls/PullToRefresh.qml
         controls/RoundedInstanceImage.qml
         controls/ScrollEdgeBlur.qml
         controls/SearchField.qml
@@ -70,10 +81,12 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
         controls/SheetBar.qml
         controls/SheetDim.qml
         controls/SidebarControl.qml
+        controls/Spinner.qml
         controls/SpotlightSearchField.qml
         controls/SymbolImage.qml
         controls/TunedLiquidGlass.qml
         controls/VariableBlur.qml
+        controls/WideBlur.qml
         pages/AccountMenuRow.qml
         pages/CanvasCard.qml
         pages/CardSlot.qml
@@ -100,6 +113,8 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
         pages/LaunchCanvas.qml
         pages/LoginStep.qml
         pages/MemoryAllocation.qml
+        pages/PinBadge.qml
+        pages/PinFace.qml
         pages/PlacementRow.qml
         pages/PreviewWallpaper.qml
         pages/ProjectIntroduction.qml
@@ -117,6 +132,7 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
         pages/SettingsGlass.qml
         pages/SettingsGlassPreview.qml
         pages/SettingsGlassTuning.qml
+        pages/SettingsInput.qml
         pages/SettingsJava.qml
         pages/SettingsLaunch.qml
         pages/SettingsLayout.qml
@@ -131,9 +147,11 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
         pages/SettingsTextArea.qml
         pages/SettingsUpdates.qml
         pages/SettingsWindow.qml
+        pages/AlbumPage.qml pages/AlbumThumb.qml pages/AlbumViewer.qml
         pages/SlideshowOptions.qml
         pages/ToolbarButton.qml
         sheets/AccountMenu.qml
+        sheets/AccountMenuRows.qml
         sheets/AccountSettingsSheet.qml
         sheets/AccountsSheet.qml
         sheets/CanvasMenu.qml
@@ -142,22 +160,29 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
         sheets/CoreSheet.qml
         sheets/CrashSheet.qml
         sheets/DeleteInstanceSheet.qml
+        sheets/FriendSheet.qml
         sheets/GroupManagerSheet.qml
         sheets/ImportSheet.qml
+        sheets/InstanceListSheet.qml
         sheets/InstanceSyncSheet.qml
         sheets/LaunchCheckSheet.qml
         sheets/LoginSheet.qml
-        sheets/AlertSheet.qml
+        sheets/AlertSheet.qml sheets/ControllerModSheet.qml
         sheets/BatchSheet.qml
         sheets/RemoveAccountSheet.qml
         sheets/BlockedPackSheet.qml
         sheets/LoaderSheet.qml
+        sheets/PinMenu.qml
+        sheets/PinSheet.qml
+        sheets/PlayTimeSheet.qml
         sheets/QuickDownloadSheet.qml
         sheets/RemoveThemeSheet.qml
         sheets/ResourceUpdateSheet.qml
         sheets/SaveGlassPresetSheet.qml
         sheets/SaveThemeSheet.qml
+        sheets/SkinSheet.qml
         sheets/ThemeLibrarySheet.qml
+        sheets/UpdateSheet.qml
         sheets/UpgradeSheet.qml
         sheets/WorldBackupSheet.qml
         shell/AccountButton.qml
@@ -170,12 +195,16 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
         shell/LaunchBar.qml
         shell/ModpackDropArea.qml
         shell/NoticePanel.qml
+        shell/PadGlyph.qml
+        shell/PadHints.qml
+        shell/PadSupport.qml
         shell/ResizeDoneButton.qml
-        shell/SearchDock.qml
+        shell/SearchDock.qml shell/SettingsSearchButton.qml
         shell/SideBar.qml
         shell/SideBarContents.qml
         shell/SideBarAccount.qml
         shell/TopBar.qml
+        shell/TouchSupport.qml
         shell/WindowBackground.qml
         shell/WindowButtons.qml
         shell/WindowDragStrip.qml
@@ -185,9 +214,11 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
 if(WIN32)
     # DWM corner/border attributes for the frameless window chrome (Frontend.cpp).
     target_link_libraries(${Launcher_Name} PRIVATE dwmapi psapi)
+    # Game controllers (PadInput.cpp). DirectInput is only for some old ones: not loaded at the start.
+    find_package(SDL3 REQUIRED CONFIG)
+    target_link_libraries(${Launcher_Name} PRIVATE SDL3::SDL3 runtimeobject delayimp)
+    target_link_options(${Launcher_Name} PRIVATE /DELAYLOAD:DINPUT8.dll)
     # HDR output (HdrOutput.h): QDxgiHdrInfo reports the display's HDR state and SDR white level.
-    find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
-    target_link_libraries(${Launcher_Name} PRIVATE Qt6::GuiPrivate)
     qt_add_shaders(${Launcher_Name} pg_liquid_glass
         PREFIX "/pgshaders" BASE "shaders" ${PG_SHADER_PRECOMPILE}
         FILES shaders/liquidglass.frag shaders/frostedglass.frag shaders/scrolledge.frag shaders/variableblur.frag shaders/hdroutput.frag)
@@ -195,7 +226,7 @@ endif()
 
 qt_add_shaders(${Launcher_Name} pg_contours
     PREFIX "/pgshaders" BASE "shaders" ${PG_SHADER_PRECOMPILE}
-    FILES shaders/continuousclip.frag shaders/continuousring.frag shaders/buttonrim.frag shaders/sidebarglow.frag shaders/sidebarblur.frag shaders/sidebarmaterial.frag shaders/menumorph.frag shaders/liquidunion.frag shaders/cardseam.frag shaders/cardfooter.frag shaders/startup.frag shaders/previewwall.frag)
+    FILES shaders/continuousclip.frag shaders/continuousring.frag shaders/focusring.frag shaders/buttonrim.frag shaders/sidebarglow.frag shaders/sidebarblur.frag shaders/sidebarmaterial.frag shaders/menumorph.frag shaders/menuglass.frag shaders/edgefade.frag shaders/liquidunion.frag shaders/cardseam.frag shaders/cardfooter.frag shaders/startup.frag shaders/previewwall.frag shaders/skin.vert shaders/skin.frag)
 
 if(APPLE)
     target_compile_options(${Launcher_Name} PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
@@ -252,6 +283,15 @@ qt_add_resources(${Launcher_Name} project_glass_art PREFIX "/qt/qml/ProjectGlass
     assets/symbols/play.fill.svg
     assets/symbols/sidebar.left.svg
     assets/symbols/xmark.svg
+    assets/symbols/chart.bar.svg
+    assets/symbols/gamecontroller.svg
+    assets/symbols/globe.svg
+    assets/symbols/pencil.svg
+    assets/symbols/pin.svg
+    assets/symbols/pin.fill.svg
+    assets/symbols/plus.svg
+    assets/symbols/server.rack.svg
+    assets/symbols/hand.tap.svg
     assets/symbols/exclamationmark.triangle.fill.svg
     assets/symbols/arrow.uturn.backward.svg
     assets/symbols/bolt.fill.svg

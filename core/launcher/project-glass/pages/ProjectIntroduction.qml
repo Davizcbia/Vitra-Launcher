@@ -46,7 +46,7 @@ Flickable {
     onContentHeightChanged: if (visible) restorePlace(false)
     Timer { interval: 100; running: introductionFlick.visible && introductionFlick.place > 0 && !appRoot.projectBodyBusy; onTriggered: introductionFlick.restorePlace(true) }
     clip: true; contentWidth: width; contentHeight: introductionColumn.implicitHeight + bottomDock.barHeight + 32
-    boundsBehavior: Flickable.StopAtBounds
+    boundsBehavior: appRoot.listEdge
     ScrollBar.vertical: ScrollBar { }
     // The description sits in the same Liquid Glass panel as a
     // Settings group, so it stays legible over any project artwork.
@@ -124,7 +124,7 @@ Flickable {
                         visible: count > 0
                         width: parent.width; height: count > 0 ? 200 : 0
                         orientation: ListView.Horizontal; spacing: 12; clip: true
-                        boundsBehavior: Flickable.StopAtBounds
+                        boundsBehavior: appRoot.listEdge
                         model: releasePage.open ? appRoot.projectGallery : []
                         ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
                         delegate: Item {

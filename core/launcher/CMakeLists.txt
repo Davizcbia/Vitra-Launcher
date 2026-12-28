@@ -43,6 +43,8 @@ set(CORE_SOURCES
     InstanceCopyPrefs.cpp
     InstanceCopyTask.h
     InstanceCopyTask.cpp
+    PlayLog.cpp
+    PlayLog.h
     InstanceImportTask.h
     InstanceImportTask.cpp
 

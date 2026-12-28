@@ -34,13 +34,15 @@ GlassMenu {
         }
     }
     GlassMenuItem { text:appRoot.tr("Recenter canvas");onTriggered:appRoot.resetCanvas() }
+    GlassMenuItem { text:appRoot.tr("Pin a World or Server…");visible:!appRoot.macNativeGlue;enabled:appRoot.selectedId.indexOf("prism:")===0;onTriggered:pinSheet.get().begin(appRoot.selectedId) }
+    GlassMenuItem { text:appRoot.tr("Play Time…");onTriggered:playTimeSheet.open() }
     GlassMenuItem { text:appRoot.tr("Launcher core…");onTriggered:prismConnection.open() }
     GlassMenuSeparator { }
     parent: appRoot.contentItem
     GlassMenuItem { text: appRoot.tr("Use groups"); checkable: true; checked: appRoot.groupedLayoutEnabled; onTriggered: appRoot.groupedLayoutEnabled=!appRoot.groupedLayoutEnabled }
     GlassMenuItem { text:appRoot.tr("Quick Download…");onTriggered:canvasQuickDownload.open() }
     // Same import as dropping a pack on the window.
-    GlassMenuItem { text:appRoot.tr("Import modpack from file…");enabled:!prismBridge.importingLocalPack;onTriggered:modpackFileDialog.open() }
+    GlassMenuItem { text:appRoot.tr("Import from file…");enabled:!prismBridge.importingLocalPack;onTriggered:modpackFileDialog.open() }
     GlassMenuItem { text:appRoot.tr("Import from launcher…");enabled:!prismBridge.installing;onTriggered:importSheet.get().begin() }
     GlassMenuItem { text:appRoot.tr("Sync from a code…");onTriggered:instanceSyncPopup.get().begin("receive","") }
     GlassMenuItem { text: appRoot.tr("Show Quick Download cards"); checkable: true; checked: appRoot.quickCards; onTriggered: appRoot.quickCards=!appRoot.quickCards }

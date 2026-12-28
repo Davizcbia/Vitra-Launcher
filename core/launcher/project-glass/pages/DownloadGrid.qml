@@ -62,7 +62,7 @@ GridView {
     displayMarginEnd: 8
     readonly property bool favoritesShown: appRoot.downloadFavoritesOnly && appRoot.downloadCategory !== "Versions"
     model: favoritesShown ? favoriteRows : downloadRows
-    boundsBehavior: Flickable.StopAtBounds
+    boundsBehavior: appRoot.listEdge
     // Append preserves scroll position. New queries reset below via the query key.
     property string displayedQuery: ""
     function maybeFetchMore() {
@@ -137,6 +137,7 @@ GridView {
         }
     }
     ScrollBar.vertical: ScrollBar { }
+    PullToRefresh { view: downloadList; busy: downloadData.catalogueBusy; onRefresh: if (!downloadList.favoritesShown) appRoot.refreshCatalogue(true) }
     delegate: DownloadCard { }
     // The last results while the next ones load: there, but on their way out.
     opacity: downloadData.stale && !favoritesShown ? 0.5 : 1

@@ -72,11 +72,7 @@ LazySheet {
                 id:loginSpinner
                 visible:prismBridge.signingIn
                 Layout.preferredWidth:14;Layout.preferredHeight:14
-                Canvas {
-                    anchors.fill:parent
-                    onPaint:{var c=getContext("2d");c.reset();c.lineWidth=2;c.lineCap="round";c.strokeStyle=appRoot.muted;c.beginPath();c.arc(7,7,5.5,0,Math.PI*1.5);c.stroke()}
-                    RotationAnimator on rotation {from:0;to:360;duration:900;loops:Animation.Infinite;running:loginSpinner.visible}
-                }
+                Spinner { anchors.centerIn:parent;size:16 }
             }
             GlassText {
                 Layout.fillWidth:true

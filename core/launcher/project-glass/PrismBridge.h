@@ -17,6 +17,8 @@
 #include <QRegularExpression>
 #include <QInputDialog>
 #include <QSettings>
+#include "PlayLog.h"
+#include "PlayStats.h"
 #ifdef Q_OS_WIN
 #include "InterfaceFont.h"
 #include "InterfaceFontInstall.h"
@@ -35,8 +37,12 @@
 #include "PgTranslate.h"
 #include "MemoryOptimizer.h"
 #include "LaunchDiagnosis.h"
+#include "Taskbar.h"
+#include "Album.h"
 #include "ModScan.h"
 #include "WorldBackups.h"
+#include "InputMode.h"
+#include "LaunchPins.h"
 #include "ForeignInstances.h"
 #include "HardwareInfo.h"
 #include "GraphicsPreference.h"
@@ -139,6 +145,7 @@ class PrismBridge final : public QObject {
     Q_PROPERTY(double interfaceFontProgress READ interfaceFontProgress NOTIFY interfaceFontChanged)
     Q_PROPERTY(QString interfaceFontError READ interfaceFontError NOTIFY interfaceFontChanged)
     Q_PROPERTY(QString availableUpdate READ availableUpdate NOTIFY updateStateChanged)
+    Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY updateStateChanged)
     // Instance editor: newer releases of installed mods / packs.
     // A modal QWidget dialog is open: the window dims itself as under its own sheets.
     Q_PROPERTY(bool dialogOpen READ dialogOpen NOTIFY dialogOpenChanged)
@@ -159,8 +166,10 @@ public:
         connect(app,&Application::projectGlassLaunchAborted,this,&PrismBridge::launchAborted);
         connect(app,&Application::projectGlassLaunchStatus,this,[this](const QString &status){m_status=status;changedSoon();});
         // Asked for before the interface is there: frontendReady() takes them.
-        connect(app,&Application::projectGlassLaunchRequested,this,[this](const QString &id){
-            if(m_frontendReady)emit launchRequested("prism:"+id);else m_app->m_instanceIdToLaunch=id;
+        connect(app,&Application::projectGlassLaunchRequested,this,[this](const QString &id,const QString &server,const QString &world){
+            if(!m_frontendReady){m_app->m_instanceIdToLaunch=id;m_app->m_serverToJoin=server;m_app->m_worldToJoin=world;return;}
+            const QString place=server.isEmpty()?world:server;
+            emit launchRequested("prism:"+id,place.isEmpty()?QVariantMap():QVariantMap{{"kind",server.isEmpty()?"world":"server"},{"place",place}});
         });
         connect(app,&Application::projectGlassImportRequested,this,[this](const QUrl &file){
             if(m_frontendReady)emit packRequested(file);else m_app->m_urlsToImport.append(file);
@@ -197,6 +206,9 @@ public:
         });
         connect(app,&Application::projectGlassUpdaterReady,this,&PrismBridge::watchUpdater);
         watchUpdater();
+        // Played with a launcher that then went away: entered now, a minute short at the most.
+        for(const auto &session:PlayLog::instance().recover())
+            m_recoveredTime[session.instance]+=session.seconds;
         const auto accountsChanged=[this]{refreshSoon();emit changed();};
         connect(app->accounts(),&AccountList::listChanged,this,accountsChanged);
         connect(app->accounts(),&AccountList::defaultAccountChanged,this,accountsChanged);
@@ -215,7 +227,7 @@ public:
     bool offlineMode()const{return m_offlineMode;}
     QString offlineName()const{return m_offlineName;}
     Q_INVOKABLE void setOfflineMode(bool enabled){
-        m_offlineMode=enabled;QSettings("ProjectGlass","CoreAccount").setValue("offlineMode",enabled);
+        m_offlineMode=enabled;if(!InputMode::dry())QSettings("ProjectGlass","CoreAccount").setValue("offlineMode",enabled); // Tests leave the user's choice alone.
         m_status=enabled?pgTr("Offline profile selected · ")+offlineName():pgTr("Microsoft account mode selected");emit changed();
     }
     Q_INVOKABLE bool renameOffline(const QString &value){
@@ -223,7 +235,7 @@ public:
         if(!QRegularExpression("^[A-Za-z0-9_]{3,16}$").match(name).hasMatch()){
             m_status=pgTr("Name must contain 3–16 letters, digits or underscores");emit changed();return false;
         }
-        m_offlineName=name;QSettings("ProjectGlass","CoreAccount").setValue("offlineName",name);emit changed();return true;
+        m_offlineName=name;if(!InputMode::dry())QSettings("ProjectGlass","CoreAccount").setValue("offlineName",name);emit changed();return true;
     }
     Q_INVOKABLE void useMicrosoft(){signIn();}
     QString executable()const{return pgTr("Built-in Prism core");}
@@ -242,9 +254,13 @@ public:
             connect(instance,&BaseInstance::runningStatusChanged,this,&PrismBridge::refreshSoon,Qt::UniqueConnection);
             if(auto *profile=instance->getPackProfile())refreshWith(profile); // Its versions, once it is loaded.
             playing=playing||instance->isRunning();
+            if(const qint64 seconds=m_recoveredTime.take(instance->uuid());seconds>0){
+                instance->settings()->set("totalTimePlayed",qint64(instance->totalTimePlayed())+seconds);
+                instance->settings()->set("lastTimePlayed",seconds);
+            }
             const auto [game,loader]=gameAndLoader(instance);
             roots.insert("prism:"+instance->id(),instance->instanceRoot());
-            rows.append(QVariantMap{{"key","prism:"+instance->id()},{"coverKey",loader.isEmpty()?QString("vanilla"):loader.toLower()},{"label",instance->name()},{"version",(loader.isEmpty()?QString("Minecraft"):loader)+" "+game},{"hours",qRound(instance->totalTimePlayed()/36.0)/100.0},{"launches",0},{"installed",true},{"lastPlayed",false},{"running",instance->isRunning()}});
+            rows.append(QVariantMap{{"key","prism:"+instance->id()},{"coverKey",loader.isEmpty()?QString("vanilla"):loader.toLower()},{"label",instance->name()},{"version",(loader.isEmpty()?QString("Minecraft"):loader)+" "+game},{"hours",qRound(instance->totalTimePlayed()/36.0)/100.0},{"launches",instance->launchCount()},{"installed",true},{"lastPlayed",false},{"running",instance->isRunning()}});
         }
         if(playing!=m_playTime->isActive()){if(playing)m_playTime->start();else m_playTime->stop();}
         const bool changedRows=rows!=m_instances;m_instances=rows;const QString oldStatus=m_status;
@@ -269,6 +285,12 @@ public:
         }
     }
     CardStore *cards()const{return m_cards;}
+    // The instances there are, by uuid (PlayStats).
+    QHash<QString,PlayStats::Known> knownInstances()const{
+        QHash<QString,PlayStats::Known> known;
+        for(int i=0;m_app->instances() && i<m_app->instances()->count();++i){const auto *instance=m_app->instances()->at(i);known.insert(instance->uuid(),{"prism:"+instance->id(),instance->name()});}
+        return known;
+    }
     // Copies of installed instances with everything in them except the play time.
     Q_INVOKABLE void duplicateInstances(const QStringList &keys){
         if(installing()){m_status=pgTr("Finish the current installation before importing.");emit changed();emit notice(pgTr("Duplicate"),m_status,false);return;}
@@ -300,11 +322,12 @@ public:
         shortcut.target=ShortcutTarget::Desktop;
         ShortcutUtils::createInstanceShortcutOnDesktop(shortcut);
     }
-    Q_INVOKABLE bool launch(const QString &key){
+    // target: a world or a server to go into at once, {kind: "world" or "server", place: its folder or address}.
+    Q_INVOKABLE bool launch(const QString &key,const QVariantMap &target={}){
         if(installing() && key==m_installInstance){m_status=pgTr("Wait for this instance’s installation to finish.");emit changed();return false;}
-        if(m_offlineMode)return launchOffline(key,m_offlineName);
+        if(m_offlineMode)return launchOffline(key,m_offlineName,target);
         if(!lookup(key)){m_status=pgTr("Instance unavailable. Refresh the list.");emit changed();return false;}
-        return beginLaunch(key,[this,key]{return launchNow(key);});
+        return beginLaunch(key,[this,key,target]{return launchNow(key,target);});
     }
     // Prism asks first; the launch then ends as cancelled (launchAborted), without a crash sheet.
     Q_INVOKABLE void killInstance(const QString &key){if(auto *instance=lookup(key);instance && instance->isRunning())m_app->kill(instance);}
@@ -337,7 +360,14 @@ private:
         connect(m_app->updater(),&ExternalUpdater::availableVersionChanged,this,&PrismBridge::updateStateChanged);
 #ifndef Q_OS_MACOS
         if(auto *updater=qobject_cast<PrismExternalUpdater *>(m_app->updater()))
+        {
             updater->setQuitBlocker([bridge=QPointer<PrismBridge>(this)]{return bridge?bridge->quitBlocked():QString();});
+            // What it has to say is said in the window (UpdateSheet.qml, Settings › Updates).
+            const QPointer<PrismBridge> self(this);
+            updater->setFront({[self](bool on){if(!self)return false;self->m_checkingUpdates=on;emit self->updateStateChanged();return true;},
+                [self](const QString &title,const QString &text){if(!self)return false;emit self->updateTold(title,text);return true;},
+                [self](const QString &version,const QString &current,const QString &notes){if(!self)return false;emit self->updateOffered(version,current,notes);return true;}});
+        }
 #endif
         emit updateStateChanged();
     }
@@ -375,11 +405,16 @@ private:
     }
     // The launch proper; the instance is looked up again after a deferral. The key is a
     // copy: rememberLaunch replaces the function that a repeated launch is called from.
-    bool launchNow(const QString key){
+    // One of its own for every start: the core writes the address it found into it.
+    static MinecraftTarget::Ptr joined(const QVariantMap &target){
+        const QString place=target.value("place").toString();
+        return place.isEmpty() ? nullptr : std::make_shared<MinecraftTarget>(MinecraftTarget::parse(place,target.value("kind").toString()=="world"));
+    }
+    bool launchNow(const QString key,const QVariantMap target){
         auto *instance=lookup(key);
         if(!instance || instance->isRunning() || !instance->canLaunch()){m_status=pgTr("Instance is running or busy.");emit changed();return false;}
-        rememberLaunch(key,[this,key]{return launchNow(key);});
-        const bool accepted=m_app->launch(instance);
+        rememberLaunch(key,[this,key,target]{return launchNow(key,target);});
+        const bool accepted=m_app->launch(instance,LaunchMode::Normal,joined(target));
         m_status=accepted?pgTr("Built-in core is preparing the game. Authentication or download dialogs may appear."):pgTr("Core rejected the launch request.");
         if(accepted)applyProcessPriority(instance);
         emit changed();return accepted;
@@ -545,20 +580,44 @@ public:
         if(m_scanning)return;
         runLaunchCheck(key,[this,key](const QVariantList &issues){emit launchCheckUpdated(key,issues);});
     }
+    // Has the instance a mod that reads a game controller? controllerModKnown answers; false: it cannot be asked.
+    Q_INVOKABLE bool askControllerMod(const QString &key){
+        auto *instance=lookup(key);
+        if(!instance || instance->isRunning() || !instance->canLaunch())return false;
+        scanMods(instance->modsRoot(),[this,key](const QList<ModScan::JarInfo> &jars){
+            emit controllerModKnown(key,std::any_of(jars.cbegin(),jars.cend(),ModScan::readsController));
+        });
+        return true;
+    }
+    // Whether the game can reach a friend's world: answers with essentialKnown. False: not now.
+    Q_INVOKABLE bool askEssential(const QString &key){
+        auto *instance=lookup(key);
+        if(!instance)return false;
+        scanMods(instance->modsRoot(),[this,key](const QList<ModScan::JarInfo> &jars){
+            emit essentialKnown(key,std::any_of(jars.cbegin(),jars.cend(),ModScan::bringsEssential));
+        });
+        return true;
+    }
     Q_INVOKABLE void setLaunchCheck(bool on){m_checkBeforeLaunch=on;}
     Q_INVOKABLE void setWorldBackups(bool on,int keep){m_backupWorlds=on;m_backupKeep=qBound(1,keep,100);}
     // Disables the named jar files of an instance's mods folder.
-    Q_INVOKABLE bool disableModFiles(const QString &key,const QStringList &files){
+    Q_INVOKABLE bool disableModFiles(const QString &key,const QStringList &files){return switchOff(key,files);}
+private:
+    struct SwitchedOff{QString file,name,now;}; // Its name before, the mod's name, and the path it has now.
+    bool switchOff(const QString &key,const QStringList &files,const QStringList &names={},QList<SwitchedOff> *done=nullptr){
         auto *instance=lookup(key);if(!instance || instance->isRunning())return false;
         bool ok=true;
         for(const auto &name:files){
             if(name.contains('/') || name.contains('\\'))continue;
             const QFileInfo file(QDir(instance->modsRoot()).filePath(name.trimmed()));
             if(!file.exists()){ok=false;continue;}
-            Resource resource{file};ok=resource.enable(EnableAction::DISABLE) && ok;
+            Resource resource{file};
+            if(!resource.enable(EnableAction::DISABLE)){ok=false;continue;}
+            if(done)done->append({file.fileName(),names.value(files.indexOf(name),file.fileName()),resource.fileinfo().absoluteFilePath()});
         }
         refreshEditor();return ok;
     }
+public:
     // Keeps the newest file of each mod in `files` (by date), disabling the others.
     Q_INVOKABLE bool keepNewestModFiles(const QString &key,const QStringList &files){
         auto *instance=lookup(key);if(!instance || files.size()<2)return false;
@@ -596,36 +655,46 @@ private:
         connect(task.get(),&Task::finished,this,apply,Qt::SingleShotConnection);
     }
     // The end of a crash sheet button's work.
-    void launchFixDone(const QString &key,bool ok,bool relaunch){
+    bool disableForCrash(const QString &key,const QStringList &files,const QStringList &names={}){
+        return switchOff(key,files,names,&m_disabledForCrash[key]);
+    }
+    void launchFixDone(const QString &key,bool ok,bool relaunch,const QVariantMap &target){
         if(!ok){m_status=pgTr("Could not change the mod files. Open the mods folder to fix them by hand.");emit changed();}
-        else if(relaunch)launch(key);
+        else if(relaunch)launch(key,target);
     }
 public:
-    // Crash sheet buttons. relaunch: start again afterwards.
+    // Crash sheet buttons. relaunch: start again afterwards; target: into the world or server it was started for.
     Q_INVOKABLE void applyLaunchFix(const QString &key,const QVariantMap &action){
         auto *instance=lookup(key);if(!instance)return;
         const QString id=action.value("id").toString();const bool relaunch=action.value("relaunch").toBool();
+        const QVariantMap target=action.value("target").toMap();
         bool ok=true;
         if(id=="openReport" || id=="openLog" || id=="openNative"){QDesktopServices::openUrl(QUrl::fromLocalFile(action.value("path").toString()));return;}
         if(id=="openMods"){QDesktopServices::openUrl(QUrl::fromLocalFile(instance->modsRoot()));return;}
-        if(id=="useJava"){setCompatibleJava(key,action.value("required").toInt(),[this,key,relaunch]{launchFixDone(key,true,relaunch);});return;}
+        if(id=="useJava"){setCompatibleJava(key,action.value("required").toInt(),[this,key,relaunch,target]{launchFixDone(key,true,relaunch,target);});return;}
         if(id=="disableMods"){
             // By id: every file that declares one of them.
-            scanMods(instance->modsRoot(),[this,key,relaunch,ids=action.value("mods").toStringList()](const QList<ModScan::JarInfo> &jars){
+            scanMods(instance->modsRoot(),[this,key,relaunch,target,ids=action.value("mods").toStringList()](const QList<ModScan::JarInfo> &jars){
                 QStringList files;
                 for(const auto &jar:jars)for(const auto &id:ids)if(jar.ids.contains(id) && !files.contains(jar.file))files<<jar.file;
-                launchFixDone(key,!files.isEmpty() && disableModFiles(key,files),relaunch);
+                launchFixDone(key,!files.isEmpty() && disableForCrash(key,files),relaunch,target);
             });
             return;
         }
-        if(id=="disableFiles")ok=disableModFiles(key,action.value("files").toStringList());
+        if(id=="disableFiles")ok=disableForCrash(key,action.value("files").toStringList(),action.value("names").toStringList());
+        else if(id=="enableFiles"){
+            // By its path: beside an older copy that was off already, it has another name than usual.
+            for(const auto &mod:m_disabledForCrash.take(key))
+                if(QFileInfo::exists(mod.now))ok=QFile::rename(mod.now,QDir(instance->modsRoot()).filePath(mod.file)) && ok;
+            refreshEditor();
+        }
         else if(id=="keepNewest")ok=keepNewestModFiles(key,action.value("files").toStringList());
         else if(id=="setMemory"){
             auto *settings=instance->settings();
             settings->set("OverrideMemory",true);settings->set("MaxMemAlloc",action.value("mb").toInt());
             settings->set("MinMemAlloc",qMin(settings->get("MinMemAlloc").toInt(),action.value("mb").toInt()));
         }
-        launchFixDone(key,ok,relaunch);
+        launchFixDone(key,ok,relaunch,target);
     }
 private:
     // ---- After a launch: why it stopped, for the crash sheet ----
@@ -637,25 +706,41 @@ private:
     }
     // NeoForge shows mod loading errors on its own screen, and closing that exits
     // with code 0: to the core a normal end, though the game never got past it.
-    void launchEnded(const QString &id){m_busy.remove("prism:"+id);diagnoseLaunch("prism:"+id,QString(),true);}
+    void launchEnded(const QString &id){m_busy.remove("prism:"+id);m_disabledForCrash.remove("prism:"+id);diagnoseLaunch("prism:"+id,QString(),true);}
     // Cancelled, stopped by killInstance, or a sign-in is needed first (the core has asked for it).
     void launchAborted(const QString &id,bool gameStarted){
         m_status=gameStarted?pgTr("Built-in core ready · %1 instances").arg(m_instances.size()):pgTr("Launch cancelled");
         if(gameStarted){m_busy.remove("prism:"+id);m_launches.remove("prism:"+id);}else stopLaunch("prism:"+id);
         emit changed();
     }
+    // Tests: as if this instance, started a minute ago, had just crashed. Its files say how.
+public:
+    Q_INVOKABLE void pretendCrash(const QString &key,const QString &reason){
+        if(!InputMode::dry())return;
+        m_launches[key].started=QDateTime::currentDateTime().addSecs(-60);diagnoseLaunch(key,reason,false);
+    }
+private:
     // Only for launches from here: of others the start time is not known.
     void diagnoseLaunch(const QString &key,const QString &reason,bool exitedNormally){
         auto *instance=lookup(key);if(!instance || !m_launches.value(key).started.isValid())return;
         const QString gameRoot=instance->gameRoot(),mods=instance->modsRoot();const QDateTime since=m_launches.value(key).started;
         const auto versions=gameAndLoader(instance);const QString game=versions.first,loader=versions.second.isEmpty()?QString("Vanilla"):versions.second;
         auto result=std::make_shared<LaunchDiagnosis::Result>();auto duplicates=std::make_shared<QVariantList>();
+        auto suspects=std::make_shared<QList<ModBlame::Suspect>>();
         auto cache=std::make_shared<QHash<QString,ModScan::JarInfo>>(m_scanCache);
-        inBackground([result,duplicates,cache,gameRoot,since,mods,loader]{
+        inBackground([result,duplicates,suspects,cache,gameRoot,since,mods,loader,exitedNormally,stop=closing()]{
             *result=LaunchDiagnosis::diagnose(gameRoot,since);
             using LaunchDiagnosis::Kind;
             if(result->kind==Kind::DuplicateMods || result->kind==Kind::WrongLoaderMods || result->kind==Kind::MissingMods)
                 for(const auto &issue:ModScan::check(ModScan::scan(mods,*cache),loader))*duplicates<<issue;
+            if(result->kind==Kind::Unknown || result->kind==Kind::ModLoading || result->kind==Kind::MixinFailure) {
+                if(result->named.isEmpty() && result->trace.isEmpty() && result->thing.isEmpty())return;
+                if(exitedNormally && result->kind!=Kind::ModLoading)return; // Nothing is shown then.
+                const auto jars=ModScan::scan(mods,*cache);
+                *suspects=ModBlame::suspects(result->named,result->trace,result->thing.section(':',0,0),jars,
+                    [&mods,&jars,&stop](const QStringList &classes){return ModScan::classOwners(mods,jars,classes,stop);});
+                if(result->kind==Kind::Unknown && !suspects->isEmpty())result->kind=Kind::ModCode;
+            }
         },[=,this]{
             mergeScanCache(*cache);
             using LaunchDiagnosis::Kind;
@@ -673,7 +758,7 @@ private:
             // A launch error before the game ran: only Java's are explained here.
             const bool javaError=!result->gameRan && reason.contains("Java",Qt::CaseInsensitive);
             if(result->kind==Kind::Unknown && result->reportPath.isEmpty() && result->nativePath.isEmpty() && !javaError)return;
-            emit launchDiagnosed(crashSheet(key,*result,*duplicates,game,loader,reason,javaError));
+            emit launchDiagnosed(crashSheet(key,*result,*duplicates,*suspects,game,loader,reason,javaError));
         });
     }
     void showDemoSheet(const QString &demo){
@@ -695,9 +780,9 @@ private:
             {"duplicate","Found duplicate mods:\n\tMod ID: 'jei' from mod files: jei-1.20.1-forge-15.2.0.jar, jei-1.20.1-forge-15.3.0.jar"}};
         auto r=LaunchDiagnosis::analyze(QString(),logs.value(demo,logs.value("missing")));
         r.gameRan=true;
-        emit launchDiagnosed(crashSheet(key,r,QVariantList(),"1.20.1","NeoForge",pgTr("Game crashed."),false));
+        emit launchDiagnosed(crashSheet(key,r,QVariantList(),{},"1.20.1","NeoForge",pgTr("Game crashed."),false));
     }
-    QVariantMap crashSheet(const QString &key,const LaunchDiagnosis::Result &r,const QVariantList &scan,const QString &game,const QString &loader,const QString &reason,bool javaError){
+    QVariantMap crashSheet(const QString &key,const LaunchDiagnosis::Result &r,const QVariantList &scan,const QList<ModBlame::Suspect> &suspects,const QString &game,const QString &loader,const QString &reason,bool javaError){
         using LaunchDiagnosis::Kind;
         auto *instance=lookup(key);
         QVariantMap sheet=LaunchDiagnosis::toMap(r);
@@ -706,6 +791,13 @@ private:
             extra["id"]=id;extra["label"]=label;actions<<extra;
         };
         QString title=pgTr("The game crashed"),message;
+        // The likeliest mods, by name. Off, not removed: a guess can be wrong.
+        const auto offer=[&]{
+            for(int i=0;i<qMin(2,int(suspects.size()));++i)
+                action("disableFiles",pgTr("Disable %1 and start again").arg(suspects.at(i).name),{{"files",QStringList{suspects.at(i).file}},{"names",QStringList{suspects.at(i).name}},{"relaunch",true},{"primary",i==0}});
+            if(suspects.isEmpty())for(int i=0;i<qMin(2,int(r.suspects.size()));++i)
+                action("disableMods",pgTr("Disable %1 and start again").arg(r.suspects.at(i)),{{"mods",QStringList{r.suspects.at(i)}},{"relaunch",true},{"primary",i==0}});
+        };
         const int memory=instance?instance->settings()->get("MaxMemAlloc").toInt():0;
         const int total=int(HardwareInfo::totalRamMiB());
         switch(r.kind){
@@ -745,8 +837,29 @@ private:
         case Kind::MixinFailure:
             title=r.kind==Kind::MixinFailure?pgTr("A mod could not change the game"):pgTr("The mods cannot load together");
             message=r.issues.isEmpty()?(r.exception.isEmpty()?pgTr("A mod failed while the game was loading."):r.exception):r.issues.join("\n");
-            for(int i=0;i<qMin(2,int(r.suspects.size()));++i)
-                action("disableMods",pgTr("Disable %1 and start again").arg(r.suspects.at(i)),{{"mods",QStringList{r.suspects.at(i)}},{"relaunch",true},{"primary",i==0}});
+            if(!suspects.isEmpty())message+="\n"+pgTr("It is about %1 (%2).").arg(suspects.first().name,suspects.first().file);
+            offer();
+            break;
+        case Kind::ModCode: {
+            const auto &first=suspects.first();
+            title=pgTr("%1 probably crashed the game").arg(first.name);
+            message=(first.why==ModBlame::Suspect::Named?pgTr("The game says that this mod failed to start: %1"):first.why==ModBlame::Suspect::Code?pgTr("The error happened in this mod's code: %1"):pgTr("The game was busy with something from this mod: %1")).arg(first.file);
+            if(!r.thing.isEmpty())message+="\n"+pgTr("At that moment it was handling “%1”.").arg(r.thing);
+            if(r.otherVersion)message+="\n"+pgTr("It called something that is not there. That usually means that it does not fit the version of the game or of another mod: updating it often helps.");
+            QStringList others;for(int i=1;i<suspects.size();++i)others<<suspects.at(i).name;
+            if(!others.isEmpty())message+="\n"+pgTr("Also involved: %1").arg(others.join(", "));
+            offer();
+            break;
+        }
+        case Kind::OtherProgram:
+            title=pgTr("Another program stopped the game");
+            message=pgTr("The crash happened in %1, which had put itself into the game. Close it, or switch off its display over games, and start again.").arg(r.program);
+            action("retry",pgTr("Start again"),{{"relaunch",true},{"primary",true}});
+            break;
+        case Kind::DiskFull:
+            title=pgTr("The disk is full");
+            message=pgTr("The game could not write its files. Free some space on the disk of this instance and start again.");
+            action("retry",pgTr("Start again"),{{"relaunch",true},{"primary",true}});
             break;
         case Kind::WrongJava:
             title=pgTr("This game needs another Java");
@@ -786,9 +899,16 @@ private:
                 if(need>0)action("useJava",pgTr("Use Java %1 and start again").arg(need),{{"required",need},{"relaunch",true},{"primary",true}});
             } else {
                 message=!r.description.isEmpty()?r.description:pgTr("No known cause was found. The crash report says what the game was doing.");
-                for(int i=0;i<qMin(2,int(r.suspects.size()));++i)
-                    action("disableMods",pgTr("Disable %1 and start again").arg(r.suspects.at(i)),{{"mods",QStringList{r.suspects.at(i)}},{"relaunch",true}});
+                offer();
             }
+        }
+        // It crashed again without a mod that was switched off for the last crash.
+        auto &off=m_disabledForCrash[key];
+        off.removeIf([](const SwitchedOff &mod){return !QFileInfo::exists(mod.now);}); // Enabled in the editor meanwhile, or gone.
+        if(!off.isEmpty()) {
+            QStringList names;for(const auto &mod:std::as_const(off))names<<mod.name;
+            message+="\n"+pgTr("Without %1 it crashes as well.").arg(names.join(", "));
+            action("enableFiles",off.size()==1?pgTr("Enable %1 again").arg(names.first()):pgTr("Enable them again"));
         }
         if(!r.reportPath.isEmpty())action("openReport",pgTr("Crash report"),{{"path",r.reportPath}});
         if(!r.logPath.isEmpty())action("openLog",pgTr("Game log"),{{"path",r.logPath}});
@@ -798,27 +918,39 @@ private:
         sheet["game"]=game;sheet["loader"]=loader;
         return sheet;
     }
-    bool launchOfflineNow(const QString key,const QString player){ // Copies, as in launchNow.
+    bool launchOfflineNow(const QString key,const QString player,const QVariantMap target){ // Copies, as in launchNow.
         auto *instance=lookup(key);
         if(!instance || !instance->canLaunch() || instance->isRunning()){m_status=pgTr("Instance unavailable or busy.");emit changed();return false;}
         auto account=MinecraftAccount::createOffline(player);
         if(!account){m_status=pgTr("Could not create offline profile.");emit changed();return false;}
         m_status=pgTr("Preparing offline play · ")+player;emit changed();
-        rememberLaunch(key,[this,key,player]{return launchOfflineNow(key,player);});
-        const bool accepted=m_app->launch(instance,LaunchMode::Offline,nullptr,account,player);
+        rememberLaunch(key,[this,key,player,target]{return launchOfflineNow(key,player,target);});
+        const bool accepted=m_app->launch(instance,LaunchMode::Offline,joined(target),account,player);
         if(accepted)applyProcessPriority(instance);
         if(!accepted){m_status=pgTr("Offline launch was not accepted.");emit changed();}return accepted;
     }
 public:
     MinecraftInstance *instanceForKey(const QString &key)const{return lookup(key);}
+    QList<Album::Place> screenshotFolders()const{
+        QList<Album::Place> list;if(!m_app->instances())return list;
+        for(int i=0;i<m_app->instances()->count();++i)
+            if(auto *instance=lookup("prism:"+m_app->instances()->at(i)->id()))list.append({"prism:"+instance->id(),instance->name(),QDir(instance->gameRoot()).filePath("screenshots")});
+        return list;
+    }
+    QList<Taskbar::Played> playedInstances()const{
+        QList<Taskbar::Played> list;if(!m_app->instances())return list;
+        for(int i=0;i<m_app->instances()->count();++i){const auto *instance=m_app->instances()->at(i);list.append({instance->id(),instance->name(),instance->lastLaunch()});}
+        return list;
+    }
+    LaunchPins::Place pinPlace(const QString &key)const{auto *instance=lookup(key);return instance?LaunchPins::Place{instance->worldDir(),QDir(instance->gameRoot()).filePath("servers.dat")}:LaunchPins::Place{};}
     bool instanceBusy(const QString &key)const{return m_busy.contains(key) || (installing() && m_installInstance==key);}
     Q_INVOKABLE void openInstance(const QString &key){auto *instance=lookup(key);if(instance)QDesktopServices::openUrl(QUrl::fromLocalFile(instance->instanceRoot()));}
     Q_INVOKABLE void promptOffline(const QString &key){bool ok=false;auto name=QInputDialog::getText(nullptr,pgTr("Play offline"),pgTr("Player name (3–16 letters, digits or underscores):"),QLineEdit::Normal,"Player",&ok);if(ok)launchOffline(key,name);}
-    Q_INVOKABLE bool launchOffline(const QString &key,const QString &name){
+    Q_INVOKABLE bool launchOffline(const QString &key,const QString &name,const QVariantMap &target={}){
         if(installing() && key==m_installInstance){m_status=pgTr("Wait for this instance’s installation to finish.");emit changed();return false;}
         const QString player=name.trimmed();
         if(!QRegularExpression("^[A-Za-z0-9_]{3,16}$").match(player).hasMatch()){m_status=pgTr("Use a player name with 3–16 letters, digits or underscores.");emit changed();return false;}
-        return beginLaunch(key,[this,key,player]{return launchOfflineNow(key,player);});
+        return beginLaunch(key,[this,key,player,target]{return launchOfflineNow(key,player,target);});
     }
     Q_INVOKABLE QString microsoftClientId()const{return m_app->getMSAClientID();}
     Q_INVOKABLE void setMicrosoftClientId(const QString &id){if(!QRegularExpression("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").match(id.trimmed()).hasMatch()){m_status=pgTr("Invalid Microsoft application client ID");emit changed();return;}m_app->settings()->set("MSAClientIDOverride",id.trimmed());m_status=pgTr("Microsoft client ID saved");refreshSoon();emit changed();}
@@ -1532,6 +1664,13 @@ public:
     Q_INVOKABLE void setUpdateAlerts(bool on){if(auto *updater=m_app->updater())updater->setShowsUpdateAlerts(on);}
     // The newer version found by the last check (empty when up to date).
     QString availableUpdate()const{auto *updater=m_app->updater();return updater?updater->availableVersion():QString();}
+    bool checkingUpdates()const{return m_checkingUpdates;}
+    // The answer to updateOffered: 0 install, 1 not now, 2 never this version.
+    Q_INVOKABLE void answerUpdate(int answer){
+#ifndef Q_OS_MACOS
+        if(auto *updater=qobject_cast<PrismExternalUpdater *>(m_app->updater()))updater->answerOffer(PrismExternalUpdater::Answer(qBound(0,answer,2)));
+#endif
+    }
     Q_INVOKABLE void installAvailableUpdate(){if(auto *updater=m_app->updater())updater->offerAvailableUpdate();}
     Q_INVOKABLE void checkForUpdates(){
         if(auto *updater=m_app->updater()){updater->checkForUpdates();m_status=pgTr("Checking for updates…");}
@@ -1771,7 +1910,7 @@ signals:
     // A launch ended before the game ran: cancelled, failed, or a sign-in is needed first.
     void launchStopped(const QString &key);
     // From the command line, also of a second copy started meanwhile (frontendReady).
-    void launchRequested(const QString &key);
+    void launchRequested(const QString &key,const QVariantMap &target);
     void packRequested(const QUrl &file);
     // Worth more than a status text, which the next step replaces. No title: that of the drop
     // it answers. success: it may go by itself.
@@ -1781,6 +1920,8 @@ signals:
     // The launch check sheet: issues found before a launch, and after "Check again".
     void preLaunchIssues(const QString &key,const QVariantList &issues);
     void launchCheckUpdated(const QString &key,const QVariantList &issues);
+    void controllerModKnown(const QString &key,bool there);
+    void essentialKnown(const QString &key,bool there);
     void launchFixApplied(const QString &key,const QString &message);
     void worldBackupsChanged(const QString &key);
     void worldBackupRestored(const QString &key,const QString &error); // error: empty on success
@@ -1819,6 +1960,8 @@ signals:
     // A modpack its author allows on the website only.
     void packBlocked(const QString &name,const QString &page);
     void loaderChanged(const QString &key,const QString &loader,const QString &version,bool good,const QString &reason);
+    void updateTold(const QString &title,const QString &text);
+    void updateOffered(const QString &version,const QString &current,const QString &notes);
     void updateStateChanged();
 private:
     bool m_testingSources=false;QVariantMap m_sourceSpeeds;
@@ -2081,10 +2224,13 @@ private:
     std::shared_ptr<std::atomic_bool> m_closing=std::make_shared<std::atomic_bool>(false);
     QSet<QThread *> m_workers;
     QTimer *m_refreshSoon=nullptr,*m_changedSoon=nullptr,*m_playTime=nullptr;
+    bool m_checkingUpdates=false;
+    QHash<QString,qint64> m_recoveredTime; // seconds, by the instance's uuid
     struct Manifest{qint64 size=-1;QDateTime time;QHash<QString,QString> versions;};
     mutable QHash<QString,Manifest> m_manifests;  // mmc-pack.json by path.
     bool m_frontendReady=false;
     QString m_pendingInstance;
+    QHash<QString,QList<SwitchedOff>> m_disabledForCrash; // instance -> mods switched off in the crash sheet since the game last ended well
     bool m_sharedCreating=false,m_sharedInstalled=false;QString m_sharedKey;
     QString m_installInstance;
     QPointer<ResourceUpdateCheck> m_updateCheck;bool m_updateChecking=false;QString m_updateKey,m_updateBucket,m_updateStatus;QVariantList m_resourceUpdates;

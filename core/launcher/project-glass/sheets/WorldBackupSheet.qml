@@ -44,7 +44,7 @@ GlassSheet {
             }
             Flickable {
                 anchors.fill: parent; contentHeight: backupRows.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
+                boundsBehavior: appRoot.listEdge
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 Column {
                     id: backupRows

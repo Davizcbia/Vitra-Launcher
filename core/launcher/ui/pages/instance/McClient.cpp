@@ -85,10 +85,7 @@ McClient::McClient(QObject* parent, QString domain, QString ip, const uint16_t p
 
 void McClient::getStatusData()
 {
-    qDebug() << "Connecting to socket..";
-
     connect(&m_socket, &QTcpSocket::connected, this, [this]() {
-        qDebug() << "Connected to socket successfully";
         sendRequest();
 
         connect(&m_socket, &QTcpSocket::readyRead, this, &McClient::readRawResponse);
@@ -111,6 +108,7 @@ void McClient::sendRequest()
 
     writeVarInt(data, 0x00);    // packet ID
     writePacketToSocket(data);  // send status packet
+    m_asked.start();
 }
 
 void McClient::readRawResponse()
@@ -120,6 +118,14 @@ void McClient::readRawResponse()
     }
 
     m_resp.append(m_socket.readAll());
+    // An answer with a picture and a list of mods is a few hundred KB at most.
+    constexpr qsizetype Largest = 4 * 1024 * 1024;
+    if (m_resp.size() > Largest) {
+        m_responseReadState = ResponseReadState::Finished;
+        m_resp.clear();
+        emitFail("The answer is too long");
+        return;
+    }
     if (m_responseReadState == ResponseReadState::Waiting && m_resp.size() >= 5) {
         auto res = readVarInt(m_resp);
         if (!res) {
@@ -127,6 +133,11 @@ void McClient::readRawResponse()
             return;
         }
         m_wantedRespLength = *res;
+        if (m_wantedRespLength <= 0 || m_wantedRespLength > Largest) {
+            m_responseReadState = ResponseReadState::Finished;
+            emitFail("The answer has no usable length");
+            return;
+        }
         m_responseReadState = ResponseReadState::GotLength;
     }
 
@@ -135,6 +146,7 @@ void McClient::readRawResponse()
             qDebug().nospace() << "Warning: Packet length doesn't match actual packet size (" << m_wantedRespLength << " expected vs "
                                << m_resp.size() << " received)";
         }
+        m_roundTrip = static_cast<int>(m_asked.elapsed());
         parseResponse();
         m_responseReadState = ResponseReadState::Finished;
     }
@@ -142,8 +154,6 @@ void McClient::readRawResponse()
 
 void McClient::parseResponse()
 {
-    qDebug() << "Received response successfully";
-
     const auto packetID = readVarInt(m_resp);
     if (!packetID) {
         emitFail(packetID.error());

@@ -2,12 +2,14 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import ProjectGlass
+import ProjectGlass.Native
 
 // Windows 11 caption buttons (traffic lights switched off): 46 × 32 pt,
 // Segoe Fluent Icons glyphs, flush with the top-right corner; close turns
 // red (#C42B1C) with a white glyph on hover.
 Row {
     id: captionButtons
+    Pad.skip: true
     visible: appRoot.customWindowChrome && !appRoot.macWindowControls
     z: 1001
     x: appRoot.width - width; y: -appRoot.contentItem.y

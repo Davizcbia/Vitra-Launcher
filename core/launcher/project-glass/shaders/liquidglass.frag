@@ -197,6 +197,34 @@ float roundedDistance(vec2 p, vec2 halfSize, float radius) {
     float norm = pow(pow(v.x,power)+pow(v.y,power),1.0/power);
     return (norm-1.0)*extent + min(max(q.x,q.y),0.0);
 }
+// How far the bevel bends the view at `inside` points from the outline (the same optics as in main).
+vec2 bevelBend(float inside, float bevel, vec2 normal, vec2 slope, float depth) {
+    float t = clamp(inside / max(bevel, 1.0), 0.0, 1.0);
+    float lateral = 1.0 - t * t * (3.0 - 2.0 * t);
+    vec3 n = normalize(vec3(normal * lateral + slope, max(sqrt(max(0.0, 1.0 - lateral * lateral)), 0.03)));
+    vec3 ray = refract(vec3(0.0, 0.0, -1.0), n, 1.0 / optics.x);
+    return ray.xy / max(-ray.z, 0.15) * depth;
+}
+// The second of two fused shapes: a circle, or lying a capsule (a label turning into a drop).
+// Or a row of up to four circles (the lab's PadSearch.qml): capsuleOne = where they are, capsuleThree = the height of
+// their middle, the radius, how they join, how many.
+float secondDistance(vec2 local) {
+    if (capsuleThree.w > 0.5) {
+        float row = 10000.0;
+        for (int i = 0; i < 4; ++i) {
+            if (float(i) >= capsuleThree.w) break;
+            float one = length(local - vec2(capsuleOne[i], capsuleThree.x)) - capsuleThree.y;
+            float h = max(capsuleThree.z - abs(row - one), 0.0) / capsuleThree.z;
+            row = min(row, one) - h * h * capsuleThree.z * 0.25;
+        }
+        return row;
+    }
+    float r = shapeB.w * 0.5;
+    if (shapeB.z <= shapeB.w) return length(local - shapeB.xy - shapeB.zw * 0.5) - shapeB.z * 0.5;
+    vec2 q = local - shapeB.xy - shapeB.zw * 0.5;
+    q.x = max(abs(q.x) - (shapeB.z * 0.5 - r), 0.0);
+    return length(q) - r;
+}
 float distanceToPanel(vec2 p, vec2 halfSize, float radius) {
     if (capsuleConfig.x > 0.5) {
         vec4 shapes[6] = vec4[6](capsuleOne, capsuleTwo, capsuleThree, capsuleFour, capsuleFive, capsuleSix);
@@ -232,10 +260,12 @@ float distanceToPanel(vec2 p, vec2 halfSize, float radius) {
     if (fusionConfig.x > 0.5) {
         vec2 local = p + halfSize;
         float a = roundedDistance(local-shapeA.xy-shapeA.zw*0.5,shapeA.zw*0.5,fusionConfig.z);
-        float b = length(local-shapeB.xy-shapeB.zw*0.5)-shapeB.z*0.5;
+        float b = secondDistance(local);
         float k = fusionConfig.y;
         float h = max(k-abs(a-b),0.0)/k;
-        return min(a,b)-h*h*k*0.25;
+        float both = min(a,b)-h*h*k*0.25;
+        // A row never grows past the height of the field it comes out of.
+        return capsuleThree.w > 0.5 ? max(both, abs(local.y - shapeA.y - shapeA.w * 0.5) - shapeA.w * 0.5) : both;
     }
     if (circularShape > 0.5) return length(p)-min(halfSize.x,halfSize.y);
     float shape = roundedDistance(p,halfSize,radius);
@@ -245,6 +275,31 @@ float distanceToPanel(vec2 p, vec2 halfSize, float radius) {
     else if (capsuleConfig.x < 0.5 && capsuleTwo.w > 0.5) shape += capsuleJunction(p, halfSize, vec2(0.0165, 0.06));
     return shape;
 }
+// The outline the iPad's glass bends along: its corners reach 2 radii along the sides, those of the
+// shape itself 1.5 (fitted: 5.6 of 255 off over a photo, 7.6 with the shape's own outline).
+float padRounded(vec2 p, vec2 halfSize, float radius) {
+    float shortHalf = min(halfSize.x, halfSize.y);
+    float r = clamp(radius, 0.01, shortHalf);
+    float capsule = smoothstep(0.85, 1.0, r / max(shortHalf, 0.01));
+    float extent = min(r * mix(2.0, 1.0, capsule), shortHalf);
+    float power = mix(3.0, 2.0, capsule);
+    vec2 q = abs(p) - halfSize + extent;
+    vec2 v = max(q, vec2(0)) / extent;
+    return (pow(pow(v.x, power) + pow(v.y, power), 1.0 / power) - 1.0) * extent + min(max(q.x, q.y), 0.0);
+}
+float padDistance(vec2 p, vec2 halfSize, float radius) {
+    if (fusionConfig.x > 0.5) {
+        vec2 local = p + halfSize;
+        float a = padRounded(local - shapeA.xy - shapeA.zw * 0.5, shapeA.zw * 0.5, fusionConfig.z);
+        float b = secondDistance(local);
+        float k = fusionConfig.y;
+        float h = max(k - abs(a - b), 0.0) / k;
+        return min(a, b) - h * h * k * 0.25;
+    }
+    // Not through distanceToPanel: four more copies of its loop, and the Direct3D compiler dies (qsb does not notice).
+    if (circularShape > 0.5) return length(p) - min(halfSize.x, halfSize.y);
+    return padRounded(p, halfSize, radius);
+}
 void main() {
     vec2 size = max(surfaceSize, vec2(1));
     vec2 localPixel = qt_TexCoord0 * (size + vec2(24.0)) - vec2(12.0);
@@ -253,6 +308,10 @@ void main() {
     vec2 p = localPixel - size * 0.5;
     float radius = min(cornerRadius, min(size.x,size.y)*0.5);
     float d = distanceToPanel(p,size*0.5,radius);
+    // The way out of the shape, over one point. Once for all: every call is a copy of the whole outline to the
+    // Direct3D compiler, and twenty of them took it half a minute (the first start after each change).
+    vec2 outward = vec2(distanceToPanel(p + vec2(0.5, 0.0), size * 0.5, radius) - distanceToPanel(p - vec2(0.5, 0.0), size * 0.5, radius),
+                        distanceToPanel(p + vec2(0.0, 0.5), size * 0.5, radius) - distanceToPanel(p - vec2(0.0, 0.5), size * 0.5, radius));
     float aa = max(fwidth(d),0.65);
     // The launch bar takes the iPad playback bar's edge whole: outline, refraction, light, shadow.
     bool playbackBar = cardStyle.z < -1.5 && cardStyle.z > -2.5 && flatBevel > -0.001;
@@ -265,10 +324,22 @@ void main() {
     // for the same edge with capsuleFour = (-1, 0, strength, 1).
     bool tabBar = (capsuleConfig.x < 0.5 || capsuleFour.x < -0.5) && capsuleFour.w > 0.5;
     float barHair = 0.0;
+    // iPad glass (capsuleSix.w = -1 while no capsule row is in use; controls/TabletGlass.qml): a dark
+    // hairline half a point wide just outside, on the sides more than above and below.
+    bool pad = capsuleConfig.x < 0.5 && capsuleSix.w < -0.5;
+    if (pad && d > -1.0) {
+        float gx = outward.x;
+        // One pixel of the screen, as strong on a 1x monitor as on the iPad (a line half a point wide
+        // spread over a whole point is hardly there). Over Settings' plain grey: 27..30 % on the sides,
+        // 9..11 % above and below.
+        float onePixel = clamp(fwidth(d), 0.4, 1.0);
+        barHair = mix(mix(0.11, 0.05, darkAppearance), mix(0.31, 0.45, darkAppearance), min(gx * gx, 1.0))
+                * exp(-pow((d - 0.5 * onePixel) / (0.6 * onePixel), 2.0)) * capsuleSix.z;
+    }
     if (tabBar) {
         aa = max(fwidth(d) * 0.75, 0.12);
-        float gx = distanceToPanel(p + vec2(0.5, 0.0), size * 0.5, radius) - distanceToPanel(p - vec2(0.5, 0.0), size * 0.5, radius);
-        float gy = distanceToPanel(p + vec2(0.0, 0.5), size * 0.5, radius) - distanceToPanel(p - vec2(0.0, 0.5), size * 0.5, radius);
+        float gx = outward.x;
+        float gy = outward.y;
         float sideways = gx * gx / max(gx * gx + gy * gy, 0.0001);
         // The reference bar's ends go straight from the hairline (5) to the bar (42) in one
         // 3x pixel and lie 0.7 px further out than a 388 pt capsule drawn here did.
@@ -279,8 +350,8 @@ void main() {
     // sides, 24 % at the ends.
     float barShadow = 0.0;
     if (playbackBar && d > -1.0) {
-        float gx = distanceToPanel(p + vec2(0.5, 0.0), size * 0.5, radius) - distanceToPanel(p - vec2(0.5, 0.0), size * 0.5, radius);
-        float gy = distanceToPanel(p + vec2(0.0, 0.5), size * 0.5, radius) - distanceToPanel(p - vec2(0.0, 0.5), size * 0.5, radius);
+        float gx = outward.x;
+        float gy = outward.y;
         // At least a pixel wide (and as much fainter), or it breaks into dashes round the ends.
         float hairWidth = max(0.3, 0.5 * fwidth(d));
         barHair = mix(0.11, 0.24, min(gx * gx, 1.0)) * 0.3 / hairWidth * exp(-pow((d - 0.25) / hairWidth, 2.0)) * (1.0 - darkAppearance);
@@ -301,16 +372,36 @@ void main() {
     // the flat side: 27 19 13 8 7; the same above and below; nothing along the flat sides).
     // Right under the flat underside the cast shadow is lighter (-1 at the edge, -4 at 4 pt,
     // -6 from 8 pt on), which the lens-shaped shadow item cannot do: add that light back here.
-    float lensLift = 0.0;
+    float lensLift = 0.0, lensContact = 0.0;
     if (flatBevel < 0.0 && d > -1.0 && d < 12.0) {
-        float gx = distanceToPanel(p + vec2(0.5, 0.0), size * 0.5, radius) - distanceToPanel(p - vec2(0.5, 0.0), size * 0.5, radius);
-        float gy = distanceToPanel(p + vec2(0.0, 0.5), size * 0.5, radius) - distanceToPanel(p - vec2(0.0, 0.5), size * 0.5, radius);
+        float gx = outward.x;
+        float gy = outward.y;
         float len = max(length(vec2(gx, gy)), 0.0001);
         float endward = smoothstep(0.15, 0.8, abs(gx) / len), under = max(gy, 0.0) / len;
         float lensAmount = clamp(-flatBevel, 0.0, 1.0);
         // Light-mode recording: the line is a light grey on white (178..206 of 255), not near-black.
         barHair = mix(0.30, 0.6, darkAppearance) * lensAmount * exp(-pow((d - 0.3) / 0.35, 2.0)) * endward * step(0.0, d);
         lensLift = 0.018 * lensAmount * exp(-max(d, 0.0) / 3.0) * under * under * under * under;
+        // The switch (it shrinks its picture, optics.w < 1): as light an edge as the slider's (user, 2026-12-26),
+        // one pixel of the screen however large the switch is drawn. The iPad's line, over its near-black
+        // panel, is a point wide and 45 to 78 % darker: over a bright picture that was a black frame.
+        if (optics.w < 0.95) {
+            float px = clamp(fwidth(d), 0.4, 1.0);
+            barHair = mix(mix(0.0, 0.10, darkAppearance), mix(0.08, 0.14, darkAppearance), endward) * lensAmount
+                    * exp(-pow((d - 0.5 * px) / (0.6 * px), 2.0)) * step(-0.2, d);
+        }
+        // Light, iPad 2026-12-26 (the slider's lens over a white panel): a grey line all round, 24 % darker,
+        // half a point above, a whole one below; as wide as a pixel here.
+        if (darkAppearance < 0.5) {
+            float px = clamp(fwidth(d), 0.4, 1.0);
+            barHair = mix(0.20, 0.17, endward) * lensAmount * exp(-pow((d - 0.5 * px) / (0.6 * px), 2.0)) * step(-0.2, d);
+        }
+        // Its shadow, dark, iPad 2026-12-26: it sets in within 2 pt of the lens.
+        if (optics.w < 0.95 && darkAppearance > 0.5) {
+            lensLift = 0.009 * lensAmount * exp(-max(d, 0.0) / 1.2) * under * under;
+            // On the track beside it: 8 % at 1 pt, 3 at 3, 1 at 5.
+            lensContact = 0.13 * lensAmount * exp(-max(d, 0.0) / 2.1) * endward;
+        }
     }
     float coverage = 1.0-smoothstep(-aa,aa,d);
     // Separate contact and diffuse shadows give the thin material some lift.
@@ -322,6 +413,7 @@ void main() {
     // The lifted control lens has no contact shadow of its own (the lab draws its cast shadow).
     shadow *= 1.0 - clamp(-flatBevel, 0.0, 1.0);
     if (playbackBar) shadow = barShadow * appearance.z;
+    shadow += lensContact;
     float outsideShadow = shadow * (1.0 - coverage);
     if (coverage <= 0.0) {
         fragColor = vec4(vec3(lensLift * (1.0 - barHair)), outsideShadow + barHair * (1.0 - outsideShadow)) * qt_Opacity;
@@ -343,8 +435,8 @@ void main() {
     bool tabLens = capsuleConfig.x < 0.5 && capsuleTwo.w > 0.5;
     if (tabLens) {
         vec2 n = normalize(vec2(
-            distanceToPanel(p+vec2(0.5,0),size*0.5,radius)-distanceToPanel(p-vec2(0.5,0),size*0.5,radius),
-            distanceToPanel(p+vec2(0,0.5),size*0.5,radius)-distanceToPanel(p-vec2(0,0.5),size*0.5,radius)) + vec2(0.00001));
+            outward.x,
+            outward.y) + vec2(0.00001));
         float inner = max(-d, 0.0);
         float amount = clamp(capsuleOne.x, 0.0, 1.0);
         // Measured on the held lens (3x recording; in the lens's own points here,
@@ -483,8 +575,8 @@ void main() {
         return;
     }
     vec2 normal = normalize(vec2(
-        distanceToPanel(p+vec2(0.5,0),size*0.5,radius)-distanceToPanel(p-vec2(0.5,0),size*0.5,radius),
-        distanceToPanel(p+vec2(0,0.5),size*0.5,radius)-distanceToPanel(p-vec2(0,0.5),size*0.5,radius)) + vec2(0.00001));
+        outward.x,
+        outward.y) + vec2(0.00001));
     float inside = max(-d,0.0);
     float bevel = min(optics.y, min(size.x, size.y) * 0.30);
     float t = clamp(inside / max(bevel, 1.0), 0.0, 1.0);
@@ -507,7 +599,8 @@ void main() {
                     * (0.045 * interaction.z * followPointer + 0.16 * interaction.w);
     vec3 surfaceNormal = normalize(vec3(normal * lateral + touchSlope, max(vertical, 0.03)));
     vec3 ray = refract(vec3(0.0, 0.0, -1.0), surfaceNormal, 1.0 / optics.x);
-    float lensDepth = min(bevel * 1.8, 26.0) * refractionStrength;
+    // Thick glass (a bevel over 21 pt) bends further than the usual 26 pt.
+    float lensDepth = min(bevel * 1.8, max(26.0, bevel * 1.25)) * refractionStrength;
     vec2 displacement = ray.xy / max(-ray.z, 0.15) * lensDepth * (1.0 + 0.25 * pressure) * refractionDirection;
     // The playback bar: what is seen 1.25 2.25 3.25 4.25 5.25 7.25 10.25 pt inside the edge lies
     // 19 15.5 12.5 10 8 5 2 pt further in, the same in both recordings.
@@ -560,12 +653,31 @@ void main() {
         vec2 softHalfTexel = 0.5 / max(softTextureSize, vec2(1));
         frost = texture(softSource, clamp(uv, softHalfTexel, vec2(1) - softHalfTexel)).rgb;
     }
-    // Diffuse the centre strongly enough to suppress readable background
-    // text, while leaving a narrow refracting rim and a true clear endpoint.
-    // Large glass: the centre takes at least cardStyle.x, the rim stays clear.
-    float frostAmount = max(blurStrength, cardStyle.x * smoothstep(0.0, 1.0, t));
+    // Refracted first, then blurred (user, 2026-12-26). The texture is blurred already, and the
+    // bevel squeezes it: right at the edge several points of it fall on one, so what was soft came
+    // out sharp there. The squeeze is along the normal only, so the blur is made good along it,
+    // after the refraction: each tap is bent by the bevel at its own place. Only near the edge;
+    // the flat face does not bend. Not for the bars (cardStyle.z < 0), fitted as they are.
+    float frostAmount = max(blurStrength, cardStyle.x);
+    float softness = cardStyle.w > 0.5 ? clamp(cardStyle.w * 0.6, 6.0, 16.0) : mix(4.0, 15.0, clamp(blurStrength, 0.0, 1.0));
+    float band = 1.0 - smoothstep(bevel, bevel + 1.5 * softness, inside);
+    if (frostAmount > 0.001 && band > 0.001 && cardStyle.z > -0.5 && lensDepth > 0.01 && flatBevel > -0.001) {
+        vec3 sum = vec3(0.0);
+        float weight = 0.0, sigma = 0.75 * softness * band, turn = lensDepth * (1.0 + 0.25 * pressure) * refractionDirection;
+        for (int i = -13; i <= 13; ++i) {   // close together: the bevel is steep at the edge
+            float out_ = float(i) * 0.2 * sigma;   // towards the outline
+            if (out_ > inside) break;               // beyond it there is no glass
+            float w = exp(-0.5 * out_ * out_ / max(sigma * sigma, 0.0001));
+            vec2 at = clamp(screenUV + (normal * out_ + bevelBend(inside - out_, bevel, normal, touchSlope, turn) + zoomOffset) * screenScale / max(viewportSize, vec2(1)),
+                            blurHalfTexel, vec2(1.0) - blurHalfTexel);
+            sum += w * (cardStyle.w > 0.5 ? texture(softSource, at).rgb : texture(blurredSource, at).rgb);
+            weight += w;
+        }
+        frost = sum / max(weight, 0.0001);
+    }
+    // As frosted at the edge as in the middle; with no frost it is clear glass all over.
     float frostMix = 1.0 - pow(1.0 - clamp(frostAmount, 0.0, 1.0), 2.0);
-    vec3 col = mix(clearColor, frost, frostMix * (1.0 - 0.30 * rim));
+    vec3 col = mix(clearColor, frost, frostMix);
     bool textGlass = cardStyle.z < 0.0 && lensMode < 0.001;
     vec3 nearBackdrop = clearColor;
     if (textGlass) {
@@ -616,12 +728,69 @@ void main() {
         if (cardStyle.z > -1.5) bar = gamutSafe(mix(vec3(barLuma), bar, appearance.x / 1.1), barLuma) * (appearance.y / 0.81);
         bar = mix(bar, tint, 0.35 * smoothstep(0.2, 1.0, density));
         if (dark && cardStyle.z > -1.5) bar = heldForSmallText(bar);
+        // The Liquid Glass slider on the bars (fusionConfig.w = 1 + its place, LiquidGlass.level;
+        // foregroundSource = the page blurred by 15.7 pt): the clear bar above fades into that blur, not bent.
+        // Music's playback bar, tinted (2026-12-26): lightness * 0.35 + 34 in dark, + 163 in light, half the colour.
+        if (fusionConfig.w > 0.5) {
+            float share = 1.0 - pow(1.0 - clamp(fusionConfig.w - 1.0, 0.0, 1.0), dark ? 1.1 : 1.4);
+            vec3 wide = texture(foregroundSource, clamp(screenUV, vec2(0.001), vec2(0.999))).rgb;
+            float level = dot(wide, kW), lit = level * 0.35 + (dark ? 0.133 : 0.639);
+            bar = mix(bar, clamp(gamutSafe(vec3(lit) + 0.5 * (wide - vec3(level)), lit), 0.0, 1.0), share);
+        }
         col = bar;
     }
     // The tinted end of the Liquid Glass slider (GlassTuning.effectiveDensity above 1): all but
     // opaque, a little of the blurred backdrop's colour left. Light stays under 235 of 255.
-    float solid = clamp(materialDensity - 1.0, 0.0, 1.0);
+    float solid = textGlass && fusionConfig.w > 0.5 ? 0.0 : clamp(materialDensity - 1.0, 0.0, 1.0);
     col = mix(col, mix(vec3(0.90), vec3(0.15), darkAppearance), 0.78 * solid);
+    // iPad glass, 2026-12-26: two home screens over a wallpaper we have as a file (every point behind
+    // the glass known, 2.6 of 255 apart outside it), and Settings' Liquid Glass slider drawn from end
+    // to end, dark and light. Rebuilt from this the folders are 5 of 255 off clear and 1.5 frosted.
+    //  - bend: `inside` points from the edge it shows what lies depth * (1 - sqrt(1 - u * u)) further
+    //    in, u = 1 - inside / band: the arc of a circle. The same for all three colours: no fringes.
+    //  - the slider does not blur more and more: it fades the clear, bent picture (blurred by 0.6 pt)
+    //    into one blurred by 15.7 pt that is not bent at all.
+    //  - then lightness * gain + offset, colour * chroma.
+    //   capsuleFive = gain, offset, chroma, share of the blurred picture; capsuleSix = band, depth, edge, -1 (-2: with labels on it)
+    if (pad) {
+        vec2 along = normalize(vec2(padDistance(p + vec2(0.5, 0.0), size * 0.5, radius) - padDistance(p - vec2(0.5, 0.0), size * 0.5, radius),
+                                    padDistance(p + vec2(0.0, 0.5), size * 0.5, radius) - padDistance(p - vec2(0.0, 0.5), size * 0.5, radius)) + vec2(0.00001));
+        // An open panel: how deep a point lies goes by the shape's own outline. By the rounder one there was a
+        // crescent in each corner, between the two, with a seam along it.
+        float deep = mix(max(-padDistance(p, size * 0.5, radius), 0.0), inside, clamp(capsuleFour.y, 0.0, 1.0));
+        float u = clamp(1.0 - deep / max(capsuleSix.x, 0.01), 0.0, 1.0);
+        vec2 perPoint = screenScale / max(viewportSize, vec2(1));
+        vec2 at = screenUV + (-along * capsuleSix.y * (1.0 - sqrt(max(0.0, 1.0 - u * u))) + zoomOffset
+                              + touchSlope * -10.0 * interaction.w) * perPoint;
+        vec2 tap = 0.8 * perPoint, low = halfTexel, high = vec2(1.0) - halfTexel;
+        vec3 bent = 0.36 * texture(sharpSource, clamp(at, low, high)).rgb
+                  + 0.16 * (texture(sharpSource, clamp(at + vec2(tap.x, 0.0), low, high)).rgb + texture(sharpSource, clamp(at - vec2(tap.x, 0.0), low, high)).rgb
+                          + texture(sharpSource, clamp(at + vec2(0.0, tap.y), low, high)).rgb + texture(sharpSource, clamp(at - vec2(0.0, tap.y), low, high)).rgb);
+        vec3 seen = mix(bent, texture(softSource, clamp(screenUV, vec2(0.001), vec2(0.999))).rgb, capsuleFive.w);
+        // An open question or sheet (capsuleFour.y; iOS 26's "Delete app?" on the user's phone): a thick lens. Its
+        // middle is blurred so little (about 5 pt, blurredSource) that an icon behind it can still be told,
+        // and its edge shows bent, in slightly stronger colours, what lies some 50 pt further in. The closer to the edge
+        // the more of the page is squeezed into a point there, and its blur with it: made up for by a wider one, or
+        // the side of a card behind draws a sharp arc into the corner.
+        float thick = clamp(capsuleFour.y, 0.0, 1.0), rim = thick * smoothstep(0.0, 1.0, u);
+        if (thick > 0.001) {
+            vec2 there = clamp(at, vec2(0.001), vec2(0.999));
+            vec3 near = texture(blurredSource, there).rgb;
+            float squeezed = 1.0 + capsuleSix.y / max(capsuleSix.x, 0.01) * u / sqrt(max(1.0 - u * u, 0.0025));
+            float wide = mix(0.5, clamp((3.5 * squeezed - 5.0) / 10.7, 0.0, 1.0), smoothstep(0.0, 0.5, u));
+            seen = mix(seen, mix(near, texture(softSource, there).rgb, wide), thick);
+        }
+        float level = dot(seen, kW);
+        float lit = level * capsuleFive.x * (1.0 + 0.2 * rim) + capsuleFive.y;
+        // Light, with labels (capsuleSix.w = -2), over a light page (Settings: its search field over 225, the round button over 240 of 255):
+        // 231 and 239 clear and half way, 240 and 244 tinted. Never darker than the page, as the line
+        // fitted to photos would be.
+        lit = mix(lit, mix(0.533 * level + 0.435, 0.30 * level + 0.676, smoothstep(0.62, 1.0, capsuleFive.w)),
+                  smoothstep(0.70, 0.86, level) * (1.0 - darkAppearance) * clamp(-capsuleSix.w - 1.0, 0.0, 1.0));
+        lit = clamp(lit, 0.0, 1.0);
+        // A colour too strong for the screen gives up strength, not hue: cut off, pink and cyan went neon in light.
+        col = clamp(gamutSafe(vec3(lit) + capsuleFive.z * (1.0 + 0.12 * rim) * (seen - vec3(level)), lit), 0.0, 1.0);
+    }
     // Control lens: clear glass in either appearance. Measured on the HDR
     // recordings converted to sRGB (slider: panel 28 -> 50, track 50 -> 71, fill
     // (0,147,255) -> (20,156,255); switch: off track 89 -> 106): a ~10 % white
@@ -647,7 +816,19 @@ void main() {
         // Light-mode recording (white panel, held off, down the middle): white 246 242 238 234 above the
         // track, the track 186 188 193 199 203 from its top edge, pure white below: 8 %, not the 20 %
         // of the dark recording; the ends 8..10 % (track 203 -> 186, green 123 -> 110).
-        col = mix(col, clearLens * (1.0 - mix(0.08, 0.20, darkAppearance) * band), lensMode);
+        vec3 shaded = clearLens * (1.0 - mix(0.08, 0.20, darkAppearance) * band);
+        // The switch, same recording: what darkens the picture is one soft ring, the outline moved down by
+        // 0.29 of the half height, 0.2 inside it: 21 % at its middle. Along the top that is a band, round the
+        // ends a crescent, below nothing. Down the middle 80 79 79 84 89 95 98 100 % from 0.4 to 0.95 of the
+        // half height, in from the end 76 77 82 89 94 98 from 0.15 to 0.7.
+        if (optics.w < 0.95) {
+            float unit = 0.5 * min(size.x, size.y);
+            float ring = -roundedDistance(p - vec2(0.0, 0.29 * unit), size * 0.5, radius) / unit;
+            float dark = exp(-pow((ring - 0.20) / 0.30, 2.0)) * (1.0 - smoothstep(0.15, 0.75, p.y / unit));
+            shaded = mix(lensBackdrop, vec3(1.0), 0.8 * veil * (1.0 - 0.4 * clamp(backdropLuma, 0.0, 1.0)))
+                   * (1.0 - mix(0.09, 0.22, darkAppearance) * dark);
+        }
+        col = mix(col, shaded, lensMode);
     }
     vec3 controlTint = tintColor.a > 0.001 ? tintColor.rgb / tintColor.a : tint;
     col = mix(col, controlTint, tintColor.a * 0.22);
@@ -745,10 +926,15 @@ void main() {
         float shade = exp(-pow((inside - 8.0) / 5.0, 2.0)) * clamp(1.0 - normal.y, 0.0, 1.0);
         col *= 1.0 - 0.022 * shade * smoothstep(0.85, 0.98, dot(beforeLights, kW)) * (1.0 - darkAppearance);
     }
+    // The iPad's edge light: along the top and the bottom only, 66 48 34 19 15 11 8 4 of 255 at
+    // 0 0.3 0.6 0.9 1.2 1.8 2.4 3.6 pt inside, the same clear or frosted, dark or light.
+    // Round an open panel the line goes all the way, a third as strong on its sides. In light weaker: white on
+    // near-white, a screen with HDR shows it as one broad white band.
+    if (pad) col = beforeLights + vec3((0.196 * exp(-inside / 0.55) + 0.067 * exp(-inside / 2.7)) * mix(normal.y * normal.y, (0.5 + 1.1 * normal.y * normal.y) * mix(0.5, 1.0, darkAppearance), clamp(capsuleFour.y, 0.0, 1.0)) * capsuleSix.z);
     // A soft, directional reflection across the glass body keeps the centre
     // translucent while giving the surface depth on flat backgrounds.
     float topReflection = pow(1.0 - clamp(localPixel.y / size.y, 0.0, 1.0), 2.0);
-    if (!playbackBar) col += vec3(topReflection * mix(0.012, 0.006, darkAppearance) * highlightRoom);
+    if (!playbackBar && !pad) col += vec3(topReflection * mix(0.012, 0.006, darkAppearance) * highlightRoom);
     col += vec3(pointerFalloff * interaction.z * followPointer * (0.008 + 0.025 * edgeLight) * highlightRoom);
     col += vec3(pressure * edgeLight * 0.018 * highlightRoom);
     // Control lens rim (sRGB-converted recordings): a light line right inside
@@ -774,8 +960,18 @@ void main() {
         float rimLight = 0.125 * facing2 + 1.3 * insideLuma * facing2 * facing2 * facing + 0.015;
         // Nearly white, with a quarter of the inside's hue (greenish on the switch when on).
         vec3 rimHue = mix(vec3(1.0), insideCol / max(insideLuma, 0.05), 0.25);
-        lensCol += rimHue * rimLight * exp(-abs(d + 0.6) * 1.8);
-        lensCol *= 1.0 - 0.30 * exp(-abs(d + 0.1) * 5.0);
+        if (optics.w < 0.95 && darkAppearance > 0.5) {
+            // The switch, same recording: half a point wide (+90 +27 +7 of 255 at 0.25 0.75 1.25 pt), no
+            // brighter over the lit track, only greener.
+            rimLight = 0.125 * facing2 + 1.3 * min(insideLuma, 0.36) * facing2 * facing2 * facing + 0.015;
+            lensCol += mix(vec3(1.0), insideCol / max(insideLuma, 0.05), 0.3) * 1.25 * rimLight * exp(-inside / 0.42);
+        } else {
+        // In the screen's pixels on the switch, or drawn large its edge is twice the slider's.
+        float at = optics.w < 0.95 ? d / clamp(fwidth(d), 0.5, 1.0) : d;
+        // Light: next to that line hardly any light, not the broad white edge there was.
+        lensCol += rimHue * rimLight * mix(0.35, 1.0, darkAppearance) * exp(-abs(at + 0.6) * mix(2.6, 1.8, darkAppearance));
+        lensCol *= 1.0 - 0.30 * exp(-abs(at + 0.1) * 5.0);
+        }
         col = mix(col, lensCol, lensMode);
     }
     // Pressed rim: a thin spectral fringe, a dark contour and a light inner line.
@@ -787,7 +983,8 @@ void main() {
     }
     float alpha = coverage + outsideShadow + barHair * (1.0 - coverage);
     // Dark glass only: light glass is meant to stay near white over white.
-    col = mix(col, softHighlights(col), darkAppearance);
+    // Not the iPad's glass: white comes through it at 246, words in it as white as they are.
+    if (!pad) col = mix(col, softHighlights(col), darkAppearance);
     // Tab bar: the light line sits on the very edge, top (+60 of 255 on the
     // first third of a point, gone by one point) and, broader and weaker, bottom.
     // The controls in the row under the bar (appearance.w = 1, the Download toolbar)

@@ -12,6 +12,8 @@ LazySheet {
         id: accountManagerColumn; spacing: 12
         GlassText { text: appRoot.tr("Accounts"); color: appRoot.ink; font.pixelSize: 20; font.bold: true }
         ListView {
+            id: accountList
+            layer.enabled: contentHeight > height + 1; layer.smooth: true; layer.effect: EdgeFade { view: accountList }
             width: parent.width; height: Math.min(220,count*48); clip: true; spacing: 8
             model: prismBridge.savedAccounts || []
             delegate: RowLayout {

@@ -257,6 +257,33 @@ inline QList<JarInfo> scan(const QString& modsRoot, QHash<QString, JarInfo>& cac
     return jars;
 }
 
+// Which of these files has each class ("a.b.Foo"): in the file itself, or, for those in none, in
+// a jar inside it. For a crash only (ModBlame.h): it opens every file.
+inline QHash<QString, QString> classOwners(const QString& modsRoot, const QList<JarInfo>& jars, const QStringList& classes, const std::function<bool()>& stop = {})
+{
+    QHash<QString, QString> wanted, owners;  // entry -> class; class -> file
+    for (const auto& name : classes) wanted.insert(QString(name).replace('.', '/') + QStringLiteral(".class"), name);
+    const auto look = [&wanted, &owners](const QString& path, const QByteArray* memory, const QString& file, const std::function<bool(const QString&)>& also) {
+        return readEntries(path, memory, [&](const QString& entry) {
+            if (const auto it = wanted.constFind(entry); it != wanted.constEnd() && !owners.contains(*it)) owners.insert(*it, file);
+            return also && also(entry);
+        });
+    };
+    for (const auto& jar : jars) {
+        if (stop && stop()) return {};
+        look(QDir(modsRoot).filePath(jar.file), nullptr, jar.file, {});
+    }
+    if (!owners.isEmpty()) return owners;
+    for (const auto& jar : jars) {
+        if (stop && stop()) return {};
+        const auto inner = look(QDir(modsRoot).filePath(jar.file), nullptr, jar.file, [](const QString& entry) {
+            return entry.endsWith(QLatin1String(".jar")) && (entry.startsWith(QLatin1String("META-INF/jars/")) || entry.startsWith(QLatin1String("META-INF/jarjar/")));
+        });
+        for (const auto& bytes : inner) look({}, &bytes, jar.file, {});
+    }
+    return owners;
+}
+
 // The cache on disk, so the first check of a session does not open every jar again.
 // Keys hold path, size and time; entries whose file is gone are not written.
 inline constexpr int CacheVersion = 4;

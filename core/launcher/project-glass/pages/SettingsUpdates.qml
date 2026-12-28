@@ -59,7 +59,8 @@ Column {
         SettingsRow {
             visible: updateSection.available
             symbol: "arrow.down.circle"; tileColor: "#30D158"; title: appRoot.tr("Check for Updates Now")
-            chevron: true; last: true
+            value: prismBridge.checkingUpdates ? appRoot.tr("Checking for updates…") : ""
+            chevron: !prismBridge.checkingUpdates; last: true
             onClicked: prismBridge.checkForUpdates()
         }
     }

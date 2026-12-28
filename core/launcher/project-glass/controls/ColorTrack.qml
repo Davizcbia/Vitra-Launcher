@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import QtQuick
 import ProjectGlass
+import ProjectGlass.Native
 
 // A colour track (opacity, red/green/blue): a capsule gradient, checkered
 // under translucent colours, with the iOS ring thumb.
@@ -54,6 +55,9 @@ Item {
     }
     MouseArea {
         anchors.fill: parent; preventStealing: true
+        Pad.atStart: colorTrack.value <= 0
+        Pad.atEnd: colorTrack.value >= 1
+        Pad.onStepped: function(steps) { colorTrack.moved(Math.max(0, Math.min(1, colorTrack.value + steps * 0.02))) }
         function pick(mouse) { colorTrack.moved(Math.max(0, Math.min(1, (mouse.x - colorTrack.height / 2) / Math.max(1, colorTrack.width - colorTrack.height)))) }
         onPressed: function(mouse) { pick(mouse) }
         onPositionChanged: function(mouse) { if (pressed) pick(mouse) }

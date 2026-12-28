@@ -152,6 +152,10 @@ function curseForgeFilesUrl(base, projectId, category, loader, game) {
 function modrinthAllVersionsUrl(base, projectId) {
     return base + "/project/" + encodeURIComponent(projectId) + "/version?include_changelog=false"
 }
+// A mod's releases for one instance.
+function modrinthFittingUrl(base, projectId, loader, game) {
+    return modrinthAllVersionsUrl(base, projectId) + "&loaders=" + encodeURIComponent(JSON.stringify(runsOn(loader))) + "&game_versions=" + encodeURIComponent(JSON.stringify([game]))
+}
 function curseForgeProjects(data, category) {
     return array(data && data.data).filter(function(p) { return p.id && p.name }).map(function(p) {
         var shots = (p.screenshots || []).filter(function(s) { return s && (s.url || s.thumbnailUrl) })

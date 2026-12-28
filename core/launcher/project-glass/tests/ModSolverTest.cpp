@@ -72,6 +72,10 @@ int main()
     // Inside other jars the newest copy counts.
     auto pack = mod("fabric", "pack", "1"); pack.versions["clothconfig"] = QStringList{ "11.0" };
     is("newest copy", ModSolver::clashes({ pack }, { mod("fabric", "cloth-config", "15.0"), mod("fabric", "d", "1", { Need{ "cloth-config2", {}, false }, Need{ "cloth_config", { ">=14" }, false } }) }, "Fabric", env).isEmpty());
+    // Which mods read a controller: by id, by an id in a nested jar, by the file's name. Not what only sounds like it.
+    for (const char* id : { "controlify", "Controllable", "midnightcontrols", "legacy", "joypadmod", "xiancontrollersupport" }) is(id, ModScan::readsController(mod("fabric", id, "1")));
+    for (const char* id : { "controlling", "soundcontroller", "create_tweaked_controllers", "legacyfabricapi", "sodium", "gamepadhotbar", "timecontroller" }) is(id, !ModScan::readsController(mod("fabric", id, "1")));
+    auto named = mod("forge", "ctl", "1"); named.file = "MidnightControls-1.10.0+1.21.jar"; is("by its file", ModScan::readsController(named));
     std::puts(bad ? "FAILED" : "ok");
     {   // RemoteJar: a table of contents cut off anywhere, or nonsense, finds nothing and reads nowhere else.
         QByteArray name("fabric.mod.json"), data("{\"id\":\"a\"}"), zip(30, '\0');

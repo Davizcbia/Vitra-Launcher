@@ -11,7 +11,7 @@ GlassSheet {
     property bool made: false
     readonly property Item view: sheetBody.item
     onAboutToShow: made = true
-    onOpened: if (view && view.begin) view.begin()
+    onVisibleChanged: if (visible && view && view.begin) view.begin() // Not onOpened: that waits for the animation.
     // The id also keeps Qt from putting this off (a deferred contentItem), which left
     // the sheets' bindings on a stand-in item.
     contentItem: Loader { id: sheetBody; active: lazySheet.made; sourceComponent: lazySheet.body }

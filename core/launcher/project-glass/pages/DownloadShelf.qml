@@ -26,7 +26,9 @@ Item {
     }
     // The rows shown, so that the same ones, asked for again, leave the strip where it is.
     property string shown: ""
+    property bool ending: false // On its way out, its data can still change once more.
     function fill() {
+        if (ending) return
         var rows = rowState ? rowState.rows : []
         var now = JSON.stringify([stateKey, rows.map(function(row) { return row.projectId })])
         if (rows.length && now === shown) return
@@ -67,7 +69,7 @@ Item {
         strip.forceLayout()
         return shelfRows.count >= rows.length
     }
-    Component.onDestruction: shelfList.feedLater(shelf, false)
+    Component.onDestruction: { ending = true; shelfList.feedLater(shelf, false) }
     onStateKeyChanged: fetchSoon.restart()
     onRowStateChanged: { fill(); if (!rowState) fetchSoon.restart() }
     Component.onCompleted: fill()
@@ -144,7 +146,7 @@ Item {
         footer: Item { width: 28 - strip.gapX; height: 1 }
         flow: GridView.FlowTopToBottom
         flickableDirection: Flickable.HorizontalFlick
-        boundsBehavior: Flickable.StopAtBounds
+        boundsBehavior: appRoot.listEdge
         reuseItems: true; cacheBuffer: 0
         // Cards that scrolled on under the sidebar stay: its glass shows them.
         displayMarginBeginning: sidebar.visible ? Math.ceil(sidebar.width) : 0
@@ -190,7 +192,7 @@ Item {
             width: 40; height: 40; radius: 20
             x: modelData < 0 ? 8 : downloadPage.width - width - 8
             y: strip.y + (strip.height - strip.gapX - height) / 2
-            opacity: can && shelfHover.hovered && !shelf.busy ? 1 : 0
+            opacity: can && shelfHover.hovered && inputMode.mouse && !shelf.busy ? 1 : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: 140 } }
             SymbolImage { anchors.centerIn: parent; width: 18; height: 18; symbol: turnButton.modelData < 0 ? "chevron.left" : "chevron.right"; tint: "#F5FFFFFF" }

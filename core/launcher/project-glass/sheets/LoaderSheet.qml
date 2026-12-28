@@ -62,7 +62,8 @@ GlassSheet {
             id: list
             visible: loaderSheet.versions.length > 0
             Layout.fillWidth: true; Layout.preferredHeight: Math.min(contentHeight, Math.max(140, Math.min(330, appRoot.height - 300)))
-            clip: true; boundsBehavior: Flickable.StopAtBounds
+            clip: true; boundsBehavior: appRoot.listEdge
+            layer.enabled: contentHeight > height + 1; layer.smooth: true; layer.effect: EdgeFade { view: list }
             model: loaderSheet.versions
             ScrollBar.vertical: ScrollBar { policy: list.contentHeight > list.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
             delegate: Item {

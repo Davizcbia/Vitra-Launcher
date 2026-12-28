@@ -11,7 +11,8 @@ Loader {
     // Something that opens it by itself.
     property bool wanted: false
     onWantedChanged: if (wanted) asked = true
-    readonly property bool shown: item !== null && item.visible
+    // Not any more while it is on its way out (GlassSheet.leaving).
+    readonly property bool shown: item !== null && item.visible && item.leaving !== true
     function get() { asked = true; return item }
     function open() { get().open() }
     active: asked || appRoot.eagerPages || (ahead && appRoot.pagesWarm)

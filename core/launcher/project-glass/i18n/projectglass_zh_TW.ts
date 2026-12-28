@@ -4795,5 +4795,973 @@
         <source>The files for Minecraft %1 could not be found, so no copy was made. Check the connection and try again.</source>
         <translation>未能找到 Minecraft %1 的檔案，因此沒有建立副本。請檢查網路後再試。</translation>
     </message>
+    <message>
+        <source> h</source>
+        <translation> 小時</translation>
+    </message>
+    <message>
+        <source> run</source>
+        <translation> 次</translation>
+    </message>
+    <message>
+        <source>Clear the play history?</source>
+        <translation>清除遊玩紀錄？</translation>
+    </message>
+    <message>
+        <source>The days, the sessions and the ranking go and cannot be brought back. The total time on each card stays.</source>
+        <translation>每天的紀錄、每次的紀錄和排行都會刪除，無法復原。卡片上的總時數會保留。</translation>
+    </message>
+    <message>
+        <source>Played: </source>
+        <translation>已玩：</translation>
+    </message>
+    <message>
+        <source>Touch and controllers</source>
+        <translation>觸控與手把</translation>
+    </message>
+    <message>
+        <source>Use a game controller</source>
+        <translation>使用手把</translation>
+    </message>
+    <message>
+        <source>%1 is not known as a controller</source>
+        <translation>無法辨識這個手把：%1</translation>
+    </message>
+    <message>
+        <source>None connected</source>
+        <translation>未連接</translation>
+    </message>
+    <message>
+        <source>Swap confirm and back</source>
+        <translation>交換確認和返回</translation>
+    </message>
+    <message>
+        <source>Show what the buttons do</source>
+        <translation>顯示按鍵提示</translation>
+    </message>
+    <message>
+        <source>Buttons and gestures</source>
+        <translation>按鍵與手勢</translation>
+    </message>
+    <message>
+        <source>Controller</source>
+        <translation>手把</translation>
+    </message>
+    <message>
+        <source>Touch</source>
+        <translation>觸控</translation>
+    </message>
+    <message>
+        <source>Confirm; on a card, launch</source>
+        <translation>確認；在卡片上是啟動</translation>
+    </message>
+    <message>
+        <source>What else the item can do</source>
+        <translation>目前項目的其他操作</translation>
+    </message>
+    <message>
+        <source>Menu of the item</source>
+        <translation>目前項目的選單</translation>
+    </message>
+    <message>
+        <source>Other page</source>
+        <translation>切換頁面</translation>
+    </message>
+    <message>
+        <source>Other section or tab; zoom the canvas</source>
+        <translation>切換分類或分頁；縮放畫布</translation>
+    </message>
+    <message>
+        <source>Press: to the launch bar and back</source>
+        <translation>按下：跳到啟動列，再按返回</translation>
+    </message>
+    <message>
+        <source>Scroll; move the canvas</source>
+        <translation>捲動；移動畫布</translation>
+    </message>
+    <message>
+        <source>Hold a card or an instance: its menu. Keep the finger down and slide to choose.</source>
+        <translation>按住卡片或實例：開啟選單。手指不放開，滑到要選的項目再放開。</translation>
+    </message>
+    <message>
+        <source>Hold a download: select it. Slide on to select more.</source>
+        <translation>按住下載卡片：選取它。繼續滑動可以多選。</translation>
+    </message>
+    <message>
+        <source>Swipe in from the left edge: back, or the sidebar.</source>
+        <translation>從左邊緣向右滑：返回，或開啟側邊欄。</translation>
+    </message>
+    <message>
+        <source>Pull a window down to close it.</source>
+        <translation>把彈出視窗往下拉：關閉。</translation>
+    </message>
+    <message>
+        <source>Pull a list down to load it again.</source>
+        <translation>把列表往下拉：重新載入。</translation>
+    </message>
+    <message>
+        <source>Two fingers: move and zoom the canvas.</source>
+        <translation>雙指：移動和縮放畫布。</translation>
+    </message>
+    <message>
+        <source>Tap the top edge: to the beginning of the page.</source>
+        <translation>點視窗頂部：回到頁面開頭。</translation>
+    </message>
+    <message>
+        <source>Tap the window buttons once to enlarge them.</source>
+        <translation>點一下視窗按鈕，它們會變大。</translation>
+    </message>
+    <message>
+        <source>If one press counts twice, Steam is turning the controller into a mouse as well: switch that off in Steam’s desktop layout.</source>
+        <translation>如果按一次算兩次，是 Steam 同時把手把當成了滑鼠：在 Steam 的桌面配置裡關掉它。</translation>
+    </message>
+    <message>
+        <source>Play Time</source>
+        <translation>遊玩統計</translation>
+    </message>
+    <message>
+        <source>Play Time…</source>
+        <translation>遊玩統計…</translation>
+    </message>
+    <message>
+        <source>Statistics</source>
+        <translation>檢視統計</translation>
+    </message>
+    <message>
+        <source>Record play time</source>
+        <translation>記錄遊玩時間</translation>
+    </message>
+    <message>
+        <source>Play history</source>
+        <translation>遊玩紀錄</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>清除…</translation>
+    </message>
+    <message>
+        <source>Kept on this computer only, never sent anywhere. Switched off, nothing more is recorded; what there is stays until you clear it.</source>
+        <translation>只保存在這台電腦上，不會上傳。關閉後不再記錄；已有的紀錄會留著，直到你清除。</translation>
+    </message>
+    <message>
+        <source>Week</source>
+        <translation>週</translation>
+    </message>
+    <message>
+        <source>Month</source>
+        <translation>月</translation>
+    </message>
+    <message>
+        <source>Year</source>
+        <translation>年</translation>
+    </message>
+    <message>
+        <source>under 1 min</source>
+        <translation>不到 1 分鐘</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 分鐘</translation>
+    </message>
+    <message>
+        <source>%1 h</source>
+        <translation>%1 小時</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 小時 %2 分鐘</translation>
+    </message>
+    <message>
+        <source>Tap the bar again for all of them</source>
+        <translation>再點一次這根柱子，看全部</translation>
+    </message>
+    <message>
+        <source>%1% more than the one before</source>
+        <translation>比上一個多 %1%</translation>
+    </message>
+    <message>
+        <source>%1% less than the one before</source>
+        <translation>比上一個少 %1%</translation>
+    </message>
+    <message>
+        <source>%1 a day on average</source>
+        <translation>平均每天 %1</translation>
+    </message>
+    <message>
+        <source>Earlier</source>
+        <translation>更早</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>更晚</translation>
+    </message>
+    <message>
+        <source>avg.</source>
+        <translation>平均</translation>
+    </message>
+    <message>
+        <source>Nothing was played here.</source>
+        <translation>這段時間沒有玩過。</translation>
+    </message>
+    <message>
+        <source>Nothing recorded yet. It begins with the next game you start.</source>
+        <translation>還沒有紀錄。從下一次啟動遊戲開始記。</translation>
+    </message>
+    <message>
+        <source>Recording is switched off in Settings › Launch.</source>
+        <translation>記錄已在「設定 › 啟動」中關閉。</translation>
+    </message>
+    <message>
+        <source>Times played</source>
+        <translation>遊玩次數</translation>
+    </message>
+    <message>
+        <source>Longest session</source>
+        <translation>最長一次</translation>
+    </message>
+    <message>
+        <source>Days played</source>
+        <translation>玩過的天數</translation>
+    </message>
+    <message>
+        <source>Most played</source>
+        <translation>玩得最多</translation>
+    </message>
+    <message>
+        <source>deleted</source>
+        <translation>已刪除</translation>
+    </message>
+    <message>
+        <source>%1×</source>
+        <translation>%1 次</translation>
+    </message>
+    <message>
+        <source>Kept on this computer only.</source>
+        <translation>只保存在這台電腦上。</translation>
+    </message>
+    <message>
+        <source>Recorded since %1.</source>
+        <translation>從 %1開始記錄。</translation>
+    </message>
+    <message>
+        <source>Done. Other players see it the next time they meet you.</source>
+        <translation>換好了。其他玩家下次遇到你時就能看到。</translation>
+    </message>
+    <message>
+        <source>Choose skins</source>
+        <translation>選擇外觀</translation>
+    </message>
+    <message>
+        <source>Skins (*.png)</source>
+        <translation>外觀 (*.png)</translation>
+    </message>
+    <message>
+        <source>No skins yet. Import one, or drop a PNG file here.</source>
+        <translation>還沒有外觀。匯入一個，或把 PNG 檔案拖到這裡。</translation>
+    </message>
+    <message>
+        <source>Wide arms</source>
+        <translation>經典</translation>
+    </message>
+    <message>
+        <source>Slim arms</source>
+        <translation>纖細</translation>
+    </message>
+    <message>
+        <source>No cape</source>
+        <translation>不用披風</translation>
+    </message>
+    <message>
+        <source>Skins</source>
+        <translation>外觀</translation>
+    </message>
+    <message>
+        <source>Skins…</source>
+        <translation>外觀…</translation>
+    </message>
+    <message>
+        <source>Skins are PNG pictures of 64 × 64 pixels. Drop one here.</source>
+        <translation>外觀是 64 × 64 像素的 PNG 圖片。可以拖到這裡。</translation>
+    </message>
+    <message>
+        <source>You can collect and look at skins here. To wear one, sign in with a Microsoft account: an offline profile has no skin of its own.</source>
+        <translation>可以在這裡收集和預覽外觀。要換上它，需要登入 Microsoft 帳號：離線檔案沒有自己的外觀。</translation>
+    </message>
+    <message>
+        <source>Default skin…</source>
+        <translation>恢復預設外觀…</translation>
+    </message>
+    <message>
+        <source>Sign in…</source>
+        <translation>登入…</translation>
+    </message>
+    <message>
+        <source>Putting it on…</source>
+        <translation>正在換上…</translation>
+    </message>
+    <message>
+        <source>Wear</source>
+        <translation>換上</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>重新命名…</translation>
+    </message>
+    <message>
+        <source>Delete this skin?</source>
+        <translation>刪除這個外觀？</translation>
+    </message>
+    <message>
+        <source>“%1” goes to the Recycle Bin.</source>
+        <translation>「%1」會移到資源回收筒。</translation>
+    </message>
+    <message>
+        <source>Back to the default skin?</source>
+        <translation>恢復預設外觀？</translation>
+    </message>
+    <message>
+        <source>Mojang’s own skin for your account is worn again. Your skins here stay.</source>
+        <translation>會換回 Mojang 給你帳號的預設外觀。這裡收集的外觀不受影響。</translation>
+    </message>
+    <message>
+        <source>Use default</source>
+        <translation>恢復預設</translation>
+    </message>
+    <message>
+        <source>Rename skin</source>
+        <translation>重新命名外觀</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>重新命名</translation>
+    </message>
+    <message>
+        <source>Adjust</source>
+        <translation>調整</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>輸入</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>更多</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>選單</translation>
+    </message>
+    <message>
+        <source>The file cannot be read.</source>
+        <translation>無法讀取檔案。</translation>
+    </message>
+    <message>
+        <source>This is not a skin: a skin is a PNG picture of 64 × 64 or 64 × 32 pixels.</source>
+        <translation>這不是外觀：外觀是 64 × 64 或 64 × 32 像素的 PNG 圖片。</translation>
+    </message>
+    <message>
+        <source>The picture is damaged.</source>
+        <translation>圖片已損壞。</translation>
+    </message>
+    <message>
+        <source>The file could not be copied.</source>
+        <translation>無法複製檔案。</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>請輸入名稱。</translation>
+    </message>
+    <message>
+        <source>There is a skin of this name already.</source>
+        <translation>已經有同名的外觀。</translation>
+    </message>
+    <message>
+        <source>The file could not be renamed.</source>
+        <translation>無法重新命名檔案。</translation>
+    </message>
+    <message>
+        <source>This skin is worn at the moment. Put on another one first.</source>
+        <translation>正在使用這個外觀。先換上別的再刪除。</translation>
+    </message>
+    <message>
+        <source>The file could not be moved to the Recycle Bin.</source>
+        <translation>無法將檔案移到資源回收筒。</translation>
+    </message>
+    <message>
+        <source>The sign-in has expired. Sign in again under Accounts.</source>
+        <translation>登入已過期。請在「帳號」裡重新登入。</translation>
+    </message>
+    <message>
+        <source>Mojang cannot be reached. Check the connection and try again.</source>
+        <translation>連不上 Mojang。檢查網路後再試。</translation>
+    </message>
+    <message>
+        <source>Mojang allows only a few changes at a time. Wait a minute and try again.</source>
+        <translation>Mojang 限制短時間內更換的次數。等一分鐘再試。</translation>
+    </message>
+    <message>
+        <source>Mojang does not accept this picture.</source>
+        <translation>Mojang 不接受這張圖片。</translation>
+    </message>
+    <message>
+        <source>Mojang’s server has a problem at the moment. Try again later.</source>
+        <translation>Mojang 的伺服器現在有問題。稍後再試。</translation>
+    </message>
+    <message>
+        <source>The skin could not be changed (%1).</source>
+        <translation>外觀沒能更換（%1）。</translation>
+    </message>
+    <message>
+        <source>A new version is here</source>
+        <translation>有新版本</translation>
+    </message>
+    <message>
+        <source>Vitra Launcher %1 can be installed. You have %2.</source>
+        <translation>可以安裝 Vitra Launcher %1。目前是 %2。</translation>
+    </message>
+    <message>
+        <source>Skip this version</source>
+        <translation>略過這個版本</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>以後再說</translation>
+    </message>
+    <message>
+        <source>Update and restart</source>
+        <translation>更新並重新啟動</translation>
+    </message>
+    <message>
+        <source>The skin is on, but the cape could not be changed.</source>
+        <translation>外觀已經換上，但披風沒能更換。</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>換頁</translation>
+    </message>
+    <message>
+        <source>Section</source>
+        <translation>分區</translation>
+    </message>
+    <message>
+        <source>Tab</source>
+        <translation>標籤</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>分類</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>縮放</translation>
+    </message>
+    <message>
+        <source>Turn</source>
+        <translation>轉動</translation>
+    </message>
+    <message>
+        <source>Earlier, later</source>
+        <translation>更早、更晚</translation>
+    </message>
+    <message>
+        <source>Capes</source>
+        <translation>披風</translation>
+    </message>
+    <message>
+        <source>Adding %1</source>
+        <translation>正在安裝 %1</translation>
+    </message>
+    <message>
+        <source>Download and start</source>
+        <translation>下載並啟動</translation>
+    </message>
+    <message>
+        <source>Start without it</source>
+        <translation>直接啟動</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>重試</translation>
+    </message>
+    <message>
+        <source>The controller may not work in the game</source>
+        <translation>手把在遊戲裡可能無法使用</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”. Looking for one that fits…</source>
+        <translation>「%1」裡沒有手把模組，正在尋找合適的…</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”. %2 fits this version and can be added now, with what it requires.</source>
+        <translation>「%1」裡沒有手把模組。%2 支援這個版本，可以現在裝上，需要的前置模組會一起安裝。</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”, and none was found for this version. A program that turns the controller into keys and a mouse, like Steam Input, still works.</source>
+        <translation>「%1」裡沒有手把模組，也沒找到支援這個版本的。用 Steam 輸入這類工具把手把對應成鍵盤滑鼠，仍然可以玩。</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”, and the download sites cannot be reached right now.</source>
+        <translation>「%1」裡沒有手把模組，現在也連不上下載網站。</translation>
+    </message>
+    <message>
+        <source>“%1” has no mod loader, so it cannot take a controller mod. A loader can be added under Edit › Version.</source>
+        <translation>「%1」沒有 mod loader，無法安裝手把模組。可以在 編輯 › 版本 裡新增 mod loader。</translation>
+    </message>
+    <message>
+        <source>Started without it, this instance does not ask again.</source>
+        <translation>選「直接啟動」後，這個實例不再提醒。</translation>
+    </message>
+    <message>
+        <source>Look for a controller mod before the game starts</source>
+        <translation>用手把啟動遊戲時檢查手把模組</translation>
+    </message>
+    <message>
+        <source>Sign in to play online</source>
+        <translation>登入後可連線遊玩</translation>
+    </message>
+    <message>
+        <source>Accounts…</source>
+        <translation>帳號…</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>找不到</translation>
+    </message>
+    <message>
+        <source>Pinned</source>
+        <translation>已固定</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>固定</translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>取消固定</translation>
+    </message>
+    <message>
+        <source>Pin a World or Server…</source>
+        <translation>固定世界或伺服器…</translation>
+    </message>
+    <message>
+        <source>Pin to the Launch page</source>
+        <translation>固定到啟動頁</translation>
+    </message>
+    <message>
+        <source>Double-click a pinned card to start “%1” and go straight in.</source>
+        <translation>按兩下固定的卡片，就會啟動「%1」並直接進入。</translation>
+    </message>
+    <message>
+        <source>This instance has no worlds or servers yet. They appear here once they are in the game.</source>
+        <translation>這個實例還沒有世界或伺服器。在遊戲裡建立或新增後，會顯示在這裡。</translation>
+    </message>
+    <message>
+        <source>Play this world</source>
+        <translation>進入這個世界</translation>
+    </message>
+    <message>
+        <source>Join this server</source>
+        <translation>加入這個伺服器</translation>
+    </message>
+    <message>
+        <source>Open the instance only</source>
+        <translation>只啟動實例</translation>
+    </message>
+    <message>
+        <source>Show in the instance's worlds</source>
+        <translation>在實例的世界列表中顯示</translation>
+    </message>
+    <message>
+        <source>Show in the instance's servers</source>
+        <translation>在實例的伺服器列表中顯示</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>複製位址</translation>
+    </message>
+    <message>
+        <source>This world is no longer in “%1”.</source>
+        <translation>「%1」裡已經沒有這個世界了。</translation>
+    </message>
+    <message>
+        <source>Minecraft %1 cannot open a world by itself. Choose it under Singleplayer.</source>
+        <translation>Minecraft %1 不支援直接進入世界，請在「單人遊戲」裡選擇它。</translation>
+    </message>
+    <message>
+        <source>Just now</source>
+        <translation>剛剛</translation>
+    </message>
+    <message>
+        <source>%1 min ago</source>
+        <translation>%1 分鐘前</translation>
+    </message>
+    <message>
+        <source>%1 h ago</source>
+        <translation>%1 小時前</translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <translation>昨天</translation>
+    </message>
+    <message>
+        <source>%1 days ago</source>
+        <translation>%1 天前</translation>
+    </message>
+    <message>
+        <source>Survival</source>
+        <translation>生存</translation>
+    </message>
+    <message>
+        <source>Creative</source>
+        <translation>創造</translation>
+    </message>
+    <message>
+        <source>Spectator</source>
+        <translation>旁觀</translation>
+    </message>
+    <message>
+        <source>Share as a file</source>
+        <translation>存成檔案分享</translation>
+    </message>
+    <message>
+        <source>Ready to send</source>
+        <translation>可以傳送了</translation>
+    </message>
+    <message>
+        <source>Send the file to your friend. Dropped on their Vitra, it creates the same instance.</source>
+        <translation>把檔案傳給朋友。朋友把它拖進 Vitra，就會建立同樣的實例。</translation>
+    </message>
+    <message>
+        <source>A small file for a friend who is somewhere else. Their launcher downloads the same game, mod loader and files by itself.</source>
+        <translation>一個很小的檔案，傳給不在同一網路的朋友。對方的啟動器會自動下載同樣的遊戲版本、模組載入器和檔案。</translation>
+    </message>
+    <message>
+        <source>%1 to download</source>
+        <translation>%1 個可下載</translation>
+    </message>
+    <message>
+        <source>%1 missing</source>
+        <translation>缺 %1 個</translation>
+    </message>
+    <message>
+        <source>Send these files along</source>
+        <translation>請把這些檔案一起傳給朋友</translation>
+    </message>
+    <message>
+        <source>They cannot be downloaded automatically. The list only names them.</source>
+        <translation>它們不能自動下載，清單裡只有名稱。</translation>
+    </message>
+    <message>
+        <source>Save…</source>
+        <translation>儲存…</translation>
+    </message>
+    <message>
+        <source>Save instance list</source>
+        <translation>儲存實例清單</translation>
+    </message>
+    <message>
+        <source>Instance lists (*.vitra-instance.json)</source>
+        <translation>實例清單 (*.vitra-instance.json)</translation>
+    </message>
+    <message>
+        <source>New instance from a list</source>
+        <translation>用清單建立實例</translation>
+    </message>
+    <message>
+        <source>Sync from a list</source>
+        <translation>按清單同步</translation>
+    </message>
+    <message>
+        <source>Sync from a list…</source>
+        <translation>按清單同步…</translation>
+    </message>
+    <message>
+        <source>Instance list for a friend…</source>
+        <translation>給朋友的實例清單…</translation>
+    </message>
+    <message>
+        <source>%1 files cannot be downloaded automatically</source>
+        <translation>%1 個檔案不能自動下載</translation>
+    </message>
+    <message>
+        <source>Ask your friend for them, or download them from the website, then drop them here. Mods run as programs on this computer: take them only from someone you trust.</source>
+        <translation>向朋友要，或者從網頁下載，然後拖到這裡。模組會在這台電腦上像程式一樣執行，只接受你信任的人傳來的。</translation>
+    </message>
+    <message>
+        <source>Website</source>
+        <translation>網頁</translation>
+    </message>
+    <message>
+        <source>Choose files…</source>
+        <translation>選擇檔案…</translation>
+    </message>
+    <message>
+        <source>Create Instance</source>
+        <translation>建立實例</translation>
+    </message>
+    <message>
+        <source>Mods and packs (*.jar *.zip *.litemod)</source>
+        <translation>模組和資源包 (*.jar *.zip *.litemod)</translation>
+    </message>
+    <message>
+        <source>Import from file</source>
+        <translation>從檔案匯入</translation>
+    </message>
+    <message>
+        <source>Import from file…</source>
+        <translation>從檔案匯入…</translation>
+    </message>
+    <message>
+        <source>Modpacks and instance lists (*.mrpack *.zip *.json)</source>
+        <translation>整合包和實例清單 (*.mrpack *.zip *.json)</translation>
+    </message>
+    <message>
+        <source>Drop a modpack or an instance list to create an instance</source>
+        <translation>拖入整合包或實例清單來建立實例</translation>
+    </message>
+    <message>
+        <source>This is neither a modpack (.mrpack, .zip) nor an instance list.</source>
+        <translation>這既不是整合包（.mrpack、.zip），也不是實例清單。</translation>
+    </message>
+    <message>
+        <source>This file is not an instance list, or it is damaged.</source>
+        <translation>這個檔案不是實例清單，或者已經損壞。</translation>
+    </message>
+    <message>
+        <source>This list was made by a newer version of the launcher. Update the launcher to open it.</source>
+        <translation>這份清單是用更新版本的啟動器產生的，請先更新啟動器再開啟。</translation>
+    </message>
+    <message>
+        <source>An instance list of Vitra Launcher. Drop this file on the launcher and it creates the same instance.</source>
+        <translation>Vitra Launcher 的實例清單。把這個檔案拖進啟動器，就會建立同樣的實例。</translation>
+    </message>
+    <message>
+        <source>%1 files to download</source>
+        <translation>%1 個檔案要下載</translation>
+    </message>
+    <message>
+        <source>Not available for download: %1</source>
+        <translation>不能自動下載：%1</translation>
+    </message>
+    <message>
+        <source>The list could not be saved there.</source>
+        <translation>清單無法儲存到那裡。</translation>
+    </message>
+    <message>
+        <source>Not one of the missing files, or another version: %1</source>
+        <translation>不是缺少的檔案，或者版本不同：%1</translation>
+    </message>
+    <message>
+        <source>Still missing: %1. When you have them, add them in the instance's editor.</source>
+        <translation>還缺：%1。拿到以後，在實例的編輯頁裡新增。</translation>
+    </message>
+    <message>
+        <source>Pin a friend's world</source>
+        <translation>固定朋友的世界</translation>
+    </message>
+    <message>
+        <source>A friend's world…</source>
+        <translation>朋友的世界…</translation>
+    </message>
+    <message>
+        <source>Friends</source>
+        <translation>朋友</translation>
+    </message>
+    <message>
+        <source>Name on the card</source>
+        <translation>卡片上的名稱</translation>
+    </message>
+    <message>
+        <source>Double-click the card to start “%1” and join the world your friend is hosting. This uses the Essential mod, which both of you need.</source>
+        <translation>按兩下卡片，就會啟動「%1」並進入朋友正在託管的世界。這要用到 Essential 模組，你們兩個都要裝。</translation>
+    </message>
+    <message>
+        <source>Your friend's Minecraft name</source>
+        <translation>朋友的 Minecraft 名稱</translation>
+    </message>
+    <message>
+        <source>Someone else</source>
+        <translation>換一個人</translation>
+    </message>
+    <message>
+        <source>Essential in this instance</source>
+        <translation>這個實例裡的 Essential</translation>
+    </message>
+    <message>
+        <source>Not possible without a mod loader. Add one under Edit › Version.</source>
+        <translation>沒有模組載入器就裝不了。可以在 編輯 › 版本 裡新增。</translation>
+    </message>
+    <message>
+        <source>Not installed yet</source>
+        <translation>還沒有安裝</translation>
+    </message>
+    <message>
+        <source>You get in while your friend hosts a world with Essential that they have added you to, and your game version and mods match theirs. The launcher cannot see whether they are hosting.</source>
+        <translation>要進得去：朋友正在用 Essential 託管世界，並且把你加進了那個世界，你們的遊戲版本和模組也要一致。啟動器看不到朋友有沒有在託管。</translation>
+    </message>
+    <message>
+        <source>Join this friend</source>
+        <translation>加入這位朋友</translation>
+    </message>
+    <message>
+        <source>Essential was not found in “%1”. Without it the game cannot reach your friend's world.</source>
+        <translation>「%1」裡沒有找到 Essential。沒有它，遊戲連不上朋友的世界。</translation>
+    </message>
+    <message>
+        <source>A Minecraft name has up to 16 letters, digits or underscores.</source>
+        <translation>Minecraft 名稱最多 16 個字元，只能用字母、數字和底線。</translation>
+    </message>
+    <message>
+        <source>There is no Minecraft player with this name.</source>
+        <translation>沒有叫這個名稱的 Minecraft 玩家。</translation>
+    </message>
+    <message>
+        <source>Too many questions in a short time. Try again in a minute.</source>
+        <translation>查詢太頻繁了，請過一分鐘再試。</translation>
+    </message>
+    <message>
+        <source>Mojang could not be reached. Check your connection and try again.</source>
+        <translation>連接不上 Mojang，請檢查網路後再試。</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>正在檢查…</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>尋找</translation>
+    </message>
+    <message>
+        <source>Album</source>
+        <translation>相簿</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>今天</translation>
+    </message>
+    <message>
+        <source>All instances</source>
+        <translation>所有實例</translation>
+    </message>
+    <message>
+        <source>No screenshots yet</source>
+        <translation>還沒有截圖</translation>
+    </message>
+    <message>
+        <source>Press F2 in the game. What you take in any instance appears here.</source>
+        <translation>在遊戲裡按 F2 截圖。每個實例的截圖都會顯示在這裡。</translation>
+    </message>
+    <message>
+        <source>Use as card picture</source>
+        <translation>設為卡片圖片</translation>
+    </message>
+    <message>
+        <source>Move to Recycle Bin</source>
+        <translation>移到資源回收筒</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>上一張</translation>
+    </message>
+    <message>
+        <source>Not possible</source>
+        <translation>沒有成功</translation>
+    </message>
+    <message>
+        <source>The picture could not be moved to the Recycle Bin.</source>
+        <translation>圖片無法移到資源回收筒。</translation>
+    </message>
+    <message>
+        <source>“%1” has this picture on its card now.</source>
+        <translation>「%1」的卡片已經換上這張圖片。</translation>
+    </message>
+    <message>
+        <source>Copied. Paste it into a chat or a document.</source>
+        <translation>已複製，可以貼到聊天或文件裡。</translation>
+    </message>
+    <message>
+        <source>The picture could not be read.</source>
+        <translation>圖片無法讀取。</translation>
+    </message>
+    <message>
+        <source>Show the album</source>
+        <translation>顯示相簿</translation>
+    </message>
+    <message>
+        <source>Screenshots of all instances</source>
+        <translation>所有實例的截圖</translation>
+    </message>
+    <message>
+        <source>Recently played</source>
+        <translation>最近玩過</translation>
+    </message>
+    <message>
+        <source>Play from the taskbar</source>
+        <translation>從工作列開始玩</translation>
+    </message>
+    <message>
+        <source>Right-click the launcher on the taskbar to start what you pinned to the Launch page or played last. Anyone who uses this computer can see that list.</source>
+        <translation>在工作列上按右鍵點啟動器圖示，就能直接啟動固定到啟動頁的內容或最近玩過的實例。使用這台電腦的人都能看到這個清單。</translation>
+    </message>
+    <message>
+        <source>It is about %1 (%2).</source>
+        <translation>出問題的是 %1（%2）。</translation>
+    </message>
+    <message>
+        <source>%1 probably crashed the game</source>
+        <translation>很可能是 %1 導致了當機</translation>
+    </message>
+    <message>
+        <source>The game says that this mod failed to start: %1</source>
+        <translation>遊戲提示這個模組啟動失敗：%1</translation>
+    </message>
+    <message>
+        <source>The error happened in this mod's code: %1</source>
+        <translation>錯誤發生在這個模組的程式碼裡：%1</translation>
+    </message>
+    <message>
+        <source>The game was busy with something from this mod: %1</source>
+        <translation>當機時，遊戲正在處理這個模組的內容：%1</translation>
+    </message>
+    <message>
+        <source>At that moment it was handling “%1”.</source>
+        <translation>當時正在處理「%1」。</translation>
+    </message>
+    <message>
+        <source>It called something that is not there. That usually means that it does not fit the version of the game or of another mod: updating it often helps.</source>
+        <translation>它呼叫了不存在的內容，通常表示它和遊戲或其他模組的版本不符，更新它往往就能解決。</translation>
+    </message>
+    <message>
+        <source>Also involved: %1</source>
+        <translation>也有關聯：%1</translation>
+    </message>
+    <message>
+        <source>Another program stopped the game</source>
+        <translation>另一個程式導致遊戲當機</translation>
+    </message>
+    <message>
+        <source>The crash happened in %1, which had put itself into the game. Close it, or switch off its display over games, and start again.</source>
+        <translation>當機發生在 %1 裡，它把自己加進了遊戲。請關掉它，或關閉它在遊戲上的顯示，然後重新啟動。</translation>
+    </message>
+    <message>
+        <source>The disk is full</source>
+        <translation>磁碟已滿</translation>
+    </message>
+    <message>
+        <source>The game could not write its files. Free some space on the disk of this instance and start again.</source>
+        <translation>遊戲無法寫入檔案。請在這個實例所在的磁碟上騰出一些空間，再重新啟動。</translation>
+    </message>
+    <message>
+        <source>Without %1 it crashes as well.</source>
+        <translation>停用 %1 之後仍然當機。</translation>
+    </message>
+    <message>
+        <source>Enable %1 again</source>
+        <translation>重新啟用 %1</translation>
+    </message>
+    <message>
+        <source>Enable them again</source>
+        <translation>重新啟用它們</translation>
+    </message>
 </context>
 </TS>

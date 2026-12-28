@@ -4795,5 +4795,973 @@
         <source>The files for Minecraft %1 could not be found, so no copy was made. Check the connection and try again.</source>
         <translation>Файлы для Minecraft %1 не найдены, поэтому копия не создана. Проверьте соединение и повторите попытку.</translation>
     </message>
+    <message>
+        <source> h</source>
+        <translation> ч</translation>
+    </message>
+    <message>
+        <source> run</source>
+        <translation> запуск</translation>
+    </message>
+    <message>
+        <source>Clear the play history?</source>
+        <translation>Очистить историю игр?</translation>
+    </message>
+    <message>
+        <source>The days, the sessions and the ranking go and cannot be brought back. The total time on each card stays.</source>
+        <translation>Дни, сеансы и рейтинг будут удалены без возможности восстановления. Общее время на карточках останется.</translation>
+    </message>
+    <message>
+        <source>Played: </source>
+        <translation>Сыграно: </translation>
+    </message>
+    <message>
+        <source>Touch and controllers</source>
+        <translation>Сенсор и геймпады</translation>
+    </message>
+    <message>
+        <source>Use a game controller</source>
+        <translation>Использовать геймпад</translation>
+    </message>
+    <message>
+        <source>%1 is not known as a controller</source>
+        <translation>%1 не распознан как геймпад</translation>
+    </message>
+    <message>
+        <source>None connected</source>
+        <translation>Не подключён</translation>
+    </message>
+    <message>
+        <source>Swap confirm and back</source>
+        <translation>Поменять «подтвердить» и «назад»</translation>
+    </message>
+    <message>
+        <source>Show what the buttons do</source>
+        <translation>Показывать подсказки по кнопкам</translation>
+    </message>
+    <message>
+        <source>Buttons and gestures</source>
+        <translation>Кнопки и жесты</translation>
+    </message>
+    <message>
+        <source>Controller</source>
+        <translation>Геймпад</translation>
+    </message>
+    <message>
+        <source>Touch</source>
+        <translation>Сенсорный экран</translation>
+    </message>
+    <message>
+        <source>Confirm; on a card, launch</source>
+        <translation>Подтвердить; на карточке — запуск</translation>
+    </message>
+    <message>
+        <source>What else the item can do</source>
+        <translation>Другие действия элемента</translation>
+    </message>
+    <message>
+        <source>Menu of the item</source>
+        <translation>Меню элемента</translation>
+    </message>
+    <message>
+        <source>Other page</source>
+        <translation>Другая страница</translation>
+    </message>
+    <message>
+        <source>Other section or tab; zoom the canvas</source>
+        <translation>Другой раздел или вкладка; масштаб холста</translation>
+    </message>
+    <message>
+        <source>Press: to the launch bar and back</source>
+        <translation>Нажать: к панели запуска и обратно</translation>
+    </message>
+    <message>
+        <source>Scroll; move the canvas</source>
+        <translation>Прокрутка; перемещение холста</translation>
+    </message>
+    <message>
+        <source>Hold a card or an instance: its menu. Keep the finger down and slide to choose.</source>
+        <translation>Удерживайте карточку или сборку: меню. Не отрывая пальца, ведите к нужному пункту.</translation>
+    </message>
+    <message>
+        <source>Hold a download: select it. Slide on to select more.</source>
+        <translation>Удерживайте загрузку: она будет выбрана. Ведите дальше, чтобы выбрать ещё.</translation>
+    </message>
+    <message>
+        <source>Swipe in from the left edge: back, or the sidebar.</source>
+        <translation>Проведите от левого края: назад или боковая панель.</translation>
+    </message>
+    <message>
+        <source>Pull a window down to close it.</source>
+        <translation>Потяните окно вниз, чтобы закрыть.</translation>
+    </message>
+    <message>
+        <source>Pull a list down to load it again.</source>
+        <translation>Потяните список вниз, чтобы обновить.</translation>
+    </message>
+    <message>
+        <source>Two fingers: move and zoom the canvas.</source>
+        <translation>Два пальца: перемещение и масштаб холста.</translation>
+    </message>
+    <message>
+        <source>Tap the top edge: to the beginning of the page.</source>
+        <translation>Коснитесь верхнего края: к началу страницы.</translation>
+    </message>
+    <message>
+        <source>Tap the window buttons once to enlarge them.</source>
+        <translation>Коснитесь кнопок окна один раз, чтобы увеличить их.</translation>
+    </message>
+    <message>
+        <source>If one press counts twice, Steam is turning the controller into a mouse as well: switch that off in Steam’s desktop layout.</source>
+        <translation>Если одно нажатие срабатывает дважды, Steam также превращает геймпад в мышь: отключите это в раскладке рабочего стола Steam.</translation>
+    </message>
+    <message>
+        <source>Play Time</source>
+        <translation>Время игры</translation>
+    </message>
+    <message>
+        <source>Play Time…</source>
+        <translation>Время игры…</translation>
+    </message>
+    <message>
+        <source>Statistics</source>
+        <translation>Статистика</translation>
+    </message>
+    <message>
+        <source>Record play time</source>
+        <translation>Записывать время игры</translation>
+    </message>
+    <message>
+        <source>Play history</source>
+        <translation>История игр</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>Очистить…</translation>
+    </message>
+    <message>
+        <source>Kept on this computer only, never sent anywhere. Switched off, nothing more is recorded; what there is stays until you clear it.</source>
+        <translation>Хранится только на этом компьютере и никуда не отправляется. Если выключить, новое не записывается, а имеющееся остаётся, пока вы его не очистите.</translation>
+    </message>
+    <message>
+        <source>Week</source>
+        <translation>Неделя</translation>
+    </message>
+    <message>
+        <source>Month</source>
+        <translation>Месяц</translation>
+    </message>
+    <message>
+        <source>Year</source>
+        <translation>Год</translation>
+    </message>
+    <message>
+        <source>under 1 min</source>
+        <translation>меньше 1 мин</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 мин</translation>
+    </message>
+    <message>
+        <source>%1 h</source>
+        <translation>%1 ч</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1 ч %2 мин</translation>
+    </message>
+    <message>
+        <source>Tap the bar again for all of them</source>
+        <translation>Нажмите столбец ещё раз, чтобы увидеть все</translation>
+    </message>
+    <message>
+        <source>%1% more than the one before</source>
+        <translation>на %1% больше, чем раньше</translation>
+    </message>
+    <message>
+        <source>%1% less than the one before</source>
+        <translation>на %1% меньше, чем раньше</translation>
+    </message>
+    <message>
+        <source>%1 a day on average</source>
+        <translation>в среднем %1 в день</translation>
+    </message>
+    <message>
+        <source>Earlier</source>
+        <translation>Раньше</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Позже</translation>
+    </message>
+    <message>
+        <source>avg.</source>
+        <translation>сред.</translation>
+    </message>
+    <message>
+        <source>Nothing was played here.</source>
+        <translation>В это время ничего не запускалось.</translation>
+    </message>
+    <message>
+        <source>Nothing recorded yet. It begins with the next game you start.</source>
+        <translation>Пока нет записей. Запись начнётся со следующего запуска игры.</translation>
+    </message>
+    <message>
+        <source>Recording is switched off in Settings › Launch.</source>
+        <translation>Запись отключена в «Настройки › Запуск».</translation>
+    </message>
+    <message>
+        <source>Times played</source>
+        <translation>Запусков</translation>
+    </message>
+    <message>
+        <source>Longest session</source>
+        <translation>Самый долгий сеанс</translation>
+    </message>
+    <message>
+        <source>Days played</source>
+        <translation>Дней с игрой</translation>
+    </message>
+    <message>
+        <source>Most played</source>
+        <translation>Чаще всего</translation>
+    </message>
+    <message>
+        <source>deleted</source>
+        <translation>удалено</translation>
+    </message>
+    <message>
+        <source>%1×</source>
+        <translation>%1×</translation>
+    </message>
+    <message>
+        <source>Kept on this computer only.</source>
+        <translation>Хранится только на этом компьютере.</translation>
+    </message>
+    <message>
+        <source>Recorded since %1.</source>
+        <translation>Записывается с %1.</translation>
+    </message>
+    <message>
+        <source>Done. Other players see it the next time they meet you.</source>
+        <translation>Готово. Другие игроки увидят его при следующей встрече.</translation>
+    </message>
+    <message>
+        <source>Choose skins</source>
+        <translation>Выберите скины</translation>
+    </message>
+    <message>
+        <source>Skins (*.png)</source>
+        <translation>Скины (*.png)</translation>
+    </message>
+    <message>
+        <source>No skins yet. Import one, or drop a PNG file here.</source>
+        <translation>Скинов пока нет. Импортируйте или перетащите сюда файл PNG.</translation>
+    </message>
+    <message>
+        <source>Wide arms</source>
+        <translation>Классический</translation>
+    </message>
+    <message>
+        <source>Slim arms</source>
+        <translation>Тонкий</translation>
+    </message>
+    <message>
+        <source>No cape</source>
+        <translation>Без плаща</translation>
+    </message>
+    <message>
+        <source>Skins</source>
+        <translation>Скины</translation>
+    </message>
+    <message>
+        <source>Skins…</source>
+        <translation>Скины…</translation>
+    </message>
+    <message>
+        <source>Skins are PNG pictures of 64 × 64 pixels. Drop one here.</source>
+        <translation>Скин — это картинка PNG 64 × 64 пикселя. Перетащите её сюда.</translation>
+    </message>
+    <message>
+        <source>You can collect and look at skins here. To wear one, sign in with a Microsoft account: an offline profile has no skin of its own.</source>
+        <translation>Здесь можно собирать и рассматривать скины. Чтобы надеть, войдите в учётную запись Microsoft: у автономного профиля нет своего скина.</translation>
+    </message>
+    <message>
+        <source>Default skin…</source>
+        <translation>Стандартный скин…</translation>
+    </message>
+    <message>
+        <source>Sign in…</source>
+        <translation>Войти…</translation>
+    </message>
+    <message>
+        <source>Putting it on…</source>
+        <translation>Надеваем…</translation>
+    </message>
+    <message>
+        <source>Wear</source>
+        <translation>Надеть</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Переименовать…</translation>
+    </message>
+    <message>
+        <source>Delete this skin?</source>
+        <translation>Удалить этот скин?</translation>
+    </message>
+    <message>
+        <source>“%1” goes to the Recycle Bin.</source>
+        <translation>«%1» попадёт в корзину.</translation>
+    </message>
+    <message>
+        <source>Back to the default skin?</source>
+        <translation>Вернуть стандартный скин?</translation>
+    </message>
+    <message>
+        <source>Mojang’s own skin for your account is worn again. Your skins here stay.</source>
+        <translation>Снова будет надет стандартный скин Mojang для вашей учётной записи. Ваши скины здесь останутся.</translation>
+    </message>
+    <message>
+        <source>Use default</source>
+        <translation>Вернуть</translation>
+    </message>
+    <message>
+        <source>Rename skin</source>
+        <translation>Переименовать скин</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Переименовать</translation>
+    </message>
+    <message>
+        <source>Adjust</source>
+        <translation>Изменить</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Ввод</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Ещё</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>Меню</translation>
+    </message>
+    <message>
+        <source>The file cannot be read.</source>
+        <translation>Не удаётся прочитать файл.</translation>
+    </message>
+    <message>
+        <source>This is not a skin: a skin is a PNG picture of 64 × 64 or 64 × 32 pixels.</source>
+        <translation>Это не скин: скин — картинка PNG 64 × 64 или 64 × 32 пикселя.</translation>
+    </message>
+    <message>
+        <source>The picture is damaged.</source>
+        <translation>Картинка повреждена.</translation>
+    </message>
+    <message>
+        <source>The file could not be copied.</source>
+        <translation>Не удалось скопировать файл.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Введите имя.</translation>
+    </message>
+    <message>
+        <source>There is a skin of this name already.</source>
+        <translation>Скин с таким именем уже есть.</translation>
+    </message>
+    <message>
+        <source>The file could not be renamed.</source>
+        <translation>Не удалось переименовать файл.</translation>
+    </message>
+    <message>
+        <source>This skin is worn at the moment. Put on another one first.</source>
+        <translation>Этот скин сейчас надет. Сначала наденьте другой.</translation>
+    </message>
+    <message>
+        <source>The file could not be moved to the Recycle Bin.</source>
+        <translation>Не удалось переместить файл в корзину.</translation>
+    </message>
+    <message>
+        <source>The sign-in has expired. Sign in again under Accounts.</source>
+        <translation>Срок входа истёк. Войдите снова в разделе «Аккаунты».</translation>
+    </message>
+    <message>
+        <source>Mojang cannot be reached. Check the connection and try again.</source>
+        <translation>Не удаётся связаться с Mojang. Проверьте подключение и повторите.</translation>
+    </message>
+    <message>
+        <source>Mojang allows only a few changes at a time. Wait a minute and try again.</source>
+        <translation>Mojang разрешает лишь несколько изменений подряд. Подождите минуту и повторите.</translation>
+    </message>
+    <message>
+        <source>Mojang does not accept this picture.</source>
+        <translation>Mojang не принимает эту картинку.</translation>
+    </message>
+    <message>
+        <source>Mojang’s server has a problem at the moment. Try again later.</source>
+        <translation>На сервере Mojang сейчас неполадки. Попробуйте позже.</translation>
+    </message>
+    <message>
+        <source>The skin could not be changed (%1).</source>
+        <translation>Не удалось сменить скин (%1).</translation>
+    </message>
+    <message>
+        <source>A new version is here</source>
+        <translation>Вышла новая версия</translation>
+    </message>
+    <message>
+        <source>Vitra Launcher %1 can be installed. You have %2.</source>
+        <translation>Можно установить Vitra Launcher %1. Сейчас у вас %2.</translation>
+    </message>
+    <message>
+        <source>Skip this version</source>
+        <translation>Пропустить эту версию</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Не сейчас</translation>
+    </message>
+    <message>
+        <source>Update and restart</source>
+        <translation>Обновить и перезапустить</translation>
+    </message>
+    <message>
+        <source>The skin is on, but the cape could not be changed.</source>
+        <translation>Скин надет, но сменить плащ не удалось.</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Страница</translation>
+    </message>
+    <message>
+        <source>Section</source>
+        <translation>Раздел</translation>
+    </message>
+    <message>
+        <source>Tab</source>
+        <translation>Вкладка</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Категория</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Масштаб</translation>
+    </message>
+    <message>
+        <source>Turn</source>
+        <translation>Повернуть</translation>
+    </message>
+    <message>
+        <source>Earlier, later</source>
+        <translation>Раньше, позже</translation>
+    </message>
+    <message>
+        <source>Capes</source>
+        <translation>Плащи</translation>
+    </message>
+    <message>
+        <source>Adding %1</source>
+        <translation>Добавление %1</translation>
+    </message>
+    <message>
+        <source>Download and start</source>
+        <translation>Скачать и запустить</translation>
+    </message>
+    <message>
+        <source>Start without it</source>
+        <translation>Запустить без него</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <source>The controller may not work in the game</source>
+        <translation>Геймпад может не работать в игре</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”. Looking for one that fits…</source>
+        <translation>В «%1» нет мода для геймпада. Идёт поиск подходящего…</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”. %2 fits this version and can be added now, with what it requires.</source>
+        <translation>В «%1» нет мода для геймпада. %2 подходит к этой версии, его можно добавить сейчас вместе с нужными ему модами.</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”, and none was found for this version. A program that turns the controller into keys and a mouse, like Steam Input, still works.</source>
+        <translation>В «%1» нет мода для геймпада, и для этой версии он не найден. Программы, превращающие геймпад в клавиатуру и мышь, например Steam Input, всё равно работают.</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”, and the download sites cannot be reached right now.</source>
+        <translation>В «%1» нет мода для геймпада, а сайты загрузки сейчас недоступны.</translation>
+    </message>
+    <message>
+        <source>“%1” has no mod loader, so it cannot take a controller mod. A loader can be added under Edit › Version.</source>
+        <translation>В «%1» нет загрузчика модов, поэтому мод для геймпада не добавить. Загрузчик можно добавить в «Правка › Версия».</translation>
+    </message>
+    <message>
+        <source>Started without it, this instance does not ask again.</source>
+        <translation>После запуска без него эта сборка больше не спросит.</translation>
+    </message>
+    <message>
+        <source>Look for a controller mod before the game starts</source>
+        <translation>Проверять мод для геймпада перед запуском игры</translation>
+    </message>
+    <message>
+        <source>Sign in to play online</source>
+        <translation>Войдите, чтобы играть онлайн</translation>
+    </message>
+    <message>
+        <source>Accounts…</source>
+        <translation>Учётные записи…</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>Не найдено</translation>
+    </message>
+    <message>
+        <source>Pinned</source>
+        <translation>Закреплённые</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>Закрепить</translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>Открепить</translation>
+    </message>
+    <message>
+        <source>Pin a World or Server…</source>
+        <translation>Закрепить мир или сервер…</translation>
+    </message>
+    <message>
+        <source>Pin to the Launch page</source>
+        <translation>Закрепить на странице запуска</translation>
+    </message>
+    <message>
+        <source>Double-click a pinned card to start “%1” and go straight in.</source>
+        <translation>Дважды щёлкните закреплённую карточку, чтобы запустить «%1» и сразу войти.</translation>
+    </message>
+    <message>
+        <source>This instance has no worlds or servers yet. They appear here once they are in the game.</source>
+        <translation>В этой сборке пока нет миров и серверов. Они появятся здесь, когда будут в игре.</translation>
+    </message>
+    <message>
+        <source>Play this world</source>
+        <translation>Играть в этом мире</translation>
+    </message>
+    <message>
+        <source>Join this server</source>
+        <translation>Зайти на этот сервер</translation>
+    </message>
+    <message>
+        <source>Open the instance only</source>
+        <translation>Запустить только сборку</translation>
+    </message>
+    <message>
+        <source>Show in the instance's worlds</source>
+        <translation>Показать среди миров сборки</translation>
+    </message>
+    <message>
+        <source>Show in the instance's servers</source>
+        <translation>Показать среди серверов сборки</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>Копировать адрес</translation>
+    </message>
+    <message>
+        <source>This world is no longer in “%1”.</source>
+        <translation>Этого мира больше нет в «%1».</translation>
+    </message>
+    <message>
+        <source>Minecraft %1 cannot open a world by itself. Choose it under Singleplayer.</source>
+        <translation>Minecraft %1 не умеет открывать мир сам. Выберите его в «Одиночной игре».</translation>
+    </message>
+    <message>
+        <source>Just now</source>
+        <translation>Только что</translation>
+    </message>
+    <message>
+        <source>%1 min ago</source>
+        <translation>%1 мин назад</translation>
+    </message>
+    <message>
+        <source>%1 h ago</source>
+        <translation>%1 ч назад</translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <translation>Вчера</translation>
+    </message>
+    <message>
+        <source>%1 days ago</source>
+        <translation>%1 дн. назад</translation>
+    </message>
+    <message>
+        <source>Survival</source>
+        <translation>Выживание</translation>
+    </message>
+    <message>
+        <source>Creative</source>
+        <translation>Творчество</translation>
+    </message>
+    <message>
+        <source>Spectator</source>
+        <translation>Наблюдение</translation>
+    </message>
+    <message>
+        <source>Share as a file</source>
+        <translation>Поделиться файлом</translation>
+    </message>
+    <message>
+        <source>Ready to send</source>
+        <translation>Готово к отправке</translation>
+    </message>
+    <message>
+        <source>Send the file to your friend. Dropped on their Vitra, it creates the same instance.</source>
+        <translation>Отправьте файл другу. Если перетащить его в Vitra, появится такая же сборка.</translation>
+    </message>
+    <message>
+        <source>A small file for a friend who is somewhere else. Their launcher downloads the same game, mod loader and files by itself.</source>
+        <translation>Небольшой файл для друга, который далеко. Его лаунчер сам скачает ту же игру, загрузчик модов и файлы.</translation>
+    </message>
+    <message>
+        <source>%1 to download</source>
+        <translation>К загрузке: %1</translation>
+    </message>
+    <message>
+        <source>%1 missing</source>
+        <translation>Не хватает: %1</translation>
+    </message>
+    <message>
+        <source>Send these files along</source>
+        <translation>Отправьте и эти файлы</translation>
+    </message>
+    <message>
+        <source>They cannot be downloaded automatically. The list only names them.</source>
+        <translation>Их нельзя скачать автоматически. В списке есть только их названия.</translation>
+    </message>
+    <message>
+        <source>Save…</source>
+        <translation>Сохранить…</translation>
+    </message>
+    <message>
+        <source>Save instance list</source>
+        <translation>Сохранить список сборки</translation>
+    </message>
+    <message>
+        <source>Instance lists (*.vitra-instance.json)</source>
+        <translation>Списки сборок (*.vitra-instance.json)</translation>
+    </message>
+    <message>
+        <source>New instance from a list</source>
+        <translation>Новая сборка по списку</translation>
+    </message>
+    <message>
+        <source>Sync from a list</source>
+        <translation>Синхронизировать по списку</translation>
+    </message>
+    <message>
+        <source>Sync from a list…</source>
+        <translation>Синхронизировать по списку…</translation>
+    </message>
+    <message>
+        <source>Instance list for a friend…</source>
+        <translation>Список сборки для друга…</translation>
+    </message>
+    <message>
+        <source>%1 files cannot be downloaded automatically</source>
+        <translation>Не скачиваются автоматически: %1</translation>
+    </message>
+    <message>
+        <source>Ask your friend for them, or download them from the website, then drop them here. Mods run as programs on this computer: take them only from someone you trust.</source>
+        <translation>Попросите их у друга или скачайте с сайта, затем перетащите сюда. Моды работают на этом компьютере как программы: берите их только у тех, кому доверяете.</translation>
+    </message>
+    <message>
+        <source>Website</source>
+        <translation>Сайт</translation>
+    </message>
+    <message>
+        <source>Choose files…</source>
+        <translation>Выбрать файлы…</translation>
+    </message>
+    <message>
+        <source>Create Instance</source>
+        <translation>Создать сборку</translation>
+    </message>
+    <message>
+        <source>Mods and packs (*.jar *.zip *.litemod)</source>
+        <translation>Моды и наборы (*.jar *.zip *.litemod)</translation>
+    </message>
+    <message>
+        <source>Import from file</source>
+        <translation>Импорт из файла</translation>
+    </message>
+    <message>
+        <source>Import from file…</source>
+        <translation>Импорт из файла…</translation>
+    </message>
+    <message>
+        <source>Modpacks and instance lists (*.mrpack *.zip *.json)</source>
+        <translation>Модпаки и списки сборок (*.mrpack *.zip *.json)</translation>
+    </message>
+    <message>
+        <source>Drop a modpack or an instance list to create an instance</source>
+        <translation>Перетащите модпак или список, чтобы создать сборку</translation>
+    </message>
+    <message>
+        <source>This is neither a modpack (.mrpack, .zip) nor an instance list.</source>
+        <translation>Это не модпак (.mrpack, .zip) и не список сборки.</translation>
+    </message>
+    <message>
+        <source>This file is not an instance list, or it is damaged.</source>
+        <translation>Этот файл не является списком сборки или повреждён.</translation>
+    </message>
+    <message>
+        <source>This list was made by a newer version of the launcher. Update the launcher to open it.</source>
+        <translation>Этот список создан более новой версией лаунчера. Обновите лаунчер, чтобы открыть его.</translation>
+    </message>
+    <message>
+        <source>An instance list of Vitra Launcher. Drop this file on the launcher and it creates the same instance.</source>
+        <translation>Список сборки Vitra Launcher. Перетащите этот файл в лаунчер, и появится такая же сборка.</translation>
+    </message>
+    <message>
+        <source>%1 files to download</source>
+        <translation>Файлов к загрузке: %1</translation>
+    </message>
+    <message>
+        <source>Not available for download: %1</source>
+        <translation>Недоступно для загрузки: %1</translation>
+    </message>
+    <message>
+        <source>The list could not be saved there.</source>
+        <translation>Не удалось сохранить список в этом месте.</translation>
+    </message>
+    <message>
+        <source>Not one of the missing files, or another version: %1</source>
+        <translation>Это не недостающий файл или другая версия: %1</translation>
+    </message>
+    <message>
+        <source>Still missing: %1. When you have them, add them in the instance's editor.</source>
+        <translation>Всё ещё не хватает: %1. Когда получите их, добавьте в редакторе сборки.</translation>
+    </message>
+    <message>
+        <source>Pin a friend's world</source>
+        <translation>Закрепить мир друга</translation>
+    </message>
+    <message>
+        <source>A friend's world…</source>
+        <translation>Мир друга…</translation>
+    </message>
+    <message>
+        <source>Friends</source>
+        <translation>Друзья</translation>
+    </message>
+    <message>
+        <source>Name on the card</source>
+        <translation>Имя на карточке</translation>
+    </message>
+    <message>
+        <source>Double-click the card to start “%1” and join the world your friend is hosting. This uses the Essential mod, which both of you need.</source>
+        <translation>Дважды щёлкните карточку, чтобы запустить «%1» и войти в мир, который открыл друг. Для этого у вас обоих должен быть мод Essential.</translation>
+    </message>
+    <message>
+        <source>Your friend's Minecraft name</source>
+        <translation>Имя друга в Minecraft</translation>
+    </message>
+    <message>
+        <source>Someone else</source>
+        <translation>Другой игрок</translation>
+    </message>
+    <message>
+        <source>Essential in this instance</source>
+        <translation>Essential в этой сборке</translation>
+    </message>
+    <message>
+        <source>Not possible without a mod loader. Add one under Edit › Version.</source>
+        <translation>Невозможно без загрузчика модов. Добавьте его в «Изменить › Версия».</translation>
+    </message>
+    <message>
+        <source>Not installed yet</source>
+        <translation>Ещё не установлен</translation>
+    </message>
+    <message>
+        <source>You get in while your friend hosts a world with Essential that they have added you to, and your game version and mods match theirs. The launcher cannot see whether they are hosting.</source>
+        <translation>Войти можно, пока друг держит открытым через Essential мир, в который он вас добавил, и если у вас совпадают версия игры и моды. Лаунчер не видит, открыт ли мир.</translation>
+    </message>
+    <message>
+        <source>Join this friend</source>
+        <translation>Присоединиться к другу</translation>
+    </message>
+    <message>
+        <source>Essential was not found in “%1”. Without it the game cannot reach your friend's world.</source>
+        <translation>В «%1» не найден Essential. Без него игра не подключится к миру друга.</translation>
+    </message>
+    <message>
+        <source>A Minecraft name has up to 16 letters, digits or underscores.</source>
+        <translation>Имя в Minecraft — до 16 латинских букв, цифр или подчёркиваний.</translation>
+    </message>
+    <message>
+        <source>There is no Minecraft player with this name.</source>
+        <translation>Игрока Minecraft с таким именем нет.</translation>
+    </message>
+    <message>
+        <source>Too many questions in a short time. Try again in a minute.</source>
+        <translation>Слишком много запросов. Повторите через минуту.</translation>
+    </message>
+    <message>
+        <source>Mojang could not be reached. Check your connection and try again.</source>
+        <translation>Не удалось связаться с Mojang. Проверьте подключение и повторите попытку.</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Проверка…</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>Найти</translation>
+    </message>
+    <message>
+        <source>Album</source>
+        <translation>Альбом</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>Сегодня</translation>
+    </message>
+    <message>
+        <source>All instances</source>
+        <translation>Все сборки</translation>
+    </message>
+    <message>
+        <source>No screenshots yet</source>
+        <translation>Снимков экрана пока нет</translation>
+    </message>
+    <message>
+        <source>Press F2 in the game. What you take in any instance appears here.</source>
+        <translation>Нажмите F2 в игре. Снимки из любой сборки появятся здесь.</translation>
+    </message>
+    <message>
+        <source>Use as card picture</source>
+        <translation>Сделать картинкой карточки</translation>
+    </message>
+    <message>
+        <source>Move to Recycle Bin</source>
+        <translation>Переместить в корзину</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Not possible</source>
+        <translation>Не удалось</translation>
+    </message>
+    <message>
+        <source>The picture could not be moved to the Recycle Bin.</source>
+        <translation>Не удалось переместить снимок в корзину.</translation>
+    </message>
+    <message>
+        <source>“%1” has this picture on its card now.</source>
+        <translation>Теперь этот снимок на карточке «%1».</translation>
+    </message>
+    <message>
+        <source>Copied. Paste it into a chat or a document.</source>
+        <translation>Скопировано. Вставьте в чат или документ.</translation>
+    </message>
+    <message>
+        <source>The picture could not be read.</source>
+        <translation>Не удалось прочитать снимок.</translation>
+    </message>
+    <message>
+        <source>Show the album</source>
+        <translation>Показывать альбом</translation>
+    </message>
+    <message>
+        <source>Screenshots of all instances</source>
+        <translation>Снимки всех сборок</translation>
+    </message>
+    <message>
+        <source>Recently played</source>
+        <translation>Недавние игры</translation>
+    </message>
+    <message>
+        <source>Play from the taskbar</source>
+        <translation>Запуск с панели задач</translation>
+    </message>
+    <message>
+        <source>Right-click the launcher on the taskbar to start what you pinned to the Launch page or played last. Anyone who uses this computer can see that list.</source>
+        <translation>Щёлкните лаунчер на панели задач правой кнопкой, чтобы запустить закреплённое или то, во что играли последним. Этот список видят все, кто пользуется компьютером.</translation>
+    </message>
+    <message>
+        <source>It is about %1 (%2).</source>
+        <translation>Дело в моде %1 (%2).</translation>
+    </message>
+    <message>
+        <source>%1 probably crashed the game</source>
+        <translation>Вероятно, игру уронил %1</translation>
+    </message>
+    <message>
+        <source>The game says that this mod failed to start: %1</source>
+        <translation>Игра сообщает, что этот мод не запустился: %1</translation>
+    </message>
+    <message>
+        <source>The error happened in this mod's code: %1</source>
+        <translation>Ошибка произошла в коде этого мода: %1</translation>
+    </message>
+    <message>
+        <source>The game was busy with something from this mod: %1</source>
+        <translation>В этот момент игра обрабатывала что-то из этого мода: %1</translation>
+    </message>
+    <message>
+        <source>At that moment it was handling “%1”.</source>
+        <translation>В тот момент обрабатывался «%1».</translation>
+    </message>
+    <message>
+        <source>It called something that is not there. That usually means that it does not fit the version of the game or of another mod: updating it often helps.</source>
+        <translation>Он обратился к тому, чего нет. Обычно это значит, что он не подходит к версии игры или другого мода: часто помогает обновление.</translation>
+    </message>
+    <message>
+        <source>Also involved: %1</source>
+        <translation>Также замешаны: %1</translation>
+    </message>
+    <message>
+        <source>Another program stopped the game</source>
+        <translation>Игру остановила другая программа</translation>
+    </message>
+    <message>
+        <source>The crash happened in %1, which had put itself into the game. Close it, or switch off its display over games, and start again.</source>
+        <translation>Сбой произошёл в %1: эта программа встроилась в игру. Закройте её или отключите показ поверх игр и запустите снова.</translation>
+    </message>
+    <message>
+        <source>The disk is full</source>
+        <translation>Диск заполнен</translation>
+    </message>
+    <message>
+        <source>The game could not write its files. Free some space on the disk of this instance and start again.</source>
+        <translation>Игра не смогла записать файлы. Освободите место на диске этой сборки и запустите снова.</translation>
+    </message>
+    <message>
+        <source>Without %1 it crashes as well.</source>
+        <translation>Без %1 сбой повторяется.</translation>
+    </message>
+    <message>
+        <source>Enable %1 again</source>
+        <translation>Снова включить %1</translation>
+    </message>
+    <message>
+        <source>Enable them again</source>
+        <translation>Снова включить их</translation>
+    </message>
 </context>
 </TS>

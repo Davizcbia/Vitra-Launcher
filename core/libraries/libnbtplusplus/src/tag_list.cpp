@@ -21,6 +21,7 @@
 #include "nbt_tags.h"
 #include "io/stream_reader.h"
 #include "io/stream_writer.h"
+#include <algorithm>
 #include <istream>
 
 namespace nbt
@@ -103,7 +104,7 @@ void tag_list::read_payload(io::stream_reader& reader)
     if(lt != tag_type::End)
     {
         reset(lt);
-        tags.reserve(length);
+        tags.reserve(std::min(length, 1 << 16)); //Only what the file claims
 
         for(int32_t i = 0; i < length; ++i)
             tags.emplace_back(reader.read_payload(lt));

@@ -46,6 +46,11 @@ int main(int argc,char **argv) {
     assert(InstanceEditorFiles::changeServer(game+"/servers.dat","one.example",0,error));
     QStringList errors;assert(InstanceEditorFiles::servers(game+"/servers.dat",errors).size()==1);
     assert(InstanceEditorFiles::servers(game+"/servers.dat",errors)[0].toMap().value("address")=="two.example");
+    // A picture that is no text: that server without one, and the ones after it.
+    doc=InstanceEditorFiles::serverDocument(game+"/servers.dat");
+    doc->at("servers").as<nbt::tag_list>()[0].as<nbt::tag_compound>().put("icon",nbt::tag_int(7));
+    std::ostringstream odd;nbt::io::write_tag("",*doc,odd);write(game+"/servers.dat",QByteArray::fromStdString(odd.str()));errors.clear();
+    assert(InstanceEditorFiles::servers(game+"/servers.dat",errors).size()==1 && errors.isEmpty());
     write(game+"/servers.dat","corrupt servers file");
     assert(!InstanceEditorFiles::changeServer(game+"/servers.dat","three.example",-1,error));
     QFile file(game+"/servers.dat");assert(file.open(QIODevice::ReadOnly));assert(file.readAll()=="corrupt servers file");

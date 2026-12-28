@@ -32,7 +32,8 @@ SidebarControl {
             anchors.verticalCenter: parent.verticalCenter
             fallbackColor: appRoot.darkMode ? "#527FA0C4" : "#9ED5EBFC"
             Rectangle { anchors.fill: parent; anchors.margins: 3; radius: width / 2; visible: appRoot.customWindowChrome && !appRoot.darkMode; color: "#7D93A8" } // the default picture is white
-            Image { anchors.centerIn: parent; width: 29; height: 29; source: macWindowMetrics.defaultAccountAvatar; fillMode: Image.PreserveAspectFit }
+            Image { anchors.centerIn: parent; width: 29; height: 29; source: macWindowMetrics.defaultAccountAvatar; fillMode: Image.PreserveAspectFit; visible: !face.visible }
+            PlayerFace { id: face; anchors.margins: 3 }
         }
         Column {
             anchors.verticalCenter: parent.verticalCenter

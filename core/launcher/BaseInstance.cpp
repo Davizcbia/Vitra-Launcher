@@ -36,6 +36,7 @@
  */
 
 #include "BaseInstance.h"
+#include "PlayLog.h"
 
 #include <QDebug>
 #include <QDir>
@@ -82,6 +83,7 @@ BaseInstance::BaseInstance(SettingsObject* globalSettings, std::unique_ptr<Setti
         m_settings->reset("totalTimePlayed");
     }
     m_settings->registerSetting("lastTimePlayed", 0);
+    m_settings->registerSetting("launchCount", 0);
 
     m_settings->registerSetting("linkedInstances", "[]");
     m_settings->registerSetting("shortcuts", QString());
@@ -294,16 +296,19 @@ void BaseInstance::setRunning(bool running)
 
 void BaseInstance::setMinecraftRunning(bool running)
 {
-    if (!settings()->get("RecordGameTime").toBool()) {
-        return;
-    }
-
+    // Vitra: when it was last played orders the lists, also where the time is not recorded. The
+    // time itself is PlayLog's, which leaves out what the computer slept and a clock set back.
     if (running) {
-        m_timeStarted = QDateTime::currentDateTime();
-        setLastLaunch(m_timeStarted.toMSecsSinceEpoch());
+        setLastLaunch(QDateTime::currentMSecsSinceEpoch());
+        if (settings()->get("RecordGameTime").toBool()) {
+            settings()->set("launchCount", settings()->get("launchCount").toInt() + 1);
+            PlayLog::instance().begin(uuid(), name());
+        }
     } else {
-        QDateTime timeEnded = QDateTime::currentDateTime();
-        qint64 secondsPlayed = m_timeStarted.secsTo(timeEnded);
+        const qint64 secondsPlayed = PlayLog::instance().end(uuid());
+        if (secondsPlayed <= 0) {
+            return;
+        }
 
         qint64 current = settings()->get("totalTimePlayed").toLongLong();
         settings()->set("totalTimePlayed", current + secondsPlayed);
@@ -321,18 +326,13 @@ void BaseInstance::setMinecraftRunning(bool running)
 int64_t BaseInstance::totalTimePlayed() const
 {
     qint64 current = m_settings->get("totalTimePlayed").toLongLong();
-    if (m_isRunning) {
-        QDateTime timeNow = QDateTime::currentDateTime();
-        return current + m_timeStarted.secsTo(timeNow);
-    }
-    return current;
+    return m_isRunning ? current + PlayLog::instance().played(m_uuid) : current;
 }
 
 int64_t BaseInstance::lastTimePlayed() const
 {
     if (m_isRunning) {
-        QDateTime timeNow = QDateTime::currentDateTime();
-        return m_timeStarted.secsTo(timeNow);
+        return PlayLog::instance().played(m_uuid);
     }
     return m_settings->get("lastTimePlayed").toLongLong();
 }
@@ -346,6 +346,12 @@ void BaseInstance::resetTimePlayed()
 {
     settings()->reset("totalTimePlayed");
     settings()->reset("lastTimePlayed");
+    settings()->reset("launchCount");
+}
+
+int BaseInstance::launchCount() const
+{
+    return m_settings->get("launchCount").toInt();
 }
 
 QString BaseInstance::instanceType() const

@@ -171,8 +171,17 @@ QByteArray settingsForReport(const QByteArray& file)
     auto values = root.value(QStringLiteral("values")).toObject();
     if (values.isEmpty())
         return {};
-    for (const auto* name : { "Slideshow/folder", "Slideshow/current", "Slideshow/shown", "ProjectGlassPrototype091/backgroundImage", "ProjectGlassPrototype091/pictureTintOf", "ProjectGlassPrototype091/cardMetadataJson" })
+    for (const auto* name : { "Slideshow/folder", "Slideshow/current", "Slideshow/shown", "ProjectGlassPrototype091/backgroundImage", "ProjectGlassPrototype091/pictureTintOf", "ProjectGlassPrototype091/cardMetadataJson", "ProjectGlassPrototype091/launchPinsJson" })
         values.remove(QLatin1String(name));
+    // Places and sizes of pinned cards go by the world's folder or the server's address.
+    for (const auto* name : { "ProjectGlassPrototype091/freeRectsJson", "ProjectGlassPrototype091/customCardSizesJson" })
+        if (const auto cards = values.find(QLatin1String(name)); cards != values.end()) {
+            auto kept = QJsonDocument::fromJson(cards->toString().toUtf8()).object();
+            for (const QString& key : kept.keys())
+                if (key.startsWith(QLatin1String("pin:")))
+                    kept.remove(key);
+            *cards = QString::fromUtf8(QJsonDocument(kept).toJson(QJsonDocument::Compact));
+        }
     if (const auto files = values.find(QStringLiteral("Slideshow/files")); files != values.end())
         *files = QStringLiteral("<%1 files>").arg(files->toArray().size());
     root.insert(QStringLiteral("values"), withoutPaths(values));

@@ -541,7 +541,7 @@
     </message>
     <message>
         <source>Open</source>
-        <translation>열려 있는</translation>
+        <translation>열기</translation>
     </message>
     <message>
         <source>Remove</source>
@@ -4794,6 +4794,974 @@
     <message>
         <source>The files for Minecraft %1 could not be found, so no copy was made. Check the connection and try again.</source>
         <translation>Minecraft %1의 파일을 찾지 못해 복사본을 만들지 않았습니다. 연결을 확인하고 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source> h</source>
+        <translation> 시간</translation>
+    </message>
+    <message>
+        <source> run</source>
+        <translation> 회</translation>
+    </message>
+    <message>
+        <source>Clear the play history?</source>
+        <translation>플레이 기록을 지울까요?</translation>
+    </message>
+    <message>
+        <source>The days, the sessions and the ranking go and cannot be brought back. The total time on each card stays.</source>
+        <translation>날짜별·회차별 기록과 순위가 지워지며 되돌릴 수 없습니다. 카드의 총 시간은 남습니다.</translation>
+    </message>
+    <message>
+        <source>Played: </source>
+        <translation>플레이: </translation>
+    </message>
+    <message>
+        <source>Touch and controllers</source>
+        <translation>터치와 컨트롤러</translation>
+    </message>
+    <message>
+        <source>Use a game controller</source>
+        <translation>게임 컨트롤러 사용</translation>
+    </message>
+    <message>
+        <source>%1 is not known as a controller</source>
+        <translation>%1은(는) 알 수 없는 컨트롤러입니다</translation>
+    </message>
+    <message>
+        <source>None connected</source>
+        <translation>연결 안 됨</translation>
+    </message>
+    <message>
+        <source>Swap confirm and back</source>
+        <translation>확인과 뒤로 바꾸기</translation>
+    </message>
+    <message>
+        <source>Show what the buttons do</source>
+        <translation>버튼 안내 표시</translation>
+    </message>
+    <message>
+        <source>Buttons and gestures</source>
+        <translation>버튼과 제스처</translation>
+    </message>
+    <message>
+        <source>Controller</source>
+        <translation>컨트롤러</translation>
+    </message>
+    <message>
+        <source>Touch</source>
+        <translation>터치</translation>
+    </message>
+    <message>
+        <source>Confirm; on a card, launch</source>
+        <translation>확인, 카드에서는 실행</translation>
+    </message>
+    <message>
+        <source>What else the item can do</source>
+        <translation>항목의 다른 동작</translation>
+    </message>
+    <message>
+        <source>Menu of the item</source>
+        <translation>항목 메뉴</translation>
+    </message>
+    <message>
+        <source>Other page</source>
+        <translation>페이지 전환</translation>
+    </message>
+    <message>
+        <source>Other section or tab; zoom the canvas</source>
+        <translation>섹션이나 탭 전환, 캔버스 확대·축소</translation>
+    </message>
+    <message>
+        <source>Press: to the launch bar and back</source>
+        <translation>누르기: 실행 막대로 이동, 다시 누르면 돌아옴</translation>
+    </message>
+    <message>
+        <source>Scroll; move the canvas</source>
+        <translation>스크롤, 캔버스 이동</translation>
+    </message>
+    <message>
+        <source>Hold a card or an instance: its menu. Keep the finger down and slide to choose.</source>
+        <translation>카드나 인스턴스를 길게 누르기: 메뉴. 손을 떼지 않고 밀어서 선택합니다.</translation>
+    </message>
+    <message>
+        <source>Hold a download: select it. Slide on to select more.</source>
+        <translation>다운로드를 길게 누르기: 선택. 이어서 밀면 더 선택합니다.</translation>
+    </message>
+    <message>
+        <source>Swipe in from the left edge: back, or the sidebar.</source>
+        <translation>왼쪽 가장자리에서 밀기: 뒤로 또는 사이드바.</translation>
+    </message>
+    <message>
+        <source>Pull a window down to close it.</source>
+        <translation>창을 아래로 끌면 닫힙니다.</translation>
+    </message>
+    <message>
+        <source>Pull a list down to load it again.</source>
+        <translation>목록을 아래로 당기면 새로 고칩니다.</translation>
+    </message>
+    <message>
+        <source>Two fingers: move and zoom the canvas.</source>
+        <translation>두 손가락: 캔버스 이동과 확대·축소.</translation>
+    </message>
+    <message>
+        <source>Tap the top edge: to the beginning of the page.</source>
+        <translation>위쪽 가장자리 탭: 페이지 처음으로.</translation>
+    </message>
+    <message>
+        <source>Tap the window buttons once to enlarge them.</source>
+        <translation>창 버튼은 한 번 탭하면 커집니다.</translation>
+    </message>
+    <message>
+        <source>If one press counts twice, Steam is turning the controller into a mouse as well: switch that off in Steam’s desktop layout.</source>
+        <translation>한 번 눌러도 두 번 눌린다면 Steam이 컨트롤러를 마우스로도 쓰고 있는 것입니다. Steam의 데스크톱 레이아웃에서 끄세요.</translation>
+    </message>
+    <message>
+        <source>Play Time</source>
+        <translation>플레이 시간</translation>
+    </message>
+    <message>
+        <source>Play Time…</source>
+        <translation>플레이 시간…</translation>
+    </message>
+    <message>
+        <source>Statistics</source>
+        <translation>통계</translation>
+    </message>
+    <message>
+        <source>Record play time</source>
+        <translation>플레이 시간 기록</translation>
+    </message>
+    <message>
+        <source>Play history</source>
+        <translation>플레이 기록</translation>
+    </message>
+    <message>
+        <source>Clear…</source>
+        <translation>지우기…</translation>
+    </message>
+    <message>
+        <source>Kept on this computer only, never sent anywhere. Switched off, nothing more is recorded; what there is stays until you clear it.</source>
+        <translation>이 컴퓨터에만 저장되며 전송되지 않습니다. 끄면 더 이상 기록하지 않고, 이미 있는 기록은 지울 때까지 남습니다.</translation>
+    </message>
+    <message>
+        <source>Week</source>
+        <translation>주</translation>
+    </message>
+    <message>
+        <source>Month</source>
+        <translation>월</translation>
+    </message>
+    <message>
+        <source>Year</source>
+        <translation>년</translation>
+    </message>
+    <message>
+        <source>under 1 min</source>
+        <translation>1분 미만</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1분</translation>
+    </message>
+    <message>
+        <source>%1 h</source>
+        <translation>%1시간</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <translation>%1시간 %2분</translation>
+    </message>
+    <message>
+        <source>Tap the bar again for all of them</source>
+        <translation>막대를 다시 누르면 전체가 보입니다</translation>
+    </message>
+    <message>
+        <source>%1% more than the one before</source>
+        <translation>이전보다 %1% 많음</translation>
+    </message>
+    <message>
+        <source>%1% less than the one before</source>
+        <translation>이전보다 %1% 적음</translation>
+    </message>
+    <message>
+        <source>%1 a day on average</source>
+        <translation>하루 평균 %1</translation>
+    </message>
+    <message>
+        <source>Earlier</source>
+        <translation>이전</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>다음</translation>
+    </message>
+    <message>
+        <source>avg.</source>
+        <translation>평균</translation>
+    </message>
+    <message>
+        <source>Nothing was played here.</source>
+        <translation>이 기간에는 플레이하지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>Nothing recorded yet. It begins with the next game you start.</source>
+        <translation>아직 기록이 없습니다. 다음에 게임을 시작하면 기록됩니다.</translation>
+    </message>
+    <message>
+        <source>Recording is switched off in Settings › Launch.</source>
+        <translation>‘설정 › 실행’에서 기록이 꺼져 있습니다.</translation>
+    </message>
+    <message>
+        <source>Times played</source>
+        <translation>플레이 횟수</translation>
+    </message>
+    <message>
+        <source>Longest session</source>
+        <translation>가장 긴 플레이</translation>
+    </message>
+    <message>
+        <source>Days played</source>
+        <translation>플레이한 날</translation>
+    </message>
+    <message>
+        <source>Most played</source>
+        <translation>가장 많이 플레이</translation>
+    </message>
+    <message>
+        <source>deleted</source>
+        <translation>삭제됨</translation>
+    </message>
+    <message>
+        <source>%1×</source>
+        <translation>%1회</translation>
+    </message>
+    <message>
+        <source>Kept on this computer only.</source>
+        <translation>이 컴퓨터에만 저장됩니다.</translation>
+    </message>
+    <message>
+        <source>Recorded since %1.</source>
+        <translation>%1부터 기록했습니다.</translation>
+    </message>
+    <message>
+        <source>Done. Other players see it the next time they meet you.</source>
+        <translation>완료했습니다. 다른 플레이어는 다음에 만날 때 보게 됩니다.</translation>
+    </message>
+    <message>
+        <source>Choose skins</source>
+        <translation>스킨 선택</translation>
+    </message>
+    <message>
+        <source>Skins (*.png)</source>
+        <translation>스킨 (*.png)</translation>
+    </message>
+    <message>
+        <source>No skins yet. Import one, or drop a PNG file here.</source>
+        <translation>아직 스킨이 없습니다. 가져오거나 PNG 파일을 여기에 놓으세요.</translation>
+    </message>
+    <message>
+        <source>Wide arms</source>
+        <translation>클래식</translation>
+    </message>
+    <message>
+        <source>Slim arms</source>
+        <translation>슬림</translation>
+    </message>
+    <message>
+        <source>No cape</source>
+        <translation>망토 없음</translation>
+    </message>
+    <message>
+        <source>Skins</source>
+        <translation>스킨</translation>
+    </message>
+    <message>
+        <source>Skins…</source>
+        <translation>스킨…</translation>
+    </message>
+    <message>
+        <source>Skins are PNG pictures of 64 × 64 pixels. Drop one here.</source>
+        <translation>스킨은 64 × 64픽셀 PNG 그림입니다. 여기에 놓으세요.</translation>
+    </message>
+    <message>
+        <source>You can collect and look at skins here. To wear one, sign in with a Microsoft account: an offline profile has no skin of its own.</source>
+        <translation>여기에서 스킨을 모으고 볼 수 있습니다. 입으려면 Microsoft 계정으로 로그인하세요. 오프라인 프로필에는 자체 스킨이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Default skin…</source>
+        <translation>기본 스킨…</translation>
+    </message>
+    <message>
+        <source>Sign in…</source>
+        <translation>로그인…</translation>
+    </message>
+    <message>
+        <source>Putting it on…</source>
+        <translation>입는 중…</translation>
+    </message>
+    <message>
+        <source>Wear</source>
+        <translation>입기</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>이름 바꾸기…</translation>
+    </message>
+    <message>
+        <source>Delete this skin?</source>
+        <translation>이 스킨을 삭제할까요?</translation>
+    </message>
+    <message>
+        <source>“%1” goes to the Recycle Bin.</source>
+        <translation>‘%1’을(를) 휴지통으로 옮깁니다.</translation>
+    </message>
+    <message>
+        <source>Back to the default skin?</source>
+        <translation>기본 스킨으로 돌아갈까요?</translation>
+    </message>
+    <message>
+        <source>Mojang’s own skin for your account is worn again. Your skins here stay.</source>
+        <translation>계정의 Mojang 기본 스킨으로 돌아갑니다. 여기 있는 스킨은 그대로 남습니다.</translation>
+    </message>
+    <message>
+        <source>Use default</source>
+        <translation>기본값 사용</translation>
+    </message>
+    <message>
+        <source>Rename skin</source>
+        <translation>스킨 이름 바꾸기</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>바꾸기</translation>
+    </message>
+    <message>
+        <source>Adjust</source>
+        <translation>조절</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>입력</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>더 보기</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>메뉴</translation>
+    </message>
+    <message>
+        <source>The file cannot be read.</source>
+        <translation>파일을 읽을 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>This is not a skin: a skin is a PNG picture of 64 × 64 or 64 × 32 pixels.</source>
+        <translation>스킨이 아닙니다. 스킨은 64 × 64 또는 64 × 32픽셀 PNG 그림입니다.</translation>
+    </message>
+    <message>
+        <source>The picture is damaged.</source>
+        <translation>그림이 손상되었습니다.</translation>
+    </message>
+    <message>
+        <source>The file could not be copied.</source>
+        <translation>파일을 복사하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>이름을 입력하세요.</translation>
+    </message>
+    <message>
+        <source>There is a skin of this name already.</source>
+        <translation>같은 이름의 스킨이 이미 있습니다.</translation>
+    </message>
+    <message>
+        <source>The file could not be renamed.</source>
+        <translation>파일 이름을 바꾸지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>This skin is worn at the moment. Put on another one first.</source>
+        <translation>지금 입고 있는 스킨입니다. 먼저 다른 스킨으로 바꾸세요.</translation>
+    </message>
+    <message>
+        <source>The file could not be moved to the Recycle Bin.</source>
+        <translation>파일을 휴지통으로 옮기지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>The sign-in has expired. Sign in again under Accounts.</source>
+        <translation>로그인이 만료되었습니다. ‘계정’에서 다시 로그인하세요.</translation>
+    </message>
+    <message>
+        <source>Mojang cannot be reached. Check the connection and try again.</source>
+        <translation>Mojang에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>Mojang allows only a few changes at a time. Wait a minute and try again.</source>
+        <translation>Mojang은 짧은 시간에 몇 번만 바꿀 수 있게 합니다. 1분 뒤에 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>Mojang does not accept this picture.</source>
+        <translation>Mojang이 이 그림을 받지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Mojang’s server has a problem at the moment. Try again later.</source>
+        <translation>지금 Mojang 서버에 문제가 있습니다. 나중에 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>The skin could not be changed (%1).</source>
+        <translation>스킨을 바꾸지 못했습니다(%1).</translation>
+    </message>
+    <message>
+        <source>A new version is here</source>
+        <translation>새 버전이 있습니다</translation>
+    </message>
+    <message>
+        <source>Vitra Launcher %1 can be installed. You have %2.</source>
+        <translation>Vitra Launcher %1을(를) 설치할 수 있습니다. 현재 %2입니다.</translation>
+    </message>
+    <message>
+        <source>Skip this version</source>
+        <translation>이 버전 건너뛰기</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>나중에</translation>
+    </message>
+    <message>
+        <source>Update and restart</source>
+        <translation>업데이트하고 다시 시작</translation>
+    </message>
+    <message>
+        <source>The skin is on, but the cape could not be changed.</source>
+        <translation>스킨은 입었지만 망토를 바꾸지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>페이지</translation>
+    </message>
+    <message>
+        <source>Section</source>
+        <translation>섹션</translation>
+    </message>
+    <message>
+        <source>Tab</source>
+        <translation>탭</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>카테고리</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>확대/축소</translation>
+    </message>
+    <message>
+        <source>Turn</source>
+        <translation>회전</translation>
+    </message>
+    <message>
+        <source>Earlier, later</source>
+        <translation>이전, 다음</translation>
+    </message>
+    <message>
+        <source>Capes</source>
+        <translation>망토</translation>
+    </message>
+    <message>
+        <source>Adding %1</source>
+        <translation>%1 추가 중</translation>
+    </message>
+    <message>
+        <source>Download and start</source>
+        <translation>다운로드하고 시작</translation>
+    </message>
+    <message>
+        <source>Start without it</source>
+        <translation>그냥 시작</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>다시 시도</translation>
+    </message>
+    <message>
+        <source>The controller may not work in the game</source>
+        <translation>게임에서 컨트롤러가 작동하지 않을 수 있습니다</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”. Looking for one that fits…</source>
+        <translation>“%1”에 컨트롤러 모드가 없습니다. 맞는 것을 찾는 중…</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”. %2 fits this version and can be added now, with what it requires.</source>
+        <translation>“%1”에 컨트롤러 모드가 없습니다. %2이(가) 이 버전을 지원하며, 필요한 모드와 함께 지금 추가할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”, and none was found for this version. A program that turns the controller into keys and a mouse, like Steam Input, still works.</source>
+        <translation>“%1”에 컨트롤러 모드가 없고, 이 버전에 맞는 것도 찾지 못했습니다. Steam 입력처럼 컨트롤러를 키보드와 마우스로 바꿔 주는 프로그램은 사용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>There is no controller mod in “%1”, and the download sites cannot be reached right now.</source>
+        <translation>“%1”에 컨트롤러 모드가 없고, 지금은 다운로드 사이트에 연결할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>“%1” has no mod loader, so it cannot take a controller mod. A loader can be added under Edit › Version.</source>
+        <translation>“%1”에는 모드 로더가 없어 컨트롤러 모드를 넣을 수 없습니다. 로더는 편집 › 버전에서 추가할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Started without it, this instance does not ask again.</source>
+        <translation>“그냥 시작”을 선택하면 이 인스턴스에서는 다시 묻지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Look for a controller mod before the game starts</source>
+        <translation>게임 시작 전에 컨트롤러 모드 확인</translation>
+    </message>
+    <message>
+        <source>Sign in to play online</source>
+        <translation>로그인하면 온라인으로 플레이할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>Accounts…</source>
+        <translation>계정…</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>찾을 수 없음</translation>
+    </message>
+    <message>
+        <source>Pinned</source>
+        <translation>고정됨</translation>
+    </message>
+    <message>
+        <source>Pin</source>
+        <translation>고정</translation>
+    </message>
+    <message>
+        <source>Unpin</source>
+        <translation>고정 해제</translation>
+    </message>
+    <message>
+        <source>Pin a World or Server…</source>
+        <translation>세계 또는 서버 고정…</translation>
+    </message>
+    <message>
+        <source>Pin to the Launch page</source>
+        <translation>실행 페이지에 고정</translation>
+    </message>
+    <message>
+        <source>Double-click a pinned card to start “%1” and go straight in.</source>
+        <translation>고정한 카드를 두 번 클릭하면 “%1”을(를) 시작하고 바로 들어갑니다.</translation>
+    </message>
+    <message>
+        <source>This instance has no worlds or servers yet. They appear here once they are in the game.</source>
+        <translation>이 인스턴스에는 아직 세계나 서버가 없습니다. 게임에서 만들거나 추가하면 여기에 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>Play this world</source>
+        <translation>이 세계 플레이</translation>
+    </message>
+    <message>
+        <source>Join this server</source>
+        <translation>이 서버에 참가</translation>
+    </message>
+    <message>
+        <source>Open the instance only</source>
+        <translation>인스턴스만 시작</translation>
+    </message>
+    <message>
+        <source>Show in the instance's worlds</source>
+        <translation>인스턴스의 세계 목록에서 보기</translation>
+    </message>
+    <message>
+        <source>Show in the instance's servers</source>
+        <translation>인스턴스의 서버 목록에서 보기</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>주소 복사</translation>
+    </message>
+    <message>
+        <source>This world is no longer in “%1”.</source>
+        <translation>이 세계는 더 이상 “%1”에 없습니다.</translation>
+    </message>
+    <message>
+        <source>Minecraft %1 cannot open a world by itself. Choose it under Singleplayer.</source>
+        <translation>Minecraft %1은(는) 세계를 바로 열 수 없습니다. ‘싱글플레이’에서 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Just now</source>
+        <translation>방금</translation>
+    </message>
+    <message>
+        <source>%1 min ago</source>
+        <translation>%1분 전</translation>
+    </message>
+    <message>
+        <source>%1 h ago</source>
+        <translation>%1시간 전</translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <translation>어제</translation>
+    </message>
+    <message>
+        <source>%1 days ago</source>
+        <translation>%1일 전</translation>
+    </message>
+    <message>
+        <source>Survival</source>
+        <translation>서바이벌</translation>
+    </message>
+    <message>
+        <source>Creative</source>
+        <translation>크리에이티브</translation>
+    </message>
+    <message>
+        <source>Spectator</source>
+        <translation>관전</translation>
+    </message>
+    <message>
+        <source>Share as a file</source>
+        <translation>파일로 공유</translation>
+    </message>
+    <message>
+        <source>Ready to send</source>
+        <translation>보낼 준비 완료</translation>
+    </message>
+    <message>
+        <source>Send the file to your friend. Dropped on their Vitra, it creates the same instance.</source>
+        <translation>파일을 친구에게 보내세요. 친구가 Vitra에 끌어다 놓으면 같은 인스턴스가 만들어집니다.</translation>
+    </message>
+    <message>
+        <source>A small file for a friend who is somewhere else. Their launcher downloads the same game, mod loader and files by itself.</source>
+        <translation>멀리 있는 친구에게 보내는 작은 파일입니다. 친구의 런처가 같은 게임, 모드 로더, 파일을 자동으로 내려받습니다.</translation>
+    </message>
+    <message>
+        <source>%1 to download</source>
+        <translation>다운로드 %1개</translation>
+    </message>
+    <message>
+        <source>%1 missing</source>
+        <translation>누락 %1개</translation>
+    </message>
+    <message>
+        <source>Send these files along</source>
+        <translation>이 파일들도 함께 보내세요</translation>
+    </message>
+    <message>
+        <source>They cannot be downloaded automatically. The list only names them.</source>
+        <translation>자동으로 내려받을 수 없습니다. 목록에는 이름만 들어갑니다.</translation>
+    </message>
+    <message>
+        <source>Save…</source>
+        <translation>저장…</translation>
+    </message>
+    <message>
+        <source>Save instance list</source>
+        <translation>인스턴스 목록 저장</translation>
+    </message>
+    <message>
+        <source>Instance lists (*.vitra-instance.json)</source>
+        <translation>인스턴스 목록 (*.vitra-instance.json)</translation>
+    </message>
+    <message>
+        <source>New instance from a list</source>
+        <translation>목록으로 새 인스턴스</translation>
+    </message>
+    <message>
+        <source>Sync from a list</source>
+        <translation>목록에서 동기화</translation>
+    </message>
+    <message>
+        <source>Sync from a list…</source>
+        <translation>목록에서 동기화…</translation>
+    </message>
+    <message>
+        <source>Instance list for a friend…</source>
+        <translation>친구에게 보낼 인스턴스 목록…</translation>
+    </message>
+    <message>
+        <source>%1 files cannot be downloaded automatically</source>
+        <translation>파일 %1개는 자동으로 내려받을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Ask your friend for them, or download them from the website, then drop them here. Mods run as programs on this computer: take them only from someone you trust.</source>
+        <translation>친구에게 받거나 웹사이트에서 내려받아 여기에 놓으세요. 모드는 이 컴퓨터에서 프로그램처럼 실행되므로 믿을 수 있는 사람에게서만 받으세요.</translation>
+    </message>
+    <message>
+        <source>Website</source>
+        <translation>웹사이트</translation>
+    </message>
+    <message>
+        <source>Choose files…</source>
+        <translation>파일 선택…</translation>
+    </message>
+    <message>
+        <source>Create Instance</source>
+        <translation>인스턴스 만들기</translation>
+    </message>
+    <message>
+        <source>Mods and packs (*.jar *.zip *.litemod)</source>
+        <translation>모드와 팩 (*.jar *.zip *.litemod)</translation>
+    </message>
+    <message>
+        <source>Import from file</source>
+        <translation>파일에서 가져오기</translation>
+    </message>
+    <message>
+        <source>Import from file…</source>
+        <translation>파일에서 가져오기…</translation>
+    </message>
+    <message>
+        <source>Modpacks and instance lists (*.mrpack *.zip *.json)</source>
+        <translation>모드팩과 인스턴스 목록 (*.mrpack *.zip *.json)</translation>
+    </message>
+    <message>
+        <source>Drop a modpack or an instance list to create an instance</source>
+        <translation>모드팩이나 인스턴스 목록을 놓아 인스턴스 만들기</translation>
+    </message>
+    <message>
+        <source>This is neither a modpack (.mrpack, .zip) nor an instance list.</source>
+        <translation>모드팩(.mrpack, .zip)도 인스턴스 목록도 아닙니다.</translation>
+    </message>
+    <message>
+        <source>This file is not an instance list, or it is damaged.</source>
+        <translation>이 파일은 인스턴스 목록이 아니거나 손상되었습니다.</translation>
+    </message>
+    <message>
+        <source>This list was made by a newer version of the launcher. Update the launcher to open it.</source>
+        <translation>이 목록은 더 새로운 버전의 런처에서 만들어졌습니다. 런처를 업데이트한 뒤 여세요.</translation>
+    </message>
+    <message>
+        <source>An instance list of Vitra Launcher. Drop this file on the launcher and it creates the same instance.</source>
+        <translation>Vitra Launcher의 인스턴스 목록입니다. 이 파일을 런처에 놓으면 같은 인스턴스가 만들어집니다.</translation>
+    </message>
+    <message>
+        <source>%1 files to download</source>
+        <translation>다운로드할 파일 %1개</translation>
+    </message>
+    <message>
+        <source>Not available for download: %1</source>
+        <translation>내려받을 수 없음: %1</translation>
+    </message>
+    <message>
+        <source>The list could not be saved there.</source>
+        <translation>목록을 그곳에 저장할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Not one of the missing files, or another version: %1</source>
+        <translation>누락된 파일이 아니거나 다른 버전입니다: %1</translation>
+    </message>
+    <message>
+        <source>Still missing: %1. When you have them, add them in the instance's editor.</source>
+        <translation>아직 누락: %1. 받으면 인스턴스 편집 화면에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>Pin a friend's world</source>
+        <translation>친구의 세계 고정</translation>
+    </message>
+    <message>
+        <source>A friend's world…</source>
+        <translation>친구의 세계…</translation>
+    </message>
+    <message>
+        <source>Friends</source>
+        <translation>친구</translation>
+    </message>
+    <message>
+        <source>Name on the card</source>
+        <translation>카드에 표시할 이름</translation>
+    </message>
+    <message>
+        <source>Double-click the card to start “%1” and join the world your friend is hosting. This uses the Essential mod, which both of you need.</source>
+        <translation>카드를 두 번 클릭하면 “%1”을(를) 시작하고 친구가 호스팅 중인 세계에 참가합니다. 두 사람 모두 Essential 모드가 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Your friend's Minecraft name</source>
+        <translation>친구의 Minecraft 이름</translation>
+    </message>
+    <message>
+        <source>Someone else</source>
+        <translation>다른 사람</translation>
+    </message>
+    <message>
+        <source>Essential in this instance</source>
+        <translation>이 인스턴스의 Essential</translation>
+    </message>
+    <message>
+        <source>Not possible without a mod loader. Add one under Edit › Version.</source>
+        <translation>모드 로더가 없으면 사용할 수 없습니다. 편집 › 버전에서 추가하세요.</translation>
+    </message>
+    <message>
+        <source>Not installed yet</source>
+        <translation>아직 설치되지 않음</translation>
+    </message>
+    <message>
+        <source>You get in while your friend hosts a world with Essential that they have added you to, and your game version and mods match theirs. The launcher cannot see whether they are hosting.</source>
+        <translation>친구가 Essential로 세계를 호스팅 중이고, 그 세계에 나를 추가했으며, 게임 버전과 모드가 같아야 들어갈 수 있습니다. 호스팅 중인지는 런처에서 알 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Join this friend</source>
+        <translation>이 친구에게 참가</translation>
+    </message>
+    <message>
+        <source>Essential was not found in “%1”. Without it the game cannot reach your friend's world.</source>
+        <translation>“%1”에서 Essential을 찾지 못했습니다. Essential이 없으면 친구의 세계에 연결할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>A Minecraft name has up to 16 letters, digits or underscores.</source>
+        <translation>Minecraft 이름은 영문자, 숫자, 밑줄로 최대 16자입니다.</translation>
+    </message>
+    <message>
+        <source>There is no Minecraft player with this name.</source>
+        <translation>이 이름의 Minecraft 플레이어가 없습니다.</translation>
+    </message>
+    <message>
+        <source>Too many questions in a short time. Try again in a minute.</source>
+        <translation>짧은 시간에 요청이 너무 많습니다. 1분 후에 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>Mojang could not be reached. Check your connection and try again.</source>
+        <translation>Mojang에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>확인 중…</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>찾기</translation>
+    </message>
+    <message>
+        <source>Album</source>
+        <translation>앨범</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>오늘</translation>
+    </message>
+    <message>
+        <source>All instances</source>
+        <translation>모든 인스턴스</translation>
+    </message>
+    <message>
+        <source>No screenshots yet</source>
+        <translation>아직 스크린샷이 없습니다</translation>
+    </message>
+    <message>
+        <source>Press F2 in the game. What you take in any instance appears here.</source>
+        <translation>게임에서 F2를 누르세요. 어느 인스턴스에서 찍든 여기에 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>Use as card picture</source>
+        <translation>카드 사진으로 사용</translation>
+    </message>
+    <message>
+        <source>Move to Recycle Bin</source>
+        <translation>휴지통으로 이동</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>이전</translation>
+    </message>
+    <message>
+        <source>Not possible</source>
+        <translation>실패</translation>
+    </message>
+    <message>
+        <source>The picture could not be moved to the Recycle Bin.</source>
+        <translation>사진을 휴지통으로 옮기지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>“%1” has this picture on its card now.</source>
+        <translation>이제 “%1” 카드에 이 사진이 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>Copied. Paste it into a chat or a document.</source>
+        <translation>복사했습니다. 채팅이나 문서에 붙여 넣으세요.</translation>
+    </message>
+    <message>
+        <source>The picture could not be read.</source>
+        <translation>사진을 읽을 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Show the album</source>
+        <translation>앨범 표시</translation>
+    </message>
+    <message>
+        <source>Screenshots of all instances</source>
+        <translation>모든 인스턴스의 스크린샷</translation>
+    </message>
+    <message>
+        <source>Recently played</source>
+        <translation>최근 플레이</translation>
+    </message>
+    <message>
+        <source>Play from the taskbar</source>
+        <translation>작업 표시줄에서 플레이</translation>
+    </message>
+    <message>
+        <source>Right-click the launcher on the taskbar to start what you pinned to the Launch page or played last. Anyone who uses this computer can see that list.</source>
+        <translation>작업 표시줄의 런처를 마우스 오른쪽 버튼으로 클릭하면 실행 페이지에 고정했거나 최근에 플레이한 것을 바로 시작할 수 있습니다. 이 컴퓨터를 쓰는 누구나 이 목록을 볼 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>It is about %1 (%2).</source>
+        <translation>문제의 모드: %1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1 probably crashed the game</source>
+        <translation>%1 때문에 게임이 충돌한 것 같습니다</translation>
+    </message>
+    <message>
+        <source>The game says that this mod failed to start: %1</source>
+        <translation>게임에 따르면 이 모드가 시작하지 못했습니다: %1</translation>
+    </message>
+    <message>
+        <source>The error happened in this mod's code: %1</source>
+        <translation>이 모드의 코드에서 오류가 발생했습니다: %1</translation>
+    </message>
+    <message>
+        <source>The game was busy with something from this mod: %1</source>
+        <translation>충돌 당시 게임이 이 모드의 항목을 처리하고 있었습니다: %1</translation>
+    </message>
+    <message>
+        <source>At that moment it was handling “%1”.</source>
+        <translation>그때 “%1”을(를) 처리하고 있었습니다.</translation>
+    </message>
+    <message>
+        <source>It called something that is not there. That usually means that it does not fit the version of the game or of another mod: updating it often helps.</source>
+        <translation>없는 항목을 호출했습니다. 보통 게임이나 다른 모드의 버전과 맞지 않는다는 뜻이며, 업데이트하면 해결되는 경우가 많습니다.</translation>
+    </message>
+    <message>
+        <source>Also involved: %1</source>
+        <translation>관련 있음: %1</translation>
+    </message>
+    <message>
+        <source>Another program stopped the game</source>
+        <translation>다른 프로그램이 게임을 중단시켰습니다</translation>
+    </message>
+    <message>
+        <source>The crash happened in %1, which had put itself into the game. Close it, or switch off its display over games, and start again.</source>
+        <translation>게임에 끼어든 %1에서 충돌이 발생했습니다. 프로그램을 닫거나 게임 위 표시를 끄고 다시 시작하세요.</translation>
+    </message>
+    <message>
+        <source>The disk is full</source>
+        <translation>디스크가 가득 찼습니다</translation>
+    </message>
+    <message>
+        <source>The game could not write its files. Free some space on the disk of this instance and start again.</source>
+        <translation>게임이 파일을 쓸 수 없었습니다. 이 인스턴스가 있는 디스크의 공간을 확보하고 다시 시작하세요.</translation>
+    </message>
+    <message>
+        <source>Without %1 it crashes as well.</source>
+        <translation>%1 없이도 충돌합니다.</translation>
+    </message>
+    <message>
+        <source>Enable %1 again</source>
+        <translation>%1 다시 활성화</translation>
+    </message>
+    <message>
+        <source>Enable them again</source>
+        <translation>다시 활성화</translation>
     </message>
 </context>
 </TS>

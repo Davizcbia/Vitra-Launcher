@@ -135,6 +135,7 @@ ApplicationWindow {
         coreInstances=core
         forgetTrashedCards()
         if(core.length && (!wanted[selectedId] || (!coreSynced && selectedId.indexOf("prism:")!==0)))chooseCard(core[0])
+        if(!coreSynced && launchPinList.length)Qt.callLater(watchPins)
         coreSynced=true
         syncDockArtwork()
         syncCanvasCards()
@@ -162,7 +163,7 @@ ApplicationWindow {
             exportConfigDialog.open()
         }
         // From the command line: a shortcut, a modpack file.
-        function onLaunchRequested(key) { appRoot.startGame(key) }
+        function onLaunchRequested(key, target) { appRoot.startGame(key, target.place ? target : null) }
         function onPackRequested(file) { appRoot.handleModpackDrop([file]) }
         function onInterfaceFontInstalled() { appRoot.useSystemFont = true }
         function onInstanceCopied(source, copy) { appRoot.placeCopy(source, copy) }
@@ -182,6 +183,8 @@ ApplicationWindow {
         target: prismBridge
         function onChanged() { if (prismBridge.signingIn && !loginPopup.shown) loginPopup.open() }
         function onLaunchDiagnosed(sheet) { crashSheet.get().show(sheet) }
+        function onUpdateOffered(version, current, notes) { updateSheet.get().show(version, current, notes) }
+        function onUpdateTold(title, text) { appRoot.notify(title, text) }
         function onPreLaunchIssues(key, issues) { launchCheckSheet.get().show(key, issues) }
     }
     // A shared instance brought its card background along.
@@ -208,7 +211,21 @@ ApplicationWindow {
         packImportMessage=text; packImportOverride=true; packImportNotice=true
         if (file) packImportDismiss.stop(); else packImportDismiss.restart()
     }
+    // What the instance list has a use for: a list, or the files an open one misses.
+    function takeListDrop(urls) {
+        if (urls && urls.length === 1 && instanceSync.isList(urls[0])) {
+            // Not over one that is being made: that would end without a word.
+            if (instanceSyncPopup.shown && ["creating", "downloading"].indexOf(instanceSyncPopup.item.phase) >= 0) return true
+            openInstanceList(urls[0], "")
+            return true
+        }
+        if (!instanceSyncPopup.shown || !instanceSyncPopup.item.takesFiles) return false
+        instanceSync.giveFiles(urls)
+        return true
+    }
+    function openInstanceList(url, key) { packImportNotice = false; bringWindowForward(); instanceSyncPopup.get().beginFile(url, key) }
     function handleModpackDrop(urls) {
+        if (takeListDrop(urls)) return
         packImportDismiss.stop()
         noticeTitle=""; noticeFile=""
         packImportNotice=true
@@ -233,11 +250,19 @@ ApplicationWindow {
     Timer { id: packImportDismiss; interval: 6000; onTriggered: if (prismBridge.importingLocalPack) appRoot.packImportOverride=false; else appRoot.packImportNotice=false }
     // A link from a project's description: web pages only, never a file or a program.
     function openLink(url) { if (/^https?:\/\//i.test(url)) Qt.openUrlExternally(url) }
-    // Canvas menu › Import modpack from file…
+    // Card menu › Sync from a list…
+    FileDialog {
+        id: instanceListDialog
+        property string key: ""
+        title: appRoot.tr("Sync from a list")
+        nameFilters: [appRoot.tr("Instance lists (*.vitra-instance.json)"), "*.json"]
+        onAccepted: appRoot.openInstanceList(selectedFile, key)
+    }
+    // Canvas menu › Import from file…
     FileDialog {
         id: modpackFileDialog
-        title: appRoot.tr("Import modpack from file")
-        nameFilters: [appRoot.tr("Modpacks (*.mrpack *.zip)")]
+        title: appRoot.tr("Import from file")
+        nameFilters: [appRoot.tr("Modpacks and instance lists (*.mrpack *.zip *.json)")]
         onAccepted: appRoot.handleModpackDrop([selectedFile])
     }
     // Colour panel in the window (replaces Qt's QColorDialog), laid out as the
@@ -850,7 +875,7 @@ ApplicationWindow {
     function instanceRecords() { var records=[];for(var i=0;i<instances.count;i++)records.push(JSON.parse(JSON.stringify(instances.get(i))));return records }
     function selectCanvasCard(card,modifiers,rangeCards) {
         var keys=(rangeCards || sortedCards).map(function(c){return c.key})
-        if((modifiers & Qt.ShiftModifier) && keys.indexOf(selectionAnchor)>=0) {
+        if((modifiers & Qt.ShiftModifier) && keys.indexOf(selectionAnchor)>=0 && keys.indexOf(card.key)>=0) {
             var a=keys.indexOf(selectionAnchor),b=keys.indexOf(card.key)
             selectedCardKeys=keys.slice(Math.min(a,b),Math.max(a,b)+1)
         } else {
@@ -860,14 +885,20 @@ ApplicationWindow {
         chooseCard(card,true)
     }
     function openCardMenu(card,x,y) {
+        if(card.pin){openPinMenu(card,x,y);return}
         if(selectedCardKeys.indexOf(card.key)<0)selectedCardKeys=[card.key]
         var menu=cardContextMenu.get()
-        menu.contextKeys=selectedCardKeys.slice()
+        menu.contextKeys=selectedCardKeys.filter(function(key){return key.indexOf("pin:")!==0})
         accountMenuOpen=false
-        menu.popup(x,y)
+        menu.show(x,y)
     }
     // Real copies of the instances, one after the other; each reports back through
     // onInstanceCopied. Quick Download cards have nothing to copy.
+    // Where the menu of an item goes that was not asked for with the mouse: beside it, where there is room.
+    function besideItem(item) {
+        var at=item.mapToItem(contentItem,0,0),end=item.mapToItem(contentItem,item.width,item.height),room=262
+        return Qt.point(end.x+10+room<width ? end.x+10 : at.x-10-room>0 ? at.x-10-250 : Math.max(8,(at.x+end.x-250)/2), Math.max(12,at.y))
+    }
     function duplicateCards(keys) { prismBridge.duplicateInstances(keys.filter(function(key){return key.indexOf("prism:")===0})) }
     // A copy goes where its original is: the same groups, right behind it in the own order.
     function placeCopy(source,copy) {
@@ -947,7 +978,7 @@ ApplicationWindow {
     readonly property var sidebarRows: InstanceData.sidebarRows(sortedCards.map(function(c){return {key:c.key,installed:c.installed}}),effectiveInstanceGroups,collapsedInstanceGroups,hasInstanceGroups)
     readonly property var sidebarHeaders: { var map={}; sidebarRows.forEach(function(r){if(r.type==="header")map[r.key]=r}); return map }
     // Only automatic groups have names of the launcher's own.
-    function groupTitle(id,name) { return groupingMethod!=="Custom" || id==="ungrouped" ? tr(name) : name }
+    function groupTitle(id,name) { return groupingMethod!=="Custom" || id==="ungrouped" || id==="pins" ? tr(name) : name }
     function toggleSidebarGroup(id) {
         var ids=collapsedInstanceGroups.slice(),i=ids.indexOf(id)
         if(i<0)ids.push(id);else ids.splice(i,1)
@@ -996,6 +1027,12 @@ ApplicationWindow {
         var gone=trashedKeys.filter(function(key){var r=instanceRecord(key);return !r || !r.installed})
         if(!gone.length)return
         trashedKeys=trashedKeys.filter(function(key){return gone.indexOf(key)<0})
+        var pins=launchPinList.filter(function(p){return gone.indexOf(p.key)>=0})
+        if(pins.length)savePins(launchPinList.filter(function(p){return gone.indexOf(p.key)<0}))
+        forgetCards(gone.concat(pins.map(function(p){return p.id})))
+    }
+    // Their group, place and size.
+    function forgetCards(gone) {
         function kept(key) { return gone.indexOf(key)<0 }
         instanceGroupsJson=JSON.stringify(instanceGroups.map(function(g){return Object.assign({},g,{keys:g.keys.filter(kept)})}))
         customInstanceOrder=customInstanceOrder.filter(kept)
@@ -1061,6 +1098,8 @@ ApplicationWindow {
     // ---- Import from another launcher (ForeignInstances.h) ----
     FolderDialog { id: foreignFolderDialog; title: appRoot.tr("Choose a launcher or instance folder"); onAccepted: importSheet.get().addFolder(selectedFolder) }
     OnDemand { id: importSheet; sourceComponent: ImportSheet { } }
+    OnDemand { id: pinSheet; sourceComponent: PinSheet { } }
+    OnDemand { id: friendSheet; sourceComponent: FriendSheet { } }
     OnDemand { id: worldBackupSheet; sourceComponent: WorldBackupSheet { } }
     // ---- Instance editor › Mods › Undo update (ModRollback, WorldBackups.h) ----
     OnDemand {
@@ -1086,6 +1125,7 @@ ApplicationWindow {
     FolderDialog { id: instanceFolderDialog; title: appRoot.tr("Choose instance folder"); onAccepted: { appRoot.storageError = prismBridge.setInstanceFolder(selectedFolder); appRoot.coreRevision++ } }
     FolderDialog { id: javaFolderDialog; title: appRoot.tr("Choose Java download folder"); onAccepted: { appRoot.storageError = prismBridge.setJavaFolder(selectedFolder); appRoot.coreRevision++ } }
     OnDemand { id: instanceSyncPopup; sourceComponent: InstanceSyncSheet { } }
+    OnDemand { id: instanceListSheet; sourceComponent: InstanceListSheet { } }
     OnDemand { id: deleteInstanceDialog; sourceComponent: DeleteInstanceSheet { } }
     function launchInstanceKey(key) { var record=instanceRecord(key);if(record){launchShowsEditor=false;activePage="Launch";activateCard(record)} }
 
@@ -1324,6 +1364,11 @@ ApplicationWindow {
     }
     function quickState(state) { for (var i = 0; i < quickJobs.length; i++) if (quickJobs[i].state === state) return quickJobs[i]; return null }
     // What a card's button does.
+    // Selecting: the card under the finger as it slides over them.
+    function sweepCards(view, at) {
+        var card = view.itemAt(at.x + view.contentX, at.y + view.contentY)
+        if (card && card.modelData && !basket.has(card.modelData)) basket.toggle(card.modelData)
+    }
     function downloadPressed(entry, installed) {
         var job = quickJob(entry)
         // One that waits for something only the user can do is shown again, not broken off.
@@ -1421,9 +1466,38 @@ ApplicationWindow {
     // Instance editor › Mods › Undo update: the newest update that can be undone.
     property var editorRollback: ({})
     function refreshEditorRollback() { editorRollback = editingInstanceKey ? prismBridge.lastModUpdate(editingInstanceKey) : ({}) }
-    function startGame(key) {
+    // Tests (InputMode::dry): the game that would have been started.
+    property string dryStart: ""
+    property var dryTarget: null
+    // The world or server a start leads into, by instance: also of one that is asked about first,
+    // and of one that is started again after a crash.
+    property var startTargets: ({})
+    function startGame(key, target) {
+        startTargets[key] = target || null
+        // Started with a controller: is there a mod that reads it (ControllerModSheet.qml)?
+        if (controllerModAsked === key) return
+        if (inputMode.pad && checkControllerMod && startsWithoutControllerMod.indexOf(key) < 0 && prismBridge.askControllerMod(key)) { controllerModAsked = key; return }
+        startNow(key)
+    }
+    property string controllerModAsked: ""
+    property bool checkControllerMod: true
+    onCheckControllerModChanged: if (!checkControllerMod) startsWithoutControllerModJson = "[]"
+    property string startsWithoutControllerModJson: "[]"
+    readonly property var startsWithoutControllerMod: { try { var list = JSON.parse(startsWithoutControllerModJson); return Array.isArray(list) ? list : [] } catch (e) { return [] } }
+    function rememberNoControllerMod(key) { if (startsWithoutControllerMod.indexOf(key) < 0) startsWithoutControllerModJson = JSON.stringify(startsWithoutControllerMod.concat([key])) }
+    OnDemand { id: controllerModSheet; sourceComponent: ControllerModSheet { } }
+    Connections {
+        target: prismBridge
+        function onControllerModKnown(key, there) {
+            if (key !== appRoot.controllerModAsked) return
+            appRoot.controllerModAsked = ""
+            if (there) appRoot.startNow(key); else controllerModSheet.get().show(key)
+        }
+    }
+    function startNow(key) {
+        if (inputMode.dry) { dryStart = key; dryTarget = startTargets[key] || null; return }
         editor.flush() // What was typed a moment ago is for this start too.
-        if (prismBridge.launch(key)) afterLaunchStarted(key)
+        if (prismBridge.launch(key, startTargets[key] || {})) afterLaunchStarted(key)
         else notify(tr("Launch"), prismBridge.status)
     }
     // Out of the way of the game that is starting, as set in Settings › Launch. The launch check
@@ -1572,7 +1646,7 @@ ApplicationWindow {
         syncFavoriteRows()
         readSystemMemory()
         readJavaInstalls()
-        if(activePage==="Instance")activePage="Launch"
+        if(activePage==="Instance" || (activePage==="Album" && !albumShown))activePage="Launch"
         syncPrismInstances()
         var undone = instanceSync.takeNotice()
         if (undone) notify(tr("Sync"), undone)
@@ -1913,6 +1987,7 @@ ApplicationWindow {
         function onLaunchRequested() { appRoot.launchInstanceKey(appRoot.selectedId) }
     }
     function beginDownload(entry) {
+        releaseProject()
         projectIntroduction=false; projectIntroductionSeen=false; projectBodyBusy=false; collapsedReleaseGroups=({})
         downloadData.cancel("introduction")
         pagePlaces.introduction = null
@@ -1926,23 +2001,38 @@ ApplicationWindow {
         for (var i = 0; i < releaseChoices.length; i++) if (releaseChoices[i].id === selectedRelease) return releaseChoices[i]
         return null
     }
+    // Left by a swipe that can still be taken back: the project keeps its texts and its versions
+    // until it is decided (TouchSupport).
+    property bool projectHeld: false
+    function releaseProject() {
+        if (!projectHeld) return
+        projectHeld = false
+        if (!downloadSelection) letProjectGo()
+    }
+    function letProjectGo() {
+        downloadData.cancel("introduction"); projectBodyBusy=false
+        // Lets the texts and pictures go, and a translation still on its way.
+        projectSegments=[]; projectGallery=[]; projectBody=""; projectBodyError=""; resetProjectTranslation()
+        selectedRelease = ""
+        downloadData.closeReleases()
+        releaseRefresh.stop()
+    }
     onDownloadSelectionChanged: {
         installRequested = false
         if (!downloadSelection) {
             navigationCollapsed = false
-            downloadData.cancel("introduction"); projectBodyBusy=false; projectIntroduction=false; downloadHistory=[]
-            // Lets the texts and pictures go, and a translation still on its way.
-            projectSegments=[]; projectGallery=[]; projectBody=""; projectBodyError=""; resetProjectTranslation()
+            projectIntroduction=false; downloadHistory=[]
         }
         if (!downloadReady) return
-        selectedRelease = ""
-        downloadData.closeReleases()
-        releaseRefresh.stop()
+        if (!projectHeld) {
+            if (downloadSelection) { selectedRelease = ""; downloadData.closeReleases(); releaseRefresh.stop() }
+            else letProjectGo()
+        }
         if (downloadSelection) {
             catalogueRefresh.stop()
             downloadData.cancel("catalogue")
             downloadData.catalogueBusy = false
-            releaseRefresh.restart()
+            if (!projectHeld) releaseRefresh.restart()
         } else if (activePage === "Download") returnToCatalogue()
     }
     onSelectedLoaderChanged: {
@@ -2189,6 +2279,11 @@ ApplicationWindow {
         property alias sidebarWidth: appRoot.sidebarPreferredWidth
         property alias smartLayout: appRoot.smartLayout
         property alias quickCards: appRoot.quickCards
+        property alias gamepadEnabled: appRoot.gamepadEnabled
+        property alias gamepadSwapped: appRoot.gamepadSwapped
+        property alias gamepadHints: appRoot.gamepadHints
+        property alias checkControllerMod: appRoot.checkControllerMod
+        property alias startsWithoutControllerMod: appRoot.startsWithoutControllerModJson
         property alias spotlightSearch: appRoot.spotlightSearch
         property alias macWindowControls: appRoot.macWindowControls
         property alias greyInactiveWindowButtons: appRoot.greyInactiveWindowButtons
@@ -2273,6 +2368,9 @@ ApplicationWindow {
         property alias customCardSizesJson:appRoot.customCardSizesJson
         property alias freeRectsJson:appRoot.freeRectsJson
         property alias freeHiddenJson:appRoot.freeHiddenJson
+        property alias launchPinsJson:appRoot.launchPinsJson
+        property alias taskbarMenu:appRoot.taskbarMenu
+        property alias albumShown:appRoot.albumShown
         property alias panX: appRoot.panX
         property alias panY: appRoot.panY
         property alias zoom: appRoot.zoom
@@ -2527,12 +2625,137 @@ ApplicationWindow {
     }
     // For the items of the canvas and the sidebar. Cards that are gone stay in it: their items
     // look once more before they go.
-    readonly property var cardOf: { var map={}; if(allCards)for(var key in madeCards)map[key]=madeCards[key].card; return map }
+    readonly property var cardOf: { var map={}; if(allCards)for(var key in madeCards)map[key]=madeCards[key].card; if(pinCards)for(var id in madePins)map[id]=madePins[id].card; return map }
     // What the search leaves of them.
     readonly property var sortedCards: {
         var wanted=searchText.toLowerCase()
         return wanted.length ? allCards.filter(function(c){return (c.label+" "+c.version).toLowerCase().indexOf(wanted)>=0}) : allCards
     }
+    // ---- Worlds, servers and friends on the Launch page (LaunchPins.h) ----
+    // Kept as [{key: instance, kind: "world", "server" or "friend", place: its folder, its address
+    // or the friend's id, name}]; of a friend also face (a picture) and played (ms since 1970, the
+    // last start from here). Each is a card on the canvas among the instances', which leads straight into it.
+    property string launchPinsJson: "[]"
+    readonly property var launchPinList: readJson(launchPinsJson,[]).filter(function(p){return p && p.key && p.place && (p.kind==="world" || p.kind==="server" || (p.kind==="friend" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(p.place)))})
+                                         .map(function(p){return {id:pinId(p.key,p.kind,p.place),key:p.key,kind:p.kind,place:p.place,name:p.name || p.place,face:p.face || "",played:p.played || 0}})
+    function savePins(list) { launchPinsJson=JSON.stringify(list.map(function(p){var kept={key:p.key,kind:p.kind,place:p.place,name:p.name};if(p.face)kept.face=p.face;if(p.played)kept.played=p.played;return kept})) }
+    function pinId(key,kind,place) { return "pin:"+kind+":"+key+":"+place }
+    function isPinned(key,kind,place) { var id=pinId(key,kind,place);return launchPinList.some(function(p){return p.id===id}) }
+    function setPinned(key,kind,place,name,on) {
+        var id=pinId(key,kind,place),list=launchPinList.filter(function(p){return p.id!==id})
+        if(on)list.push({key:key,kind:kind,place:place,name:name || place})
+        else forgetCards([id])
+        savePins(list)
+        if(!on && selectedCardKeys.indexOf(id)>=0)selectedCardKeys=[selectedId]
+    }
+    // Once for each instance: again, it is the same card with another name or a new face.
+    function pinFriend(key,id,name,face) {
+        var list=launchPinList.slice(),at=list.findIndex(function(p){return p.id===pinId(key,"friend",id)})
+        if(at<0)list.push({key:key,kind:"friend",place:id,name:name,face:face})
+        else list[at]=Object.assign({},list[at],{name:name,face:face || list[at].face})
+        savePins(list)
+    }
+    // Essential's address of a player, whatever world they host.
+    function playFriend(card,known,there) {
+        if(!known) {
+            friendAsked=card
+            if(prismBridge.askEssential(card.owner))return
+        }
+        friendAsked=null
+        if(known && !there)notify(card.label,tr("Essential was not found in “%1”. Without it the game cannot reach your friend's world.").replace("%1",card.version))
+        savePins(launchPinList.map(function(p){return p.id===card.key ? Object.assign({},p,{played:Date.now()}) : p}))
+        startGame(card.owner,{kind:"friend",place:card.place+".essential-sps"})
+    }
+    property var friendAsked: null
+    Connections { target:prismBridge;function onEssentialKnown(key,there) { if(appRoot.friendAsked && appRoot.friendAsked.owner===key)appRoot.playFriend(appRoot.friendAsked,true,there) } }
+    onLaunchPinListChanged: Qt.callLater(watchPins)
+    onCoreInstancesChanged: if(launchPinList.length)pinsRefresh.restart() // A game that ended has played a world.
+    function watchPins() { if(coreSynced)launchPins.watch(launchPinList.filter(function(p){return p.kind!=="friend"})) }
+    Timer { id:pinsRefresh;interval:700;onTriggered:launchPins.refresh() }
+    readonly property bool pinsSeen: activePage==="Launch" && active && launchPinList.length>0
+    onPinsSeenChanged: if(pinsSeen)pinsRefresh.restart()
+    Timer { interval:60000;repeat:true;triggeredOnStart:true;running:appRoot.pinsSeen && appRoot.launchPinList.some(function(p){return p.kind==="server"});onTriggered:launchPins.ask() }
+    readonly property var madePins: ({})
+    readonly property var pinCards: {
+        if(macNativeGlue)return []
+        var owners={},wanted=searchText.toLowerCase()
+        coreInstances.forEach(function(r){owners[r.key]=r})
+        var known=launchPins.facts // Once: each read makes a copy, pictures included.
+        return launchPinList.filter(function(p){return !!owners[p.key]}).map(function(p) {
+            var facts=known[p.id] || {},owner=owners[p.key]
+            var card={key:p.id,pin:true,kind:p.kind,place:p.place,owner:p.key,label:facts.name || p.name,version:owner.label,installed:true,coverKey:owner.coverKey || "vanilla",
+                      hours:0,launches:0,background:facts.icon || p.face,backgroundPlacement:{},gone:facts.there===false,played:facts.played || p.played,mode:facts.mode || "",
+                      state:facts.state || "",online:facts.online || 0,most:facts.most || 0,ping:facts.ping || 0}
+            var text=JSON.stringify(card),made=madePins[p.id]
+            if(!made || made.text!==text)made=madePins[p.id]={text:text,card:card}
+            return made.card
+        }).filter(function(c){return !wanted.length || (c.label+" "+c.version).toLowerCase().indexOf(wanted)>=0})
+    }
+    // The one card that is chosen, if it is one of these.
+    readonly property var selectedPin: selectedCardKeys.length===1 && pinCards.find(function(c){return c.key===selectedCardKeys[0]}) || null
+    readonly property string focusedCard: selectedPin ? selectedPin.key : selectedId
+    function playPin(card) {
+        if(card.gone) { notify(card.label,tr("This world is no longer in “%1”.").replace("%1",card.version));launchPins.refresh();return }
+        if(card.kind==="friend") { playFriend(card);return }
+        // Minecraft goes into a world by itself since 1.20 (23w14a); any version joins a server.
+        var game=instanceTarget(card.owner).game,old=/^1\.(\d+)/.exec(game),snapshot=/^(\d\d)w(\d\d)/.exec(game)
+        if(card.kind==="world" && (old ? Number(old[1])<20 : snapshot ? Number(snapshot[1]+snapshot[2])<2314 : false)) {
+            notify(card.label,tr("Minecraft %1 cannot open a world by itself. Choose it under Singleplayer.").replace("%1",game))
+            startGame(card.owner)
+        } else startGame(card.owner,{kind:card.kind,place:card.place})
+    }
+    function openPinMenu(card,x,y) {
+        selectedCardKeys=[card.key];selectedId=card.owner
+        var menu=pinContextMenu.get()
+        menu.card=card;accountMenuOpen=false
+        menu.show(x,y)
+    }
+    // ---- The album (Album.h) ----
+    // Shown among the pages where it is wanted (Settings › General); from an instance's
+    // screenshots it can be opened all the same, and is among them while it is open.
+    property bool albumShown: false
+    readonly property var pages: (albumShown || activePage==="Album") && !macNativeGlue ? ["Launch","Download","Album","Settings"] : ["Launch","Download","Settings"]
+    function dayText(ms) {
+        if(prismBridge.languageRevision<0)return ""
+        var day=new Date(ms),today=new Date(),days=Math.round((new Date(today.getFullYear(),today.getMonth(),today.getDate())-new Date(day.getFullYear(),day.getMonth(),day.getDate()))/86400000)
+        return days===0 ? tr("Today") : days===1 ? tr("Yesterday") : day.toLocaleDateString(Qt.locale(prismBridge.currentLanguage()),Locale.LongFormat)
+    }
+    function copyShot(shot) { if(shot)album.copy(shot.file) }
+    // The picture that is open in front covers the notice: it says so itself.
+    signal shotDone(string what,bool ok)
+    property bool shotOpen: false
+    function useShot(shot) {
+        if(!shot || !instanceRecord(shot.key))return
+        var ok=cardStore.setPictures([shot.key],shot.file)
+        shotDone("card",ok)
+        if(!shotOpen)notify(tr("Background"),ok ? tr("“%1” has this picture on its card now.").replace("%1",shot.from) : tr("Choose a PNG, JPG, WebP or BMP picture up to 16 MB."))
+    }
+    Connections {
+        target:album
+        function onCopied(ok) {
+            appRoot.shotDone("copy",ok)
+            if(!appRoot.shotOpen)appRoot.notify(appRoot.tr("Album"),ok ? appRoot.tr("Copied. Paste it into a chat or a document.") : appRoot.tr("The picture could not be read."))
+        }
+    }
+    // ---- The launcher's button on the taskbar (Taskbar.h) ----
+    property bool taskbarMenu: true
+    Binding { target:taskbar;property:"pins";value:{ var known=launchPins.facts;return appRoot.launchPinList.map(function(p){var facts=known[p.id] || {};return {key:p.key,kind:p.kind,place:p.place,label:facts.name || p.name}}) } }
+    Binding { target:taskbar;property:"listed";value:appRoot.taskbarMenu && !appRoot.macNativeGlue;when:appRoot.coreSynced }
+    Connections { target:appRoot;function onCoreInstancesChanged() { taskbar.refresh() } }
+    readonly property real workDone: prismBridge.installing ? prismBridge.installProgress : instanceSync.state==="downloading" && instanceSync.total>0 ? instanceSync.completed/instanceSync.total : -1
+    onWorkDoneChanged: taskbar.setProgress(appRoot,workDone)
+    // How long ago, in as few words as fit on a card.
+    property int minutes: 0 // Counted while they are seen, or the times would stand still.
+    Timer { interval:60000;repeat:true;triggeredOnStart:true;running:appRoot.pinsSeen;onTriggered:appRoot.minutes++ }
+    function agoText(ms) {
+        if(!ms || minutes<0 || prismBridge.languageRevision<0)return "" // Read, so that both are followed.
+        var past=Math.floor((Date.now()-ms)/60000),day=new Date(ms),today=new Date()
+        if(past<1)return tr("Just now")
+        if(past<60)return tr("%1 min ago").replace("%1",past)
+        var days=Math.round((new Date(today.getFullYear(),today.getMonth(),today.getDate())-new Date(day.getFullYear(),day.getMonth(),day.getDate()))/86400000)
+        return days<=0 ? tr("%1 h ago").replace("%1",Math.floor(past/60)) : days===1 ? tr("Yesterday") : days<7 ? tr("%1 days ago").replace("%1",days) : day.toLocaleDateString(Qt.locale(prismBridge.currentLanguage()),Locale.ShortFormat)
+    }
+    function modeText(mode) { return mode ? tr(mode) : "" }
     readonly property var sidebarInstances: sortedCards.filter(function(c){return c.installed})
     // Key → its place among them, for the line that shows where a dragged row goes.
     readonly property var sidebarOrder: { var map={}; sidebarInstances.forEach(function(c,i){map[c.key]=i}); return map }
@@ -2588,7 +2811,7 @@ ApplicationWindow {
     function chooseCard(c,keepSelection) {
         if (!c || !c.key) return
         if(!keepSelection) selectedCardKeys=[c.key]
-        selectedId = c.key
+        selectedId = c.owner || c.key // Of a pinned world, the instance it is in.
     }
     function defaultCardArt(c) {
         var key=c.coverKey||"vanilla"
@@ -2597,7 +2820,8 @@ ApplicationWindow {
     }
     function activateCard(c) {
         chooseCard(c)
-        if (!c.installed) {
+        if (c.pin) playPin(c)
+        else if (!c.installed) {
             var loaders = {fabric:"Fabric",forge:"Forge",neoforge:"NeoForge",quilt:"Quilt"}
             sidebarQuickLoader = loaders[c.coverKey] || "Vanilla"
             canvasQuickDownload.open()
@@ -2631,6 +2855,15 @@ ApplicationWindow {
     // Glyph boxes sized so the drawn symbols match iPad (sidebar 20.5 pt wide, search 17 pt).
     readonly property real barSidebarGlyph: 24
     readonly property real barSearchGlyph: 23
+    // What the keyboard on the screen covers of the window (Windows shows it for a field that was touched).
+    property real keyboardHeight: 0
+    Binding { target: appRoot; property: "keyboardHeight"; value: inputMode.keyboardTop >= 0 ? Math.max(0, appRoot.height - inputMode.keyboardTop) : 0 }
+    // Settings › Touch and controllers.
+    property bool gamepadEnabled: true
+    property bool gamepadSwapped: false
+    property bool gamepadHints: true
+    // A list pulled past its end gives and springs back under a finger; the wheel stops there.
+    readonly property int listEdge: inputMode.touch ? Flickable.DragAndOvershootBounds : Flickable.StopAtBounds
     property bool cardSizeEditing:false
     // Mouse wheel distance per angleDelta unit, as Flickable scrolls: the
     // system's lines per notch (Frontend.cpp) × 24 px over 120 units.
@@ -2646,7 +2879,8 @@ ApplicationWindow {
     readonly property var cardSizeBounds:({minWidth:180,minHeight:126,maxWidth:640,maxHeight:480})
     property string groupCardSizesJson:"{}"
     readonly property var groupCardSizes:cardSizesOf(groupCardSizesJson)
-    function groupOf(key) { return effectiveInstanceGroups.find(function(g){return g.keys.indexOf(key)>=0}) || {id:"ungrouped",name:"Ungrouped"} }
+    readonly property var pinGroup: ({id:"pins",name:"Pinned",keys:[]})
+    function groupOf(key) { return key.indexOf("pin:")===0 ? pinGroup : effectiveInstanceGroups.find(function(g){return g.keys.indexOf(key)>=0}) || {id:"ungrouped",name:"Ungrouped"} }
     function cardSizeGroupKey(key) { return groupingMethod+":"+groupOf(key).id }
     function cardSize(key,width,height) {
         return (hasInstanceGroups?groupCardSizes[cardSizeGroupKey(key)]:customCardSizes[key]) || {width:width,height:height}
@@ -2741,7 +2975,8 @@ ApplicationWindow {
         return rects
     }
     readonly property var freeHidden:readJson(freeHiddenJson,[])
-    readonly property var canvasCards:sortedCards.filter(function(c){return freeHidden.indexOf(c.key)<0})
+    // What was pinned lies around the first card, so close at hand.
+    readonly property var canvasCards: { var cards=sortedCards.filter(function(c){return freeHidden.indexOf(c.key)<0}); return pinCards.length ? cards.slice(0,1).concat(pinCards,cards.slice(1)) : cards }
     // Which cards those are, in whatever order: a new or shown one needs a place.
     readonly property string canvasCardKeys:canvasCards.map(function(c){return c.key}).sort().join("\n")
     // Where the ungrouped cards are drawn, by key: each one's own place in free mode, otherwise
@@ -2804,7 +3039,15 @@ ApplicationWindow {
         function onSidebarProgressChanged(){canvasBoundsSettle.restart()}
         function onHasInstanceGroupsChanged(){canvasBoundsSettle.restart()}
     }
-    function resetCanvas() { panBeforeSearch=null; panX=0; panY=0; zoom=1;canvasBoundsSettle.restart() }
+    function resetCanvas() { canvas.stopGlide(); panBeforeSearch=null; panX=0; panY=0; zoom=1;canvasBoundsSettle.restart() }
+    // About a place in the window, which stays where it is.
+    function zoomAt(factor, at) {
+        // The origin can move with the zoom (beside the sidebar).
+        var before = zoom, x = at.x - canvas.world.originX - panX, y = at.y - canvas.world.originY - panY
+        changeZoom(factor)
+        var k = zoom / before
+        panX = at.x - canvas.world.originX - x * k; panY = at.y - canvas.world.originY - y * k
+    }
     function changeZoom(factor) {
         zoom = Math.max(0.55, Math.min(1.65, zoom * factor))
     }
@@ -3217,41 +3460,15 @@ ApplicationWindow {
 
     // Menus blur the page much further than glass does, and only while open.
     property int openGlassMenus: 0
-    MultiEffect {
-        id: menuBlur
-        width: contentScene.width; height: contentScene.height
+    property int openContextMenus: 0
+    // A picker is pressed: the pane it stands on keeps still (TunedLiquidGlass.qml).
+    property bool pickerPressed: false
+    WideBlur {
+        id: sceneWide
         source: sceneSharpTexture
-        blurEnabled: true; blur: 1; blurMax: 64
-        autoPaddingEnabled: false; visible: false
-    }
-    ShaderEffectSource {
-        id: menuFrostTexture
-        format: appRoot.bufferFormat
-        readonly property bool active: appRoot.liquidGlass && appRoot.openGlassMenus > 0
-        sourceItem: active ? menuBlur : null
-        textureSize: Qt.size(Math.max(1, Math.ceil(contentScene.width / 2)), Math.max(1, Math.ceil(contentScene.height / 2)))
-        live: active
-        hideSource: false; visible: false; smooth: true
-    }
-
-    // Pop-ups (FrostPanel.qml) blur it until only colours are left: at a quarter of the size, so
-    // that it costs little. Only while one is open.
-    property int openFrostPanels: 0
-    MultiEffect {
-        id: sheetBlur
-        width: Math.max(1, Math.ceil(contentScene.width / 4)); height: Math.max(1, Math.ceil(contentScene.height / 4))
-        source: sceneSharpTexture
-        blurEnabled: true; blur: 0.62; blurMax: 64
-        autoPaddingEnabled: false; visible: false
-    }
-    ShaderEffectSource {
-        id: sheetFrostTexture
-        format: appRoot.bufferFormat
-        readonly property bool active: appRoot.liquidGlass && appRoot.openFrostPanels > 0
-        sourceItem: active ? sheetBlur : null
-        textureSize: Qt.size(sheetBlur.width, sheetBlur.height)
-        live: active
-        hideSource: false; visible: false; smooth: true
+        area: Qt.size(contentScene.width, contentScene.height)
+        active: appRoot.liquidGlass && !glassTuning.reducedTransparency && appRoot.openGlassMenus > 0
+        bleeds: appRoot.openContextMenus > 0
     }
 
     LaunchBar { id: bottomDock }
@@ -3394,6 +3611,12 @@ ApplicationWindow {
     }
 
     PageLoader {
+        id: albumPageLoader
+        wanted: appRoot.activePage === "Album"
+        sourceComponent: AlbumPage { }
+    }
+
+    PageLoader {
         id: releasePageLoader
         wanted: appRoot.activePage === "Download" && appRoot.downloadSelection !== null
         sourceComponent: ProjectPage { }
@@ -3422,12 +3645,30 @@ ApplicationWindow {
         acceptedButtons: Qt.BackButton
         onClicked: appRoot.downloadGoBack()
     }
+    // One step back, wherever that is: a controller's button and the swipe from the window's edge.
+    readonly property bool canGoBack: accountMenuOpen || instancePickerOpen || cardSizeEditing || downloadBackPossible || activePage === "Instance" || (activePage === "Album" && launchShowsEditor)
+                                      || (activePage === "Launch" && (searchExpanded || selectedCardKeys.length > 1)) || (activePage === "Settings" && settingsSearchOpen)
+    function goBack() {
+        if (accountMenuOpen) accountMenuOpen = false
+        else if (instancePickerOpen) instancePickerOpen = false
+        else if (cardSizeEditing) cardSizeEditing = false
+        else if (downloadBackPossible) downloadGoBack()
+        else if (activePage === "Instance" || activePage === "Album") activePage = "Launch"
+        else if (activePage === "Settings" && settingsSearchOpen) closeSettingsSearch()
+        else if (activePage === "Launch" && searchExpanded) searchExpanded = false
+        else if (activePage === "Launch" && selectedCardKeys.length > 1) selectedCardKeys = [selectedId]
+    }
+    // The page goes back to its beginning (a tap on the window's top edge).
+    signal topRequested()
+    // Settings goes to the next or the previous section.
+    signal sectionRequested(int by)
     // Search and zoom share a single expandable liquid-glass control.
     // A click beside an empty search closes it; one with a text stays open, and its cards can be used.
     MouseArea {
         anchors.fill: parent
         z: 74
         visible: appRoot.activePage === "Launch" && appRoot.searchExpanded && !appRoot.searchText.length && !macWindowMetrics.nativeGlassDock
+        Pad.skip: true
         onClicked: appRoot.searchExpanded = false
     }
     // There the field gives up the cursor, so that the keys (Ctrl+A, Esc) are the cards'.
@@ -3435,11 +3676,13 @@ ApplicationWindow {
         anchors.fill: parent
         z: 74
         visible: appRoot.activePage === "Launch" && appRoot.searchExpanded && appRoot.searchText.length > 0 && !macWindowMetrics.nativeGlassDock
+        Pad.skip: true
         acceptedButtons: Qt.AllButtons
         onPressed: function(mouse) { searchDock.searchInput.focus = false; mouse.accepted = false }
     }
     ResizeDoneButton { id: resizeDoneButton }
     SearchDock { id: searchDock }
+    SettingsSearchButton { }
     Timer {
         interval: 32
         repeat: true
@@ -3475,6 +3718,7 @@ ApplicationWindow {
     OnDemand { id: groupManagerPopup; sourceComponent: GroupManagerSheet { } }
     OnDemand { id: canvasAppearanceMenu; ahead: true; sourceComponent: CanvasMenu { } }
     OnDemand { id: cardContextMenu; ahead: true; sourceComponent: CardMenu { } }
+    OnDemand { id: pinContextMenu; sourceComponent: PinMenu { } }
     Shortcut {
         sequences: ["Ctrl+A","Meta+A"]
         enabled: appRoot.activePage==="Launch" && !(appRoot.activeFocusItem instanceof TextInput) && !appRoot.accountMenuOpen && !groupManagerPopup.shown
@@ -3487,6 +3731,25 @@ ApplicationWindow {
         enabled: appRoot.activePage==="Launch" && !appRoot.cardSizeEditing && !(appRoot.activeFocusItem instanceof TextInput)
                  && (appRoot.searchExpanded || appRoot.selectedCardKeys.length>1) && !appRoot.Overlay.overlay.visible
         onActivated: if(appRoot.searchExpanded)appRoot.searchExpanded=false;else appRoot.selectedCardKeys=[]
+    }
+    // How long was played (PlayLog.h, PlayStats.h).
+    // Launches are counted from 1.8.0 on: before the first of those there is nothing to say about them.
+    function playedText(hours, launches) {
+        var time = Number(Number(hours || 0).toFixed(2))
+        return launches > 0 ? time + tr(" h · ") + launches + tr(launches === 1 ? " run" : " runs") : time + tr(" h")
+    }
+    readonly property bool recordPlayTime: core("RecordGameTime") !== false
+    OnDemand { id: playTimeSheet; sourceComponent: PlayTimeSheet { } }
+    OnDemand { id: skinSheet; sourceComponent: SkinSheet { } }
+    OnDemand { id: updateSheet; sourceComponent: UpdateSheet { } }
+    OnDemand {
+        id: clearPlayTimeSheet
+        sourceComponent: AlertSheet {
+            title: appRoot.tr("Clear the play history?")
+            message: appRoot.tr("The days, the sessions and the ranking go and cannot be brought back. The total time on each card stays.")
+            answer: appRoot.tr("Clear"); destructive: true
+            onAccepted: { playStats.clear(); close() }
+        }
     }
     OnDemand { id: accountsPopup; sourceComponent: AccountsSheet { } }
     OnDemand { id: removeAccountPopup; sourceComponent: RemoveAccountSheet { } }
@@ -3526,6 +3789,8 @@ ApplicationWindow {
         Behavior on opacity { NumberAnimation { duration: 120 } }
     }
     NoticePanel { id: packImportPanel }
+    PadSupport { }
+    TouchSupport { }
 
     // Cold start animation, part three (startupEffect above draws it). While
     // Splash.qml plays the first two parts above this window, the window draws

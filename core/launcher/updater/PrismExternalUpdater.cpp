@@ -70,6 +70,9 @@ class PrismExternalUpdater::Private {
     // An update found during a game or an installation: its dialog waits.
     QTimer offerLater;
     bool offering = false;
+    QString offered;  // the tag of that update
+
+    PrismExternalUpdater::Front front;
 
     QWidget* parent{};
 
@@ -91,6 +94,9 @@ class PrismExternalUpdater::Private {
 
     void tell(QMessageBox::Icon icon, const QString& title, const QString& text, const QString& details = {}) const
     {
+        if (front.tell && front.tell(title, text)) {
+            return;  // The details are in the log.
+        }
         QMessageBox msgBox(icon, title, text, QMessageBox::Ok, parent);
         msgBox.setDetailedText(details);
         msgBox.setMinimumWidth(460);
@@ -124,9 +130,11 @@ void removeUpdateLeftovers(const QString& appDir, const QString& dataDir)
         const auto note = FS::read(FS::PathCombine(dataDir, ".prism_launcher_update_backup_path.txt"));
         const QFileInfo newest(note ? QString::fromUtf8(note.value()).trimmed() : QString());
         const bool newestThere = !newest.filePath().isEmpty() && newest.isDir();
-        static const QRegularExpression ownName("^backup_\\d[^/]*-[^/]*$");
+        // Exactly the names PrismUpdaterApp::backupAppDir gives. Any other backup is the user's, whatever is in it.
+        static const QRegularExpression ownName("^backup_\\d+(\\.\\d+)*-([0-9a-f]{40})?(-\\d+)?(\\.partial)?$");
         for (const auto& old : QDir(appDir).entryInfoList({ "backup_*" }, QDir::Dirs | QDir::NoDotAndDotDot)) {
-            if (!ownName.match(old.fileName()).hasMatch() || old.isSymLink() || old.isJunction()) {
+            if (!ownName.match(old.fileName()).hasMatch() || old.isSymLink() || old.isJunction() ||
+                QFile::exists(FS::PathCombine(old.absoluteFilePath(), "instances"))) {
                 continue;
             }
             const bool whole = QFile::exists(FS::PathCombine(old.absoluteFilePath(), "manifest.txt")) &&
@@ -217,11 +225,14 @@ void PrismExternalUpdater::checkForUpdates(bool triggeredByUser)
 {
     if (triggeredByUser && !priv->askedFor) {
         priv->askedFor = true;
+    }
+    const bool shown = triggeredByUser && priv->front.checking && priv->front.checking(true);
+    if (triggeredByUser && !shown && !priv->progress) {
         priv->progress = std::make_unique<LauncherSkin::Progress>(tr("Checking for updates..."), 0, priv->parent);
         priv->progress->setWindowModality(Qt::ApplicationModal);
         priv->progress->adjustSize();
     }
-    if (triggeredByUser) {
+    if (triggeredByUser && !shown) {
         priv->progress->show();  // also when it was closed and the user asks again
     }
     if (priv->check) {
@@ -260,6 +271,9 @@ void PrismExternalUpdater::checkFinished(int exitCode, const QByteArray& output,
     priv->checkLimit.stop();
     const bool triggeredByUser = std::exchange(priv->askedFor, false);
     priv->progress.reset();
+    if (triggeredByUser && priv->front.checking) {
+        priv->front.checking(false);
+    }
 
     // Also after a failure, or the next check would follow at once.
     priv->lastCheck = QDateTime::currentDateTime();
@@ -428,20 +442,36 @@ void PrismExternalUpdater::offerUpdate(QString versionName, QString versionTag, 
         return;  // its dialog is still open from an earlier check
     }
     priv->offering = true;
+    priv->offered = versionTag;
+    if (priv->front.offer && priv->front.offer(versionName, BuildConfig.printableVersionString(), releaseNotes)) {
+        return;
+    }
     UpdateAvailableDialog dlg(BuildConfig.printableVersionString(), versionName, releaseNotes);
     const auto result = dlg.exec();
-    priv->offering = false;
-    qDebug() << "offer dlg result" << result;
+    answerOffer(result == UpdateAvailableDialog::Skip ? Answer::Skip : result == UpdateAvailableDialog::Install ? Answer::Install : Answer::Later);
+}
 
-    if (result == UpdateAvailableDialog::Skip) {
+void PrismExternalUpdater::setFront(Front front)
+{
+    priv->front = std::move(front);
+}
+
+void PrismExternalUpdater::answerOffer(Answer answer)
+{
+    if (!std::exchange(priv->offering, false)) {
+        return;
+    }
+    const QString tag = std::exchange(priv->offered, {}), skipKey = "skip/" + tag;
+    qDebug() << "Update offer answered:" << int(answer);
+    if (answer == Answer::Skip) {
         priv->settings->setValue(skipKey, true);
         setAvailableUpdate({}, {}, {});
     } else {
         priv->settings->remove(skipKey);
     }
     priv->settings->sync();
-    if (result == UpdateAvailableDialog::Install) {
-        performUpdate(versionTag);
+    if (answer == Answer::Install) {
+        performUpdate(tag);
     }
 }
 

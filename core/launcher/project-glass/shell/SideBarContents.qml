@@ -17,7 +17,7 @@ Item {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         hoverEnabled: true
-        preventStealing: true
+        preventStealing: !inputMode.touch
         propagateComposedEvents: false
         onPressed: function(mouse) { mouse.accepted = true }
         onWheel: function(wheel) { wheel.accepted = true }
@@ -34,6 +34,16 @@ Item {
         }
     }
     HoverHandler { id: sidebarHover }
+    // A row that a finger has lifted (InputMode).
+    Connections {
+        target: inputMode
+        function onCarried(item, at) { if (item.carriedKey) { appRoot.draggedInstanceKey = item.carriedKey; appRoot.updateInstanceDrop(at.y) } }
+        function onDropped(item, at) {
+            var key = appRoot.draggedInstanceKey, slot = appRoot.instanceDropSlot
+            appRoot.endInstanceDrag()
+            if (at.y >= 0 && key.length) appRoot.commitInstanceDrop(key, slot) // Else it was taken away from the finger.
+        }
+    }
     // Scrollable sidebar content is clipped ABOVE the fixed account footer.
     // Keep all navigation/instance/download elements clear of the account area.
     Flickable {
@@ -49,7 +59,7 @@ Item {
         contentWidth: width
         contentHeight: sidebarContent.implicitHeight + 10
         flickableDirection: Flickable.VerticalFlick
-        boundsBehavior: Flickable.StopAtBounds
+        boundsBehavior: appRoot.listEdge
         ScrollBar.vertical: ScrollBar {
             policy: sidebarScroll.contentHeight > sidebarScroll.height
                     ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
@@ -134,7 +144,7 @@ Item {
             visible: appRoot.sidebarProgress > 0.001
             width: parent.width; spacing: 10
             Repeater {
-                model: ["Launch", "Download", "Settings"]
+                model: appRoot.pages
                 delegate: Column {
                     id: navEntry
                     required property string modelData
@@ -157,7 +167,7 @@ Item {
                         // Fixed-width icon column aligns every navigation label.
                         Item {
                             width:24; height:parent.height
-                            readonly property string symbolName: modelData === "Launch" ? "play.fill" : modelData === "Download" ? "arrow.down.circle" : "gearshape"
+                            readonly property string symbolName: modelData === "Launch" ? "play.fill" : modelData === "Download" ? "arrow.down.circle" : modelData === "Album" ? "photo" : "gearshape"
                             // SF Symbols on macOS, bundled stand-ins elsewhere (Frontend.cpp),
                             // traced from the macOS sidebar in a 28 pt box (same size there).
                             SymbolImage { id: navSymbol; anchors.centerIn:parent; width:28; height:28
@@ -184,7 +194,7 @@ Item {
                     MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.LeftButton
-                    preventStealing: true
+                    preventStealing: !inputMode.touch
                     onClicked: function(mouse) {
                         mouse.accepted = true
                         if(modelData === "Download") {
@@ -361,13 +371,17 @@ Item {
                             }
                             MouseArea {
                                 anchors.fill: parent
+                                id: rowPress
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                preventStealing: !rowSlot.header
+                                // A finger scrolls; it moves a row once that has been lifted (InputMode).
+                                preventStealing: !rowSlot.header && !inputMode.touch
+                                readonly property bool carries: !rowSlot.header
+                                readonly property string carriedKey: rowSlot.key
                                 cursorShape: rowSlot.header ? Qt.PointingHandCursor : pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                                 property real pressY: 0
                                 onPressed: function(mouse) { appRoot.endInstanceDrag(); pressY=mapToItem(null,mouse.x,mouse.y).y }
                                 onPositionChanged: function(mouse) {
-                                    if(!pressed || !(pressedButtons & Qt.LeftButton) || rowSlot.header)return
+                                    if(!pressed || !(pressedButtons & Qt.LeftButton) || rowSlot.header || inputMode.touch)return
                                     var point=mapToItem(null,mouse.x,mouse.y)
                                     if(Math.abs(point.y-pressY)>6 || appRoot.draggedInstanceKey.length){appRoot.draggedInstanceKey=rowSlot.key;appRoot.updateInstanceDrop(point.y)}
                                 }
@@ -381,13 +395,13 @@ Item {
                                 }
                                 onClicked: function(mouse) {
                                     if(mouse.button!==Qt.RightButton || rowSlot.header)return
-                                    var point=mapToItem(appRoot.contentItem,mouse.x,mouse.y)
+                                    var point=inputMode.mouse ? mapToItem(appRoot.contentItem,mouse.x,mouse.y) : appRoot.besideItem(rowPress)
                                     appRoot.openCardMenu(rowSlot.card,point.x,point.y)
                                 }
                                 onDoubleClicked: function(mouse){if(mouse.button===Qt.LeftButton && !rowSlot.header)appRoot.activateCard(rowSlot.card)}
                                 onCanceled: appRoot.endInstanceDrag()
                                 // Its instance can go while it is dragged, and nothing else then ends the drag.
-                                Component.onDestruction: if (appRoot && pressed) appRoot.endInstanceDrag()
+                                Component.onDestruction: if (appRoot && (pressed || (appRoot.draggedInstanceKey.length && appRoot.draggedInstanceKey === rowSlot.key))) appRoot.endInstanceDrag()
                             }
                         }
                     }

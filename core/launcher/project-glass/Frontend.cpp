@@ -19,6 +19,11 @@
 #include "GraphicsPreference.h"
 #include "PersistentSettings.h"
 #include "Wallpapers.h"
+#include "InputMode.h"
+#include "InputScript.h"
+#include "PadNavigator.h"
+#include "SkinLibrary.h"
+#include "SkinView.h"
 #include "SettingsStore.h"
 #include <QFont>
 #include <QElapsedTimer>
@@ -69,6 +74,8 @@ public:using QObject::QObject;
 };
 #include "Application.h"
 #include "InstanceSync.h"
+#include "PlayerLookup.h"
+#include "Album.h"
 #include "PictureStore.h"
 #include "PrismBridge.h"
 #include "ThemeStore.h"
@@ -81,8 +88,11 @@ void configureMacWindow(QQuickWindow *,MacWindowMetrics *);
 #ifdef Q_OS_WIN
 #include <QAbstractNativeEventFilter>
 #include <QCoreApplication>
+#include <d3d11.h>
 #include <dwmapi.h>
+#include <dxgi1_3.h>
 #include <windowsx.h>
+#include <QRunnable>
 #include <algorithm>
 #include <cmath>
 #include <QGuiApplication>
@@ -347,6 +357,8 @@ public:
         qmlRegisterType<PgSceneRect>("ProjectGlass.Native",1,0,"SceneRect");
         qmlRegisterType<PersistentSettings>("ProjectGlass.Native",1,0,"Settings");
         qmlRegisterType<PictureColours>("ProjectGlass.Native",1,0,"PictureColours");
+        qmlRegisterType<SkinView>("ProjectGlass.Native",1,0,"SkinView");
+        qmlRegisterUncreatableType<Pad>("ProjectGlass.Native",1,0,"Pad",QStringLiteral("Pad is only attached"));
         engine=new QQmlApplicationEngine(this);
         engine->addImageProvider(QStringLiteral("picture"),new PictureProvider);
 #ifndef Q_OS_MACOS
@@ -357,6 +369,12 @@ public:
         QTimer::singleShot(20000,this,[]{StartupWarmup::releaseGpu();});
         engine->rootContext()->setContextProperty("prismBridge",bridge);
         engine->rootContext()->setContextProperty("cardStore",bridge->cards());
+        engine->rootContext()->setContextProperty("skins",new SkinLibrary(app,this));
+        engine->rootContext()->setContextProperty("album",new Album([this]{return bridge->screenshotFolders();},this));
+        engine->rootContext()->setContextProperty("taskbar",new Taskbar([this]{return bridge->playedInstances();},QCoreApplication::arguments(),this));
+        engine->rootContext()->setContextProperty("players",new PlayerLookup([this]{return this->app->network();},this));
+        engine->rootContext()->setContextProperty("launchPins",new LaunchPins([this](const QString &key){return bridge->pinPlace(key);},this));
+        engine->rootContext()->setContextProperty("playStats",new PlayStats(PlayLog::instance(),[this]{return bridge->knownInstances();},[this]{return bridge->currentLanguage();},this));
         engine->rootContext()->setContextProperty("themeStore",new ThemeStore(app->dataRoot(),this));
         sync=new InstanceSync(this->app,[this](const QString &key){return bridge->instanceForKey(key);},
             [this](const QString &game,const QString &loader,const QString &loaderVersion,const QString &name){return bridge->installSharedInstance(game,loader,loaderVersion,name);},this);
@@ -367,6 +385,13 @@ public:
         engine->rootContext()->setContextProperty("instanceSync",sync);
         engine->rootContext()->setContextProperty("macWindowMetrics",metrics);
         engine->rootContext()->setContextProperty("ultraMode",ultra);
+        // Touch and game controllers.
+        inputMode=new InputMode(this);
+        padInput=new PadInput(this);
+        pad=new PadNavigator(padInput,inputMode,this);
+        if(InputMode::dry())new InputScript(padInput,pad,this);
+        engine->rootContext()->setContextProperty("inputMode",inputMode);
+        engine->rootContext()->setContextProperty("pad",pad);
         wallpapers=new Wallpapers(this);
         engine->rootContext()->setContextProperty("wallpapers",wallpapers);
         auto *diagnostics=new Diagnostics([this]{
@@ -393,8 +418,13 @@ public:
         this->app->installEventFilter(this);
         unseen.setSingleShot(true);
         QObject::connect(&unseen,&QTimer::timeout,this,[this]{rest();});
-        idle.setSingleShot(true);idle.setInterval(10000);
-        QObject::connect(&idle,&QTimer::timeout,this,[this]{giveBack();});
+        // Nobody has touched it for a while. What is used again comes back within a frame (measured
+        // 2026-12-27: a page change took 49 ms instead of 34), and much of it never is.
+        idle.setSingleShot(true);idle.setInterval(ultra?10000:60000);
+        // The driver takes some 50 ms for it, which must not fall into a movement.
+        pause.setSingleShot(true);pause.setInterval(3000);
+        QObject::connect(&pause,&QTimer::timeout,this,[this]{if(wallpapers->moving())pause.start();else trimGraphics();});
+        QObject::connect(&idle,&QTimer::timeout,this,[this]{if(wallpapers->moving())idle.start();else giveBack();});
         QObject::connect(app,&QCoreApplication::aboutToQuit,this,[this]{shutdown();});
         QObject::connect(app,&Application::updateAllowedChanged,this,[this](bool allowed){
             if(allowed && closeRequested)this->app->quit();
@@ -419,6 +449,8 @@ public:
         QObject::connect(engine,&QQmlApplicationEngine::objectCreated,this,[this](QObject *object,const QUrl &){
             auto *window=qobject_cast<QQuickWindow *>(object);if(!window)return;
             mainWindow=window;
+            inputMode->attach(window);
+            pad->attach(window);
             // From the drawing thread.
             QObject::connect(window,&QQuickWindow::sceneGraphInitialized,this,[this]{if(mainWindow)mainWindow->setProperty("graphicsMade",mainWindow->property("graphicsMade").toInt()+1);},Qt::QueuedConnection);
             // Transparent pixels outside the rounded corners; plain windows have none.
@@ -502,8 +534,23 @@ public:
     // Windows may take the memory for others; what is used again comes back page by page.
     void giveBack(){
         idle.stop();
+        trimGraphics();
 #ifdef Q_OS_WIN
         SetProcessWorkingSetSize(GetCurrentProcess(),SIZE_T(-1),SIZE_T(-1));
+#endif
+    }
+    // The driver keeps what pages that are gone had drawn with, for the next ones. Without a graphics
+    // card of its own that is the computer's memory. From the drawing thread, which has the device.
+    void trimGraphics(){
+#ifdef Q_OS_WIN
+        if(!mainWindow || !mainWindow->isSceneGraphInitialized())return;
+        mainWindow->scheduleRenderJob(QRunnable::create([window=mainWindow.data()]{
+            auto *device=static_cast<ID3D11Device *>(window->rendererInterface()->getResource(window,QSGRendererInterface::DeviceResource));
+            IDXGIDevice3 *dxgi=nullptr;
+            if(!device || FAILED(device->QueryInterface(__uuidof(IDXGIDevice3),reinterpret_cast<void **>(&dxgi))))return;
+            dxgi->Trim();
+            dxgi->Release();
+        }),QQuickWindow::NoStage);
 #endif
     }
     // A page has gone: what only it used goes too. The memory itself is given back once the user
@@ -511,7 +558,7 @@ public:
     void trim(){
         engine->collectGarbage();engine->trimComponentCache();
         // Also behind another window, which is most often a game.
-        if(!ultra && mainWindow && mainWindow->isActive())return;
+        if(!ultra && mainWindow && mainWindow->isActive()){pause.start();return;}
         if(isUnseen() || !mainWindow || !mainWindow->isActive())giveBack();else idle.start();
     }
     // Minimized, or closed behind a game: what the scripts no longer need goes, and Windows may take
@@ -741,7 +788,7 @@ public:
         if(hdr)hdr->prepareWindow(object,event);
         if(object==mainWindow)switch(event->type()){
         case QEvent::Wheel:case QEvent::MouseButtonRelease:case QEvent::TouchUpdate:case QEvent::NativeGesture:wallpapers->moved();[[fallthrough]];
-        case QEvent::MouseButtonPress:case QEvent::MouseMove:case QEvent::KeyPress:if(idle.isActive())idle.start();break;
+        case QEvent::MouseButtonPress:case QEvent::MouseMove:case QEvent::KeyPress:if(!ultra || idle.isActive())idle.start();if(pause.isActive())pause.start();break;
         default:break;
         }
 #ifdef Q_OS_WIN
@@ -774,7 +821,9 @@ public:
     }
     void shutdown(){
         if(stopping)return;
-        stopping=true;idle.stop();this->app->removeEventFilter(this);
+        stopping=true;idle.stop();pause.stop();this->app->removeEventFilter(this);
+        delete padInput;padInput=nullptr; // Its thread, and before those that listen to it.
+        AppIcon::finish();
         SettingsStore::instance().flush(); // While the interface that holds the values is still there.
         if(bridge)for(auto *timer:bridge->findChildren<QTimer *>())timer->stop();
 #ifdef Q_OS_WIN
@@ -803,8 +852,11 @@ private:
     PrismBridge *bridge=nullptr;
     QPointer<InstanceSync> sync;
     Wallpapers *wallpapers=nullptr;
+    InputMode *inputMode=nullptr;
+    PadInput *padInput=nullptr;
+    PadNavigator *pad=nullptr;
     bool ultra=false;
-    QTimer unseen,idle;
+    QTimer unseen,idle,pause;
     MacWindowMetrics *metrics=nullptr;
     QQmlApplicationEngine *engine=nullptr;
     QPointer<QQuickWindow> mainWindow;

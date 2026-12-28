@@ -189,11 +189,21 @@ bool SkinModel::rename(QString newName)
 {
     auto info = QFileInfo(m_path);
     auto new_path = FS::PathCombine(info.absolutePath(), newName + ".png");
-    if (QFileInfo::exists(new_path)) {
+    // Vitra: only upper and lower case changed is the same file on Windows; and the skin has its
+    // new name only once the file has it.
+    const bool taken = QFileInfo::exists(new_path);
+    if (taken && QFileInfo(new_path) != info) {
+        return false;
+    }
+    if (!FS::move(info.absoluteFilePath(), new_path)) {
+        // Copied, but the old one is in use and stays: not both.
+        if (!taken && info.exists()) {
+            QFile::remove(new_path);
+        }
         return false;
     }
     m_path = new_path;
-    return FS::move(info.absoluteFilePath(), m_path);
+    return true;
 }
 
 QJsonObject SkinModel::toJSON() const

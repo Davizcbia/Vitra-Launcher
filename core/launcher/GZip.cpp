@@ -39,7 +39,7 @@
 #include <QDebug>
 #include <QFile>
 
-bool GZip::unzip(const QByteArray& compressedBytes, QByteArray& uncompressedBytes)
+bool GZip::unzip(const QByteArray& compressedBytes, QByteArray& uncompressedBytes, qsizetype limit)
 {
     if (compressedBytes.size() == 0) {
         uncompressedBytes = compressedBytes;
@@ -66,6 +66,8 @@ bool GZip::unzip(const QByteArray& compressedBytes, QByteArray& uncompressedByte
     while (!done) {
         // If our output buffer is too small
         if (strm.total_out >= uncompLength) {
+            if (limit > 0 && qsizetype(uncompLength) >= limit)
+                break;
             uncompressedBytes.resize(uncompLength * 2);
             uncompLength *= 2;
         }

@@ -54,6 +54,17 @@ class PrismExternalUpdater : public ExternalUpdater {
      */
     void setQuitBlocker(std::function<QString()> reason);
 
+    // Vitra: the launcher's own interface says and asks what the dialogs did. Each function returns
+    // whether it did; without one, or where it did not, there is still the dialog.
+    struct Front {
+        std::function<bool(bool)> checking;  // a check the user waits for begins, or is over
+        std::function<bool(const QString& title, const QString& text)> tell;
+        std::function<bool(const QString& version, const QString& current, const QString& notes)> offer;  // answered with answerOffer()
+    };
+    void setFront(Front front);
+    enum class Answer { Install, Later, Skip };
+    void answerOffer(Answer answer);
+
     /*!
      * Indicates whether or not to check for updates automatically.
      */

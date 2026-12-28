@@ -61,7 +61,7 @@ GlassSheet {
             }
             Flickable {
                 anchors.fill: parent; contentHeight: importRows.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
+                boundsBehavior: appRoot.listEdge
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 Column {
                     id: importRows

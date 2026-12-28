@@ -24,14 +24,12 @@ void McResolver::pingWithDomainSRV(QString domain, int port)
         lookup->deleteLater();
 
         if (lookup->error() != QDnsLookup::NoError) {
-            qDebug() << QString("Warning: SRV record lookup failed (%1), trying A record lookup").arg(lookup->errorString());
             pingWithDomainA(domain, port);
             return;
         }
 
         auto records = lookup->serviceRecords();
         if (records.isEmpty()) {
-            qDebug() << "Warning: no SRV entries found for domain, trying A record lookup";
             pingWithDomainA(domain, port);
             return;
         }

@@ -9,7 +9,9 @@ GlassPane {
     barTone: true // in the bar's row: the bar's own base
     backdropBlur: false // Disable misaligned local scene sampling; keep glass tint and highlight
     z: 72
-    visible: appRoot.sidebarProgress < 0.999 && !macWindowMetrics.nativeGlassDock
+    // While its menu is out it is that menu (AccountMenu.qml).
+    readonly property bool out: accountPopup.item !== null && accountPopup.item.tookButton
+    visible: appRoot.sidebarProgress < 0.999 && !macWindowMetrics.nativeGlassDock && !out
     // Disappear in place; do not travel into the sidebar profile footer.
     opacity: Math.max(0, 1.0 - appRoot.sidebarProgress * 4)
     enabled: appRoot.sidebarProgress < 0.10
@@ -19,14 +21,8 @@ GlassPane {
     x: appRoot.captionWidth > 0 ? appRoot.navigationSideInset : appRoot.width - width - appRoot.navigationSideInset
     y: appRoot.navigationTopInset - appRoot.contentItem.y
     radius: height / 2
-    selectedGlass: appRoot.accountMenuOpen
     HoverHandler { id: accountButtonHover }
-    Rectangle {
-        anchors.centerIn: parent
-        width: 30; height: 30; radius: 15
-        color: appRoot.darkMode ? "#476B8CA7" : "#7D93A8"
-        Image { anchors.centerIn: parent; width: 24; height: 24; source: macWindowMetrics.defaultAccountAvatar; fillMode: Image.PreserveAspectFit }
-    }
+    AccountFace { anchors.centerIn: parent }
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor

@@ -93,6 +93,32 @@ Column {
               : !defaultOptionsRow.file.version ? appRoot.tr("This file has no version line. The game will discard it and use its own defaults.")
               : appRoot.tr("%1 · data version %2").replace("%1", defaultOptionsRow.path).replace("%2", defaultOptionsRow.file.version)
     }
+    Item { width: 1; height: 14; visible: appRoot.customWindowChrome }
+    SettingsSection {
+        visible: appRoot.customWindowChrome
+        SettingsRow {
+            symbol: "menubar.rectangle"; tileColor: "#0A84FF"; title: appRoot.tr("Play from the taskbar"); last: true
+            GlassSwitch { checked: appRoot.taskbarMenu; onToggled: appRoot.taskbarMenu = checked }
+        }
+    }
+    SettingsCaption { visible: appRoot.customWindowChrome; text: appRoot.tr("Right-click the launcher on the taskbar to start what you pinned to the Launch page or played last. Anyone who uses this computer can see that list.") }
+    Item { width: 1; height: 14 }
+    SettingsCaption { text: appRoot.tr("Play Time") }
+    SettingsSection {
+        SettingsRow {
+            symbol: "chart.bar"; tileColor: "#5E5CE6"; title: appRoot.tr("Statistics"); chevron: true
+            onClicked: playTimeSheet.open()
+        }
+        SettingsRow {
+            symbol: "arrow.clockwise"; tileColor: "#30D158"; title: appRoot.tr("Record play time")
+            GlassSwitch { checked: appRoot.recordPlayTime; onToggled: appRoot.setCore("RecordGameTime", checked) }
+        }
+        SettingsRow {
+            symbol: "xmark"; tileColor: "#FF453A"; title: appRoot.tr("Play history"); last: true
+            GroupButton { text: appRoot.tr("Clear…"); implicitHeight: 26; cornerRadius: 8; plate: true; onClicked: clearPlayTimeSheet.open() }
+        }
+    }
+    SettingsCaption { text: appRoot.tr("Kept on this computer only, never sent anywhere. Switched off, nothing more is recorded; what there is stays until you clear it.") }
     Item { width: 1; height: 14 }
     SettingsCaption { text: appRoot.tr("Before launching") }
     SettingsSection {

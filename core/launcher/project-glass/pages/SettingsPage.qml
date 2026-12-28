@@ -26,7 +26,7 @@ Item {
     readonly property var railSections: {
         // Grouped and ordered by use (user, 2026-12-11).
         var sections = [{title: "General", item: settingsGeneral.header}, {title: "Appearance", item: settingsAppearance.caption}]
-        if (appRoot.customWindowChrome) sections.push({title: "Window", item: settingsWindow.caption})
+        if (appRoot.customWindowChrome) sections.push({title: "Window", item: settingsWindow.caption}, {title: "Touch and controllers", item: settingsInput.caption})
         return sections.concat([{title: "Home cards", item: settingsLayout.caption},
                                 {title: "Downloads", item: settingsDownloads.caption},
                                 {title: "Launch", item: settingsLaunch.caption},
@@ -117,7 +117,11 @@ Item {
         if (place > 0 && (most >= place || asFarAsItGoes)) { settingsFlick.contentY = Math.max(0, Math.min(place, most)); place = 0 }
     }
     Timer { interval: 100; running: pageContent.visible && pageContent.place > 0; onTriggered: pageContent.restorePlace(true) }
-    Connections { target: appRoot; function onClosing() { pageContent.leaveField() } }
+    Connections {
+        target: appRoot
+        function onClosing() { pageContent.leaveField() }
+        function onSectionRequested(by) { if (pageContent.visible) pageContent.jumpToSection(Math.max(0, Math.min(pageContent.railSections.length - 1, Math.round(pageContent.railPosition) + by))) }
+    }
     NumberAnimation {
         id: railScroll
         target: settingsFlick; property: "contentY"
@@ -129,7 +133,7 @@ Item {
         x: 0; y: -pageContent.y-appRoot.contentItem.y
         width: parent.width; height: appRoot.height
         contentWidth: width; contentHeight: settingsContent.y+settingsContent.implicitHeight+bottomDock.barHeight+44
-        clip: false; boundsBehavior: Flickable.StopAtBounds
+        clip: false; boundsBehavior: appRoot.listEdge
         onContentYChanged: pageContent.syncRail()
         onContentHeightChanged: { if (pageContent.visible) pageContent.restorePlace(false); pageContent.syncRail() }
         onHeightChanged: pageContent.syncRail()
@@ -164,6 +168,7 @@ Item {
                     sourceComponent: SettingsGlassTuning { }
                 }
                 SettingsWindow { id: settingsWindow }
+                SettingsInput { id: settingsInput }
                 SettingsLayout { id: settingsLayout }
                 SettingsDownloads { id: settingsDownloads }
                 SettingsDownloadPage { }

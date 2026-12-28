@@ -79,7 +79,7 @@ Item {
                         GlassText { text:editor.record?editor.record.label:""; color:appRoot.ink; font.pixelSize:18; Layout.fillWidth:true; elide:Text.ElideRight }
                         GlassText { text:editor.record?editor.record.version:""; color:appRoot.muted; Layout.fillWidth:true; wrapMode:Text.Wrap }
                         Rectangle { Layout.fillWidth:true; height:1; color:appRoot.outline; opacity:0.3 }
-                        GlassText { text:editor.record?(editor.record.hours+appRoot.tr(" hours played · ")+editor.record.launches+appRoot.tr(" launches")):"";color:appRoot.muted }
+                        GlassText { text:editor.record?appRoot.tr("Played: ")+appRoot.playedText(editor.record.hours,editor.record.launches):"";color:appRoot.muted }
                         GlassText { text:appRoot.tr("Memory · ") + appRoot.effectiveMemoryMiB(editor.instanceKey) + appRoot.tr(" MiB · ") + (editor.details.useDefaultMemory!==false?appRoot.tr("Global default"):appRoot.tr("Instance override"));color:appRoot.muted;Layout.fillWidth:true;wrapMode:Text.Wrap }
                         GlassText { text:((editor.details.mods||[]).length)+appRoot.tr(" mods · ")+((editor.details.resourcePacks||[]).length)+appRoot.tr(" resource packs · ")+((editor.details.shaderPacks||[]).length)+appRoot.tr(" shader packs");color:appRoot.muted;Layout.fillWidth:true;wrapMode:Text.Wrap }
                         Flow { Layout.fillWidth:true; spacing:12
@@ -208,7 +208,7 @@ Item {
                             GroupButton { visible: editor.core && loaderRow.target.game.length > 0; enabled: !prismBridge.installing; text: appRoot.tr("Upgrade Minecraft…"); onClicked: upgradeSheet.get().show(editor.instanceKey, loaderRow.target.loader, loaderRow.target.game) }
                             SavedNote { height: 34; verticalAlignment: Text.AlignVCenter }
                         }
-                        GlassText { text: editor.record?editor.record.hours+appRoot.tr(" h · ")+editor.record.launches+appRoot.tr(" launches"):""; color: appRoot.muted }
+                        GlassText { text: editor.record?appRoot.playedText(editor.record.hours,editor.record.launches):""; color: appRoot.muted }
                         Item { Layout.fillHeight: true }
                     }
                 }
@@ -501,12 +501,18 @@ Item {
                             GroupButton { text: appRoot.tr("Add"); onClicked: if (editor.addServer(serverAddress.text)) serverAddress.clear() }
                         }
                         ListView {
-                            Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                            Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 8
                             model: editor.details.servers||[]
                             delegate: RowLayout {
                                 required property var modelData
                                 width: ListView.view.width
                                 GlassText { text: modelData.name; color: appRoot.ink; Layout.fillWidth: true }
+                                GroupButton {
+                                    readonly property bool pinned: appRoot.isPinned(editor.instanceKey, "server", modelData.address)
+                                    visible: editor.core && !!modelData.address && !appRoot.macNativeGlue; Layout.preferredWidth: appRoot.editorButtonWidth
+                                    text: pinned ? appRoot.tr("Unpin") : appRoot.tr("Pin")
+                                    onClicked: appRoot.setPinned(editor.instanceKey, "server", modelData.address, modelData.name, !pinned)
+                                }
                                 GroupButton { text: appRoot.tr("Remove"); onClicked:editor.removeServer(modelData) }
                             }
                         }

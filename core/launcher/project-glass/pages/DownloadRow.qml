@@ -4,6 +4,9 @@ import ProjectGlass
 
 // A list row's parts, in its DownloadCard.
 Item {
+    // Selecting: room for the mark in front of the picture.
+    property real shift: basket.shown ? 42 : 0
+    Behavior on shift { enabled: !glassTuning.reducedMotion; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
     // Fill, picture and outline share one antialiased continuous
     // clip: a thresholded mask left jagged picture corners with
     // the dark fill showing through them.
@@ -11,7 +14,7 @@ Item {
         id: iconTile
         visible: !macWindowMetrics.nativeGlassDock
         objectName: "downloadIconTile"
-        x: downloadCard.padding; y: downloadCard.padding
+        x: downloadCard.padding + parent.shift; y: downloadCard.padding
         width: downloadCard.height - 2 * downloadCard.padding; height: width
         readonly property real radius: Math.max(0, downloadCard.radius - downloadCard.padding)
         layer.enabled: true; layer.smooth: true
@@ -50,7 +53,10 @@ Item {
         }
         GlassPane {
             id: rowStar
-            visible: downloadCard.modelData.category !== "Versions" && !macWindowMetrics.nativeGlassDock
+            // Not while several are picked: there a click is for the row.
+            visible: downloadCard.modelData.category !== "Versions" && !macWindowMetrics.nativeGlassDock && opacity > 0
+            opacity: basket.shown ? 0 : 1; enabled: !basket.shown
+            Behavior on opacity { NumberAnimation { duration: 160 } }
             anchors.verticalCenter: parent.verticalCenter
             liquidGlass: false; border.width: 0; edgeGlow: false
             color: rowStarTap.pressed ? (appRoot.darkMode ? "#33FFFFFF" : "#26000000") : rowStarHover.hovered ? (appRoot.darkMode ? "#1FFFFFFF" : "#14000000") : "transparent"

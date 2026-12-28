@@ -14,6 +14,10 @@ Item {
     // sharpTexture): the bevel refracts it, the flat centre leaves it sharp.
     property var foregroundTexture: null
     property real foregroundBevel: 16
+    // Bars with labels on them (cardStyle.z < 0): the place of the Liquid Glass slider, 0 clear .. 1 tinted, and
+    // the page blurred as far as the tinted end shows it (WideBlur.qml). Less than 0: not used.
+    property real level: -1
+    property var wideTexture: null
     property real radius: 0
     property bool circular: false
     property bool fusion: false
@@ -64,6 +68,8 @@ Item {
     property bool dark: true
     property bool reducedTransparency: false
     property bool reducedMotion: false
+    // No dent under a press.
+    property bool still: false
     // Fixed reflection: light does not follow the pointer; an even macOS rim.
     property bool staticReflection: false
     // Fixed reflection top line, bottom line, bottom glow; dark glass lift.
@@ -109,7 +115,7 @@ Item {
         }
     }
     property real hoverAmount: reducedMotion ? 0 : (externalInteractionEnabled ? externalInteraction.z : (hover.hovered ? 1 : 0))
-    property real pressAmount: reducedMotion ? 0 : (externalInteractionEnabled ? externalInteraction.w : (press.active ? 1 : 0))
+    property real pressAmount: reducedMotion ? 0 : (externalInteractionEnabled ? externalInteraction.w : (press.active && !still ? 1 : 0))
     property real pointerX: externalInteractionEnabled && !reducedMotion ? externalInteraction.x : !followsPointer ? pressPoint.x : press.active ? press.point.position.x : hover.hovered ? hover.point.position.x : width / 2
     property real pointerY: externalInteractionEnabled && !reducedMotion ? externalInteraction.y : !followsPointer ? pressPoint.y : press.active ? press.point.position.y : hover.hovered ? hover.point.position.y : height / 2
     Behavior on hoverAmount { enabled: !glass.reducedMotion; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
@@ -124,7 +130,7 @@ Item {
         x: -12; y: -12; width: glass.width + 24; height: glass.height + 24
         property var sharpSource: glass.sharpTexture
         property var blurredSource: glass.blurredTexture
-        property var foregroundSource: glass.foregroundTexture || glass.sharpTexture
+        property var foregroundSource: glass.foregroundTexture || (glass.level >= 0 && glass.wideTexture) || glass.sharpTexture
         property real foregroundAmount: glass.foregroundTexture ? 1 : 0
         property real foregroundBevel: glass.foregroundBevel
         property vector2d viewportSize: Qt.vector2d(glass.viewport.width, glass.viewport.height)
@@ -136,7 +142,7 @@ Item {
         property real circularShape: glass.circular ? 1 : 0
         property vector4d shapeA: glass.firstShape
         property vector4d shapeB: glass.secondShape
-        property vector4d fusionConfig: Qt.vector4d(glass.fusion?1:0,Math.max(0.01,glass.fusionDistance),glass.radius,0)
+        property vector4d fusionConfig: Qt.vector4d(glass.fusion?1:0,Math.max(0.01,glass.fusionDistance),glass.radius,glass.level >= 0 && glass.wideTexture ? 1 + Math.min(1, glass.level) : 0)
         property vector4d capsuleConfig: Qt.vector4d(glass.capsuleCount, glass.fusionDistance, glass.pressedCapsule, glass.capsuleFusionProgress)
         property vector4d capsuleOne: glass.capsuleOne
         property vector4d capsuleTwo: glass.capsuleTwo

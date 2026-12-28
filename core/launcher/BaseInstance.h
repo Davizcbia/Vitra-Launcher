@@ -119,6 +119,7 @@ class BaseInstance : public QObject {
     bool isRunning() const;
     int64_t totalTimePlayed() const;
     int64_t lastTimePlayed() const;
+    int launchCount() const;
     bool countTimePlayed() const;
     void resetTimePlayed();
 
@@ -299,7 +300,6 @@ class BaseInstance : public QObject {
     // InstanceFlags m_flags;
     bool m_isRunning = false;
     std::unique_ptr<LaunchTask> m_launchProcess;
-    QDateTime m_timeStarted;
     RuntimeContext m_runtimeContext;
 
    private: /* data */

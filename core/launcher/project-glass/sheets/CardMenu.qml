@@ -100,12 +100,14 @@ GlassMenu {
     }
     GlassMenuItem { text:appRoot.tr("Play offline…");visible:!cardContextMenu.multiple;enabled:!!cardContextMenu.instance && cardContextMenu.instance.installed;onTriggered:{prismBridge.promptOffline(cardContextMenu.contextKeys[0])} }
     GlassMenuItem { text: appRoot.tr("Kill"); visible: !cardContextMenu.multiple; enabled: !!cardContextMenu.instance && cardContextMenu.instance.running; onTriggered: prismBridge.killInstance(cardContextMenu.contextKeys[0]) }
+    GlassMenuItem { text: appRoot.tr("Pin a World or Server…"); visible: !cardContextMenu.multiple && !appRoot.macNativeGlue; enabled: !!cardContextMenu.instance && cardContextMenu.instance.installed; onTriggered: pinSheet.get().begin(cardContextMenu.contextKeys[0]) }
     GlassMenuItem { text: appRoot.tr("Edit…"); visible: !cardContextMenu.multiple; onTriggered: appRoot.editInstance(cardContextMenu.contextKeys[0]) }
     GlassMenuSeparator { visible: !cardContextMenu.multiple }
     GlassMenuItem { text: cardContextMenu.multiple ? appRoot.tr("Duplicate selected instances") : appRoot.tr("Duplicate"); enabled: !prismBridge.installing && cardContextMenu.contextKeys.some(function(key){return String(key).indexOf("prism:")===0}); onTriggered: appRoot.duplicateCards(cardContextMenu.contextKeys) }
     GlassMenuItem { text: appRoot.tr("Folder"); visible: !cardContextMenu.multiple; onTriggered: appRoot.showInstanceFolder(cardContextMenu.contextKeys[0]) }
     GlassMenu {
         title: appRoot.tr("Export"); rowHidden: cardContextMenu.multiple
+        GlassMenuItem { text: appRoot.tr("Instance list for a friend…"); enabled: String(cardContextMenu.contextKeys[0]).indexOf("prism:") === 0; onTriggered: instanceListSheet.get().begin(cardContextMenu.contextKeys[0]) }
         GlassMenuItem { text: appRoot.tr("Instance configuration…"); onTriggered: appRoot.requestExport(cardContextMenu.contextKeys,false) }
         GlassMenuItem { text: appRoot.tr("Mod list…"); onTriggered: appRoot.requestExport(cardContextMenu.contextKeys,true) }
     }
@@ -114,10 +116,11 @@ GlassMenu {
         // Quick Download cards are no instances yet: a code creates one.
         GlassMenuItem { text: appRoot.tr("Share this instance…"); enabled: String(cardContextMenu.contextKeys[0]).indexOf("prism:") === 0; onTriggered: instanceSyncPopup.get().begin("share", cardContextMenu.contextKeys[0]) }
         GlassMenuItem { text: appRoot.tr("Sync from a code…"); onTriggered: instanceSyncPopup.get().begin("receive", String(cardContextMenu.contextKeys[0]).indexOf("prism:") === 0 ? cardContextMenu.contextKeys[0] : "") }
+        GlassMenuItem { text: appRoot.tr("Sync from a list…"); enabled: String(cardContextMenu.contextKeys[0]).indexOf("prism:") === 0; onTriggered: { instanceListDialog.key = cardContextMenu.contextKeys[0]; instanceListDialog.open() } }
     }
     GlassMenuItem { text: appRoot.tr("Copy"); onTriggered: macWindowMetrics.copyText(appRoot.exportSelection(cardContextMenu.contextKeys)) }
     GlassMenuItem {
-        text: appRoot.tr("Delete…"); visible: !cardContextMenu.multiple
+        text: appRoot.tr("Delete…"); visible: !cardContextMenu.multiple; destructive: true
         onTriggered: { appRoot.deletionKeys=cardContextMenu.contextKeys.slice();if(!macWindowMetrics.requestDeleteConfirmation())deleteInstanceDialog.open() }
     }
     GlassMenuItem {

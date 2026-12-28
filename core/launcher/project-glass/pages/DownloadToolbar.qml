@@ -137,7 +137,7 @@ ColumnLayout {
             Layout.leftMargin: -8
             Layout.preferredHeight: macWindowMetrics.nativeGlassDock ? 44 : 64
             contentWidth: categoryRow.width+16; contentHeight: height
-            clip: true; boundsBehavior: Flickable.StopAtBounds
+            clip: true; boundsBehavior: appRoot.listEdge
             GlassCategoryBar {
                 id: categoryRow
                 x: 8; y: 4; width: implicitWidth; height: 56

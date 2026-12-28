@@ -689,7 +689,8 @@ QSize PictureStore::naturalSize(const QString& address) const
         if (const auto it = m_sizes.constFind(address); it != m_sizes.constEnd())
             return *it;
     }
-    const auto size = sizeOf(localName(address));
+    const auto name = localName(address);
+    const auto size = name.isEmpty() ? QSize() : sizeOf(name); // One that is its own address is no file.
     if (size.isValid()) {
         QMutexLocker lock(&m_mutex);
         m_sizes.insert(address, size);

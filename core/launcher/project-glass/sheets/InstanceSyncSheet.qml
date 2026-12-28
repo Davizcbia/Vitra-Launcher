@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import ProjectGlass
 
-// Share / receive an instance's content list (InstanceSync.h).
-Popup {
+// Share / receive an instance's content list (InstanceSync.h): with a code on the same network,
+// or from a file (mode "open"; InstanceListSheet.qml makes one).
+GlassSheet {
     id: instanceSyncPopup
-    parent: appRoot.contentItem
-    popupType: macWindowMetrics.nativeGlassDock ? Popup.Window : Popup.Item
     property string mode: "share"
     property string key: ""
     // Content kinds, with the labels both sides show.
@@ -29,27 +29,32 @@ Popup {
     }
     function selectedKinds(all) { return all.filter(function(kind) { return skippedKinds.indexOf(kind) < 0 }) }
     function begin(newMode, newKey) { instanceSync.cancel(); mode = newMode; key = newKey; skippedKinds = []; keepVersions = false; allowDirect = false; syncCode.text = ""; open() }
+    property url file: ""
+    function beginFile(url, forKey) { begin("open", forKey || ""); file = url; instanceSync.openList(key, url) }
     // Receiving with no instance chosen: the share becomes a new instance.
-    readonly property bool createsInstance: mode === "receive" && key === ""
+    readonly property bool createsInstance: mode !== "share" && key === ""
+    // Of a list from a file: what no site has. The user can have it from the friend.
+    readonly property var missing: phase === "review" ? instanceSync.missing : []
+    readonly property bool takesFiles: missing.length > 0
     // A site did not answer the sharing computer.
     readonly property string unreachableNote: preview.unreachable ? "\n" + appRoot.tr("Modrinth or CurseForge could not be reached, so some of these files may be there after all.") : ""
-    anchors.centerIn: parent
-    width: 420; padding: 24
-    modal: true; dim: true; focus: true
-    Overlay.modal: SheetDim {}
-    closePolicy: Popup.CloseOnEscape
+    width: 420
     // Also by Esc: without its content the new instance is not what was shared.
     onClosed: {
         if (phase === "creating") prismBridge.cancelInstall()
         instanceSync.cancel()
     }
-    // Opaque: small text and controls sit over busy instance artwork.
-    background: SheetBackground {}
+    FileDialog {
+        id: missingDialog
+        title: appRoot.tr("Choose files…"); fileMode: FileDialog.OpenFiles
+        nameFilters: [appRoot.tr("Mods and packs (*.jar *.zip *.litemod)")]
+        onAccepted: instanceSync.giveFiles(selectedFiles)
+    }
     contentItem: Column {
         spacing: 14
         GlassText {
             width: parent.width; wrapMode: Text.Wrap
-            text: instanceSyncPopup.mode === "share" ? appRoot.tr("Share this instance") : appRoot.tr("Sync from a code")
+            text: instanceSyncPopup.mode === "share" ? appRoot.tr("Share this instance") : instanceSyncPopup.mode === "receive" ? appRoot.tr("Sync from a code") : instanceSyncPopup.createsInstance ? appRoot.tr("New instance from a list") : appRoot.tr("Sync from a list")
             color: appRoot.ink; font.pixelSize: 20; font.bold: true
         }
         GlassText {
@@ -67,6 +72,7 @@ Popup {
             GlassText { width: parent.width - 170; height: 34; verticalAlignment: Text.AlignVCenter; text: appRoot.tr("Code expires after (minutes)"); color: appRoot.ink; font.pixelSize: 14 }
             GlassSelect {
                 id: syncDuration
+                anchors.verticalCenter: parent.verticalCenter
                 width: 160
                 property string minutes: "5"
                 options: ["1", "5", "10"]
@@ -121,7 +127,7 @@ Popup {
         Column {
             visible: instanceSyncPopup.phase === "review" && instanceSyncPopup.createsInstance
             width: parent.width; spacing: 2
-            GlassText { width: parent.width; wrapMode: Text.Wrap; text: appRoot.tr("New instance: %1").replace("%1", instanceSyncPopup.preview.name || ""); color: appRoot.ink; font.pixelSize: 14 }
+            GlassText { width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: appRoot.tr("New instance: %1").replace("%1", instanceSyncPopup.preview.name || ""); color: appRoot.ink; font.pixelSize: 14 }
             GlassText { visible: !!instanceSyncPopup.preview.background; width: parent.width; wrapMode: Text.Wrap; color: appRoot.muted; font.pixelSize: 12; text: appRoot.tr("Includes the instance background") }
             GlassText { width: parent.width; wrapMode: Text.Wrap; color: appRoot.muted; font.pixelSize: 12; text: (instanceSyncPopup.preview.versions || []).join("\n") }
         }
@@ -153,10 +159,12 @@ Popup {
         }
         // A large pack lists hundreds of names: every one stays readable by scrolling.
         Flickable {
+            id: planList
+            layer.enabled: contentHeight > height + 1; layer.smooth: true; layer.effect: EdgeFade { view: planList }
             visible: instanceSyncPopup.phase === "review"
             width: parent.width; height: Math.min(syncPlan.implicitHeight, Math.max(160, appRoot.height - 340))
             contentHeight: syncPlan.implicitHeight; clip: true
-            boundsBehavior: Flickable.StopAtBounds
+            boundsBehavior: appRoot.listEdge
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
             Column {
                 id: syncPlan
@@ -174,7 +182,7 @@ Popup {
                             if (p.add + p.replace > 0) parts.push(appRoot.tr("%1 to download (%2 MB)").replace("%1", p.add + p.replace).replace("%2", p.megabytes))
                             if (p.replace) parts.push(appRoot.tr("%1 replaced with another version").replace("%1", p.replace))
                             if (p.remove) parts.push(appRoot.tr("%1 extra mods moved to a backup folder").replace("%1", p.remove))
-                            parts.push(appRoot.tr("%1 already match").replace("%1", p.unchanged))
+                            if (!instanceSyncPopup.createsInstance || !parts.length) parts.push(appRoot.tr("%1 already match").replace("%1", p.unchanged))
                             return parts.join(" · ")
                         }
                     }
@@ -191,6 +199,49 @@ Popup {
                     text: (instanceSyncPopup.preview.direct || []).join(", ")
                 }
             }
+        }
+        Column {
+            visible: instanceSyncPopup.missing.length > 0
+            width: parent.width; spacing: 6
+            GlassText { width: parent.width; wrapMode: Text.Wrap; text: appRoot.tr("%1 files cannot be downloaded automatically").replace("%1", instanceSyncPopup.missing.length); color: appRoot.ink; font.pixelSize: 14 }
+            GlassText { width: parent.width; wrapMode: Text.Wrap; color: appRoot.muted; font.pixelSize: 12; text: appRoot.tr("Ask your friend for them, or download them from the website, then drop them here. Mods run as programs on this computer: take them only from someone you trust.") }
+            Rectangle {
+                width: parent.width; height: Math.min(missingRows.implicitHeight, 160); radius: 14; color: appRoot.darkMode ? "#14FFFFFF" : "#0A000000"
+                Flickable {
+                    anchors.fill: parent; contentHeight: missingRows.implicitHeight; clip: true; boundsBehavior: appRoot.listEdge
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    Column {
+                        id: missingRows
+                        width: parent.width
+                        Repeater {
+                            model: instanceSyncPopup.missing
+                            delegate: Item {
+                                id: missingRow
+                                required property var modelData
+                                required property int index
+                                width: missingRows.width; height: 40
+                                Rectangle { visible: missingRow.index > 0; x: 14; width: parent.width - 14; height: 1; color: appRoot.hairline }
+                                GlassText { x: 14; width: missingSide.x - x - 10; anchors.verticalCenter: parent.verticalCenter; text: missingRow.modelData.name; textFormat: Text.PlainText; elide: Text.ElideMiddle; color: appRoot.ink; font.pixelSize: 13 }
+                                Item {
+                                    id: missingSide
+                                    anchors.right: parent.right; anchors.rightMargin: 14; height: parent.height
+                                    width: missingRow.modelData.given ? 18 : missingRow.modelData.page ? missingPage.width : 0
+                                    SymbolImage { visible: missingRow.modelData.given; anchors.centerIn: parent; width: 18; height: 18; symbol: visible ? "checkmark" : ""; tint: "#30D158" }
+                                    ConnectionButton { id: missingPage; visible: !missingRow.modelData.given && missingRow.modelData.page.length > 0; anchors.verticalCenter: parent.verticalCenter; implicitHeight: 28; text: appRoot.tr("Website"); onClicked: appRoot.openLink(missingRow.modelData.page) }
+                                }
+                            }
+                        }
+                    }
+                }
+                DropArea {
+                    id: missingDrop
+                    anchors.fill: parent
+                    onEntered: function(drag) { drag.accepted = drag.hasUrls }
+                    onDropped: function(drop) { drop.accept(Qt.CopyAction); instanceSync.giveFiles(drop.urls) }
+                }
+                Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"; border.width: 2; border.color: appRoot.accent; visible: missingDrop.containsDrag }
+            }
+            ConnectionButton { text: appRoot.tr("Choose files…"); onClicked: missingDialog.open() }
         }
         // Files neither site has: code from the other computer, so off until chosen.
         Row {
@@ -225,10 +276,12 @@ Popup {
                   : instanceSync.message
         }
         Flickable {
+            id: failureList
+            layer.enabled: contentHeight > height + 1; layer.smooth: true; layer.effect: EdgeFade { view: failureList }
             visible: instanceSync.failures.length > 0 && instanceSyncPopup.phase === "error"
             width: parent.width; height: Math.min(syncFailures.implicitHeight, Math.max(160, appRoot.height - 340))
             contentHeight: syncFailures.implicitHeight; clip: true
-            boundsBehavior: Flickable.StopAtBounds
+            boundsBehavior: appRoot.listEdge
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
             GlassText {
                 id: syncFailures
@@ -259,8 +312,14 @@ Popup {
             }
             ConnectionButton {
                 primary: true
+                visible: instanceSyncPopup.mode === "open" && instanceSyncPopup.phase === "error"
+                text: appRoot.tr("Try again")
+                onClicked: if (!instanceSync.retry()) instanceSync.openList(instanceSyncPopup.key, instanceSyncPopup.file)
+            }
+            ConnectionButton {
+                primary: true
                 visible: instanceSyncPopup.phase === "review"
-                text: instanceSyncPopup.createsInstance ? appRoot.tr("Create and sync") : appRoot.tr("Sync")
+                text: !instanceSyncPopup.createsInstance ? appRoot.tr("Sync") : instanceSyncPopup.mode === "open" ? appRoot.tr("Create Instance") : appRoot.tr("Create and sync")
                 onClicked: instanceSync.apply(!instanceSyncPopup.keepVersions, instanceSyncPopup.allowDirect)
             }
         }

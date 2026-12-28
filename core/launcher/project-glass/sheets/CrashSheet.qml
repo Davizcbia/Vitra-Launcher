@@ -14,9 +14,11 @@ GlassSheet {
     function show(found) { sheet = found; appRoot.missingModStatus = ""; appRoot.bringWindowForward(); open() }
     function run(action) {
         if (action.id === "installMods") { appRoot.installMissingMods(sheet.key, action.mods || []); return }
-        if (action.id === "retry") { close(); appRoot.startGame(sheet.key); return }
-        prismBridge.applyLaunchFix(sheet.key, action)
+        if (action.id === "retry") { close(); appRoot.startGame(sheet.key, appRoot.startTargets[sheet.key]); return }
+        // Started again into the world or server it was started for.
+        prismBridge.applyLaunchFix(sheet.key, Object.assign({ target: appRoot.startTargets[sheet.key] || {} }, action))
         if (action.relaunch) close()
+        else sheet = Object.assign({}, sheet, { actions: sheet.actions.filter(function(a) { return a !== action && a.id !== action.id }) }) // Done, once.
     }
     contentItem: ColumnLayout {
         spacing: 16
@@ -43,13 +45,14 @@ GlassSheet {
             Layout.preferredHeight: Math.min(crashDetail.implicitHeight + 28, Math.max(120, appRoot.height - 380))
             radius: 16; color: appRoot.darkMode ? "#14FFFFFF" : "#0A000000"
             Flickable {
-                anchors.fill: parent; anchors.margins: 14
+                anchors.fill: parent
+                topMargin: 14; bottomMargin: 14
                 contentHeight: crashDetail.implicitHeight; clip: true
-                boundsBehavior: Flickable.StopAtBounds
+                boundsBehavior: appRoot.listEdge
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 Column {
                     id: crashDetail
-                    width: parent.width - 8; spacing: 10
+                    x: 14; width: parent.width - 36; spacing: 10
                     TextEdit {
                         width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap
                         text: crashSheet.sheet.message || ""; color: appRoot.ink; font.pixelSize: 14
@@ -58,7 +61,7 @@ GlassSheet {
                     TextEdit {
                         visible: !!text
                         width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere
-                        text: ["unknown", "modLoading", "mixin"].indexOf(crashSheet.sheet.kind) >= 0 && crashSheet.sheet.message !== crashSheet.sheet.exception ? (crashSheet.sheet.exception || "") : ""
+                        text: ["unknown", "modLoading", "mixin", "modCode"].indexOf(crashSheet.sheet.kind) >= 0 && crashSheet.sheet.message !== crashSheet.sheet.exception ? (crashSheet.sheet.exception || "") : ""
                         color: appRoot.muted; font.pixelSize: 12; font.family: "Consolas"
                         selectionColor: Qt.rgba(appRoot.accent.r, appRoot.accent.g, appRoot.accent.b, 0.4)
                     }
@@ -94,7 +97,7 @@ GlassSheet {
             ConnectionButton { glass: false; text: appRoot.tr("Mods folder"); onClicked: prismBridge.applyLaunchFix(crashSheet.sheet.key, { id: "openMods" }) }
             Item { Layout.fillWidth: true }
             ConnectionButton { glass: false; text: appRoot.tr("Close"); onClicked: crashSheet.close() }
-            ConnectionButton { glass: false; text: appRoot.tr("Start Again"); enabled: !prismBridge.installing && !appRoot.missingModBusy; onClicked: { crashSheet.close(); appRoot.startGame(crashSheet.sheet.key) } }
+            ConnectionButton { glass: false; text: appRoot.tr("Start Again"); enabled: !prismBridge.installing && !appRoot.missingModBusy; onClicked: crashSheet.run({ id: "retry" }) }
         }
     }
 }
