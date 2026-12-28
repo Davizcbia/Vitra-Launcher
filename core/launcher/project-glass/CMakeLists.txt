@@ -135,6 +135,7 @@ qt_add_qml_module(${Launcher_Name} URI ProjectGlass VERSION 1.0 RESOURCE_PREFIX 
         pages/SettingsInput.qml
         pages/SettingsJava.qml
         pages/SettingsLaunch.qml
+        pages/SettingsCardTuning.qml
         pages/SettingsLayout.qml
         pages/SettingsMemory.qml
         pages/SettingsPage.qml

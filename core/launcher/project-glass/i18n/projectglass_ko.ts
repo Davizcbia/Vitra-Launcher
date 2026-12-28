@@ -5763,5 +5763,9 @@
         <source>Enable them again</source>
         <translation>다시 활성화</translation>
     </message>
+    <message>
+        <source>Advanced settings</source>
+        <translation>고급 설정</translation>
+    </message>
 </context>
 </TS>

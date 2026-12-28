@@ -21,23 +21,27 @@ Column {
             return {title: appRoot.tr(section.title), y: section.item.mapToItem(settingsContent, 0, 0).y}
         })
         function sectionAt(y) { var t = ""; for (var i = 0; i < stops.length; ++i) if (stops[i].y <= y + 1) t = stops[i].title; return t }
-        function visit(item) {
+        // What is folded away (SettingsLayout.qml) is where its fold is.
+        function visit(item, fold) {
             if (!item.visible || item === settingsSearch) return
+            if (item.unfold && item.height === 0) fold = item
             if (item.isSettingsRow === true) {
-                var section = sectionAt(item.mapToItem(settingsContent, 0, 0).y)
+                var section = sectionAt((fold || item).mapToItem(settingsContent, 0, 0).y)
                 if (item.title.length && (item.title.toLowerCase().indexOf(q) >= 0 || section.toLowerCase().indexOf(q) >= 0))
                     found.push({row: item, title: item.title, section: section, symbol: item.symbol, tile: String(item.tileColor)})
                 return
             }
-            for (var i = 0; i < item.children.length; ++i) visit(item.children[i])
+            for (var i = 0; i < item.children.length; ++i) visit(item.children[i], fold)
         }
-        visit(settingsColumn)
+        visit(settingsColumn, null)
         return found.slice(0, 40)
     }
     function reveal(result) {
         if (!result || !result.row) return
         settingsSearchInput.focus = false
         query = ""
+        // It may be folded away (SettingsLayout.qml).
+        for (var item = result.row.parent; item; item = item.parent) if (item.unfold) item.unfold()
         // After the results list closes, the row has its final place.
         Qt.callLater(pageContent.revealRow, result.row)
     }

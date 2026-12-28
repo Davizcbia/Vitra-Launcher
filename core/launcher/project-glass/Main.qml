@@ -746,6 +746,8 @@ ApplicationWindow {
     }
     // Settings › Liquid Glass: hides the tuning only, the values stay applied.
     property bool glassSettingsVisible: false
+    // Settings › Home cards › Advanced settings: the same for the cards.
+    property bool cardTuningVisible: false
     // Settings › Liquid Glass › Performance mode (Windows), for weaker GPUs:
     // the navigation bar and the launch bar keep Liquid Glass; every other
     // glass surface becomes plain frosted glass (LiquidGlass.lite), and the
@@ -2338,6 +2340,7 @@ ApplicationWindow {
         Component.onCompleted: appRoot.syncCoreMemory()
         property alias glassOpacity: appRoot.glassOpacity
         property alias glassSettingsVisible: appRoot.glassSettingsVisible
+        property alias cardTuningVisible: appRoot.cardTuningVisible
         property alias performanceMode: appRoot.performanceMode
         property alias ultraPerformance: appRoot.ultraPerformance
         property alias pickerBlurAmount: appRoot.pickerBlurAmount
@@ -2714,7 +2717,10 @@ ApplicationWindow {
     // Shown among the pages where it is wanted (Settings › General); from an instance's
     // screenshots it can be opened all the same, and is among them while it is open.
     property bool albumShown: false
-    readonly property var pages: (albumShown || activePage==="Album") && !macNativeGlue ? ["Launch","Download","Album","Settings"] : ["Launch","Download","Settings"]
+    // On its own: the list must not be made anew with every page, or the bars start over
+    // instead of gliding there.
+    readonly property bool albumListed: (albumShown || activePage==="Album") && !macNativeGlue
+    readonly property var pages: albumListed ? ["Launch","Download","Album","Settings"] : ["Launch","Download","Settings"]
     function dayText(ms) {
         if(prismBridge.languageRevision<0)return ""
         var day=new Date(ms),today=new Date(),days=Math.round((new Date(today.getFullYear(),today.getMonth(),today.getDate())-new Date(day.getFullYear(),day.getMonth(),day.getDate()))/86400000)

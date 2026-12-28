@@ -5763,5 +5763,9 @@
         <source>Enable them again</source>
         <translation>再び有効にする</translation>
     </message>
+    <message>
+        <source>Advanced settings</source>
+        <translation>詳細設定</translation>
+    </message>
 </context>
 </TS>

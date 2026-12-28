@@ -5763,5 +5763,9 @@
         <source>Enable them again</source>
         <translation>重新启用它们</translation>
     </message>
+    <message>
+        <source>Advanced settings</source>
+        <translation>高级设置</translation>
+    </message>
 </context>
 </TS>

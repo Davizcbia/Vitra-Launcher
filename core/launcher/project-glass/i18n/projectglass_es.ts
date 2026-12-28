@@ -5763,5 +5763,9 @@
         <source>Enable them again</source>
         <translation>Volver a activarlos</translation>
     </message>
+    <message>
+        <source>Advanced settings</source>
+        <translation>Ajustes avanzados</translation>
+    </message>
 </context>
 </TS>
