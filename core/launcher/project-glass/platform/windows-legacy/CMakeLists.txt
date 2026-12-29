@@ -22,7 +22,7 @@ endif()
 qt_add_qml_module(ProjectGlass
     URI ProjectGlass
     VERSION 1.0
-    QML_FILES Main.qml GlassLab.qml DownloadData.qml DownloadLogic.js
+    QML_FILES Main.qml DownloadData.qml DownloadLogic.js
 )
 
 target_link_libraries(ProjectGlass

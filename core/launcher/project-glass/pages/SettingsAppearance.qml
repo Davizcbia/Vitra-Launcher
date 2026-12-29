@@ -95,9 +95,9 @@ Column {
             symbol: "photo"; tileColor: "#32ADE6"; title: appRoot.tr("Background")
             id: backgroundRow
             readonly property string mode: appRoot.choosingSlides ? "Slideshow" : appRoot.backgroundMode
-            last: ["White", "Gray", "Black"].indexOf(mode) >= 0
+            last: ["Auto", "White", "Gray", "Black"].indexOf(mode) >= 0
             GlassSelect {
-                width: 160; options: ["White", "Gray", "Black", "Custom", "Slideshow", "Custom color"]
+                width: 160; options: ["Auto", "White", "Gray", "Black", "Custom", "Slideshow", "Custom color"]
                 selected: backgroundRow.mode
                 onChosen: function(value) { appRoot.chooseBackground(value) }
             }

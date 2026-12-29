@@ -156,7 +156,6 @@ public:
                 {QStringLiteral("usedMiB"), double((total - qMin(total, available)) / 1048576)}};
     }
     Q_INVOKABLE void copyText(const QString &text) { QGuiApplication::clipboard()->setText(text); }
-    Q_INVOKABLE QString clipboardText() const { return QGuiApplication::clipboard()->text(); }
     Q_INVOKABLE bool writeTextFile(const QUrl &url,const QString &text) {
         if (!url.isLocalFile()) return false;
         QSaveFile file(url.toLocalFile());

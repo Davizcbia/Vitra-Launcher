@@ -182,12 +182,7 @@ Column {
             value: glassTuning.sidebarGlowSaturation
             onMoved: function(value) { glassTuning.sidebarGlowSaturation = value }
         }
-        // Glass Lab interface: parameters copied with the lab's "复制参数" paste
-        // here, and "Copy parameters" goes back into "导入参数".
-        SettingsRow {
-            symbol: "doc.on.clipboard"; tileColor: "#0A84FF"; title: appRoot.tr("Paste from Glass Lab"); chevron: true
-            onClicked: appRoot.importGlassTuning()
-        }
+        // For a theme file's "glass" (THEMES_中文.md).
         SettingsRow {
             symbol: "doc.on.doc"; tileColor: "#8E8E93"; title: appRoot.tr("Copy parameters"); chevron: true
             onClicked: { macWindowMetrics.copyText(JSON.stringify(glassTuning.parameters(), null, 2)); appRoot.glassTuningStatus = appRoot.tr("Parameters copied") }
@@ -203,10 +198,9 @@ Column {
         }
     }
     SettingsCaption {
-        visible: appRoot.showGlassSettings
+        visible: appRoot.showGlassSettings && appRoot.glassTuningStatus.length > 0
         topPadding: 6
-        text: (appRoot.glassTuningStatus.length ? appRoot.glassTuningStatus + ". " : "")
-              + appRoot.tr("Uses the Glass Lab JSON format: copy parameters in the lab (复制参数), then paste them here.")
+        text: appRoot.glassTuningStatus
         font.pixelSize: 12
     }
 }

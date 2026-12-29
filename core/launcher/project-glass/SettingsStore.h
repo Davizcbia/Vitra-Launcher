@@ -33,6 +33,8 @@ public:
 
     QVariant read(const QString& path, const QVariant& fallback = {});
     bool contains(const QString& path);
+    // Nothing of this category was ever kept: a first start, not an update.
+    bool untouched(const QString& category);
     void write(const QString& path, const QVariant& value);
     static QJsonValue toJson(QVariant value);
     // Writes what is still waiting, and waits for the disk; about a second at most if it cannot be written.
@@ -65,5 +67,5 @@ private:
     QThreadPool m_disk;
     qint64 m_stamp = 0;         // the file as we last read or wrote it
     int m_retries = 0;
-    bool m_loaded = false, m_writing = false;
+    bool m_loaded = false, m_writing = false, m_held = false;
 };

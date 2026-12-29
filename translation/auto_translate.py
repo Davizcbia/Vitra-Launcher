@@ -43,7 +43,7 @@ LANGUAGES = {
 FIRST_LANGUAGE_COLUMN = 7  # G; A-F are ID, category, English, Chinese, note, location
 PLACEHOLDER = re.compile(r"%\d")
 # Product and technical names that must stay as written.
-KEEP = ["Vitra", "Liquid Glass", "Glass Lab", "Prism Launcher", "Prism", "Minecraft", "Modrinth", "CurseForge",
+KEEP = ["Vitra", "Liquid Glass", "Prism Launcher", "Prism", "Minecraft", "Modrinth", "CurseForge",
         "Fabric", "NeoForge", "Forge", "Quilt", "Java", "BMCLAPI", "MCIM", "Microsoft", "Azure", "DeepL", "Google",
         "GitHub", "options.txt"]
 

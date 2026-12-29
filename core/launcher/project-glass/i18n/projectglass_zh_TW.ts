@@ -140,14 +140,6 @@
         <translation>系統記憶體不可用</translation>
     </message>
     <message>
-        <source>Applied Glass Lab parameters from the clipboard</source>
-        <translation>從剪貼簿應用了 Glass Lab 參數</translation>
-    </message>
-    <message>
-        <source>Clipboard does not contain Glass Lab parameters: </source>
-        <translation>剪貼簿不包含 Glass Lab 參數： </translation>
-    </message>
-    <message>
         <source>Smart</source>
         <translation>聰明的</translation>
     </message>
@@ -1064,10 +1056,6 @@
         <translation>發光飽和度</translation>
     </message>
     <message>
-        <source>Paste from Glass Lab</source>
-        <translation>貼自 Glass Lab</translation>
-    </message>
-    <message>
         <source>Copy parameters</source>
         <translation>複製參數</translation>
     </message>
@@ -1086,10 +1074,6 @@
     <message>
         <source>Restored the default parameters</source>
         <translation>恢復預設參數</translation>
-    </message>
-    <message>
-        <source>Uses the Glass Lab JSON format: copy parameters in the lab (复制参数), then paste them here.</source>
-        <translation>使用 Glass Lab JSON 格式：複製實驗室中的參數（複製參數），然後將它們貼到此處。</translation>
     </message>
     <message>
         <source>Search </source>

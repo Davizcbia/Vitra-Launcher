@@ -140,14 +140,6 @@
         <translation>Mémoire système indisponible</translation>
     </message>
     <message>
-        <source>Applied Glass Lab parameters from the clipboard</source>
-        <translation>Paramètres Glass Lab appliqués à partir du presse-papiers</translation>
-    </message>
-    <message>
-        <source>Clipboard does not contain Glass Lab parameters: </source>
-        <translation>Le Presse-papiers ne contient pas de paramètres Glass Lab : </translation>
-    </message>
-    <message>
         <source>Smart</source>
         <translation>Intelligent</translation>
     </message>
@@ -1064,10 +1056,6 @@
         <translation>Saturation de la lueur</translation>
     </message>
     <message>
-        <source>Paste from Glass Lab</source>
-        <translation>Coller à partir de Glass Lab</translation>
-    </message>
-    <message>
         <source>Copy parameters</source>
         <translation>Copier les paramètres</translation>
     </message>
@@ -1086,10 +1074,6 @@
     <message>
         <source>Restored the default parameters</source>
         <translation>Restauration des paramètres par défaut</translation>
-    </message>
-    <message>
-        <source>Uses the Glass Lab JSON format: copy parameters in the lab (复制参数), then paste them here.</source>
-        <translation>Utilise le format Glass Lab JSON : copiez les paramètres dans le laboratoire (复制参数), puis collez-les ici.</translation>
     </message>
     <message>
         <source>Search </source>

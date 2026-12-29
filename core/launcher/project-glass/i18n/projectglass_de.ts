@@ -140,14 +140,6 @@
         <translation>Systemspeicher nicht verfügbar</translation>
     </message>
     <message>
-        <source>Applied Glass Lab parameters from the clipboard</source>
-        <translation>Angewandte Glass Lab Parameter aus der Zwischenablage</translation>
-    </message>
-    <message>
-        <source>Clipboard does not contain Glass Lab parameters: </source>
-        <translation>Die Zwischenablage enthält keine Glass Lab Parameter: </translation>
-    </message>
-    <message>
         <source>Smart</source>
         <translation>Schlau</translation>
     </message>
@@ -1064,10 +1056,6 @@
         <translation>Glühsättigung</translation>
     </message>
     <message>
-        <source>Paste from Glass Lab</source>
-        <translation>Einfügen aus Glass Lab</translation>
-    </message>
-    <message>
         <source>Copy parameters</source>
         <translation>Parameter kopieren</translation>
     </message>
@@ -1086,10 +1074,6 @@
     <message>
         <source>Restored the default parameters</source>
         <translation>Die Standardparameter wurden wiederhergestellt</translation>
-    </message>
-    <message>
-        <source>Uses the Glass Lab JSON format: copy parameters in the lab (复制参数), then paste them here.</source>
-        <translation>Verwendet das Glass Lab JSON-Format: Kopieren Sie die Parameter im Labor (复制参数) und fügen Sie sie dann hier ein.</translation>
     </message>
     <message>
         <source>Search </source>

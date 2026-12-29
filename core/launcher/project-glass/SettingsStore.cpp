@@ -15,6 +15,7 @@
 #include <QSessionManager>
 #include <QSettings>
 #include <QThread>
+#include <algorithm>
 
 namespace {
 constexpr int WriteDelay = 400;
@@ -139,6 +140,7 @@ void SettingsStore::load()
     // The file itself is good and newer: these values are only for showing, and save() puts what
     // the user changes from now on into the file's own.
     if (own == Read::Held) {
+        m_held = true;
         m_origin += QStringLiteral(" (the file was held by another program)");
         return;
     }
@@ -176,6 +178,16 @@ bool SettingsStore::contains(const QString& path)
 {
     load();
     return m_values.contains(path);
+}
+
+bool SettingsStore::untouched(const QString& category)
+{
+    load();
+    if (m_held)
+        return false;  // There is a file, only not to be read now.
+    const auto from = category + QLatin1Char('/');
+    const auto keys = m_values.keys();
+    return std::none_of(keys.begin(), keys.end(), [&from](const QString& key) { return key.startsWith(from); });
 }
 
 QVariant SettingsStore::read(const QString& path, const QVariant& fallback)

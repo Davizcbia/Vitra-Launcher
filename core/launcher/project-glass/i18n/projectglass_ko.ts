@@ -140,14 +140,6 @@
         <translation>시스템 메모리를 사용할 수 없습니다.</translation>
     </message>
     <message>
-        <source>Applied Glass Lab parameters from the clipboard</source>
-        <translation>클립보드에서 Glass Lab 매개변수를 적용했습니다.</translation>
-    </message>
-    <message>
-        <source>Clipboard does not contain Glass Lab parameters: </source>
-        <translation>클립보드에는 Glass Lab 매개변수가 포함되어 있지 않습니다. </translation>
-    </message>
-    <message>
         <source>Smart</source>
         <translation>똑똑한</translation>
     </message>
@@ -1064,10 +1056,6 @@
         <translation>글로우 채도</translation>
     </message>
     <message>
-        <source>Paste from Glass Lab</source>
-        <translation>Glass Lab에서 붙여넣기</translation>
-    </message>
-    <message>
         <source>Copy parameters</source>
         <translation>매개변수 복사</translation>
     </message>
@@ -1086,10 +1074,6 @@
     <message>
         <source>Restored the default parameters</source>
         <translation>기본 매개변수를 복원했습니다.</translation>
-    </message>
-    <message>
-        <source>Uses the Glass Lab JSON format: copy parameters in the lab (复制参数), then paste them here.</source>
-        <translation>Glass Lab JSON 형식을 사용합니다. 실습(复 제조사参数)에서 매개변수를 복사한 후 여기에 붙여넣습니다.</translation>
     </message>
     <message>
         <source>Search </source>

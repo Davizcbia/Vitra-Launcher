@@ -140,14 +140,6 @@
         <translation>无法读取系统内存</translation>
     </message>
     <message>
-        <source>Applied Glass Lab parameters from the clipboard</source>
-        <translation>已从剪贴板应用 Glass Lab 参数</translation>
-    </message>
-    <message>
-        <source>Clipboard does not contain Glass Lab parameters: </source>
-        <translation>剪贴板中没有 Glass Lab 参数：</translation>
-    </message>
-    <message>
         <source>Smart</source>
         <translation>智能</translation>
     </message>
@@ -1064,10 +1056,6 @@
         <translation>光晕饱和度</translation>
     </message>
     <message>
-        <source>Paste from Glass Lab</source>
-        <translation>从 Glass Lab 粘贴</translation>
-    </message>
-    <message>
         <source>Copy parameters</source>
         <translation>复制参数</translation>
     </message>
@@ -1086,10 +1074,6 @@
     <message>
         <source>Restored the default parameters</source>
         <translation>已恢复默认参数</translation>
-    </message>
-    <message>
-        <source>Uses the Glass Lab JSON format: copy parameters in the lab (复制参数), then paste them here.</source>
-        <translation>使用 Glass Lab 的 JSON 格式：先在 Glass Lab 中点击“复制参数”，再粘贴到这里。</translation>
     </message>
     <message>
         <source>Search </source>

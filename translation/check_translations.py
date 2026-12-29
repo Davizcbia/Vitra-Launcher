@@ -27,7 +27,7 @@ sheet = here / "Vitra 界面翻译.xlsx"
 
 # Names, versions, colours and lab sample data: shown as written.
 IGNORED = {
-    "°", "GitHub", "Project Glass · 09.22 · Isolated Glass Lab", "The Rebirth", "Fabric 1.21.5",
+    "°", "GitHub", "The Rebirth", "Fabric 1.21.5",
     "Survival", "Minecraft 1.20.1", "Creative", "Minecraft 26.3", "#8E8E93", "#33FFFFFF", "#1F000000",
     # Language names (each in its own language) and translation services.
     "简体中文", "繁體中文", "English", "日本語", "한국어", "Русский", "Español", "Français", "Deutsch", "Português",

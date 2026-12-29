@@ -46,7 +46,7 @@
 ```
 
 `mode` 支持 `Dark`、`Light`、`System`；渐变支持 2 到 8 个按位置排列的色标。
-`glass` 使用 Glass Lab 的参数名称，未提供的外观参数恢复为启动器默认值。
+`glass` 的参数名称与设置里液态玻璃的“复制参数”相同，未提供的外观参数恢复为启动器默认值。
 图片背景使用 `kind: "image"`、内嵌 PNG/JPEG 的 `image` 数据 URL，以及
 `placement`（`Fill`、`Fit`、`Stretch`、`Center`、`Tile`）。导出的壁纸统一为 PNG。
 可选的 `appearance.cat` 为 `kitteh`、`rory`、`rory-flat` 或 `teawie`，用于选择内置猫素材；

@@ -136,7 +136,7 @@ QtObject {
         for (var i = 0; i < flags.length; ++i) result[flags[i]] = tuning[flags[i]]
         return result
     }
-    // Errors shown after "Paste from Glass Lab" (see Main.qml's tr).
+    // What is wrong with a theme's or the saved parameters.
     function tr(text) { return qsTranslate("ProjectGlass", text) }
     // problems (optional, a list): each invalid field takes its default and is noted
     // there instead of rejecting the rest.

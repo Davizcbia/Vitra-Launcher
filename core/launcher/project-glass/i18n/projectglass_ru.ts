@@ -140,14 +140,6 @@
         <translation>Системная память недоступна</translation>
     </message>
     <message>
-        <source>Applied Glass Lab parameters from the clipboard</source>
-        <translation>Применено Glass Lab параметров из буфера обмена.</translation>
-    </message>
-    <message>
-        <source>Clipboard does not contain Glass Lab parameters: </source>
-        <translation>Буфер обмена не содержит Glass Lab параметров: </translation>
-    </message>
-    <message>
         <source>Smart</source>
         <translation>Умный</translation>
     </message>
@@ -1064,10 +1056,6 @@
         <translation>Насыщенность свечения</translation>
     </message>
     <message>
-        <source>Paste from Glass Lab</source>
-        <translation>Вставить из Glass Lab</translation>
-    </message>
-    <message>
         <source>Copy parameters</source>
         <translation>Копировать параметры</translation>
     </message>
@@ -1086,10 +1074,6 @@
     <message>
         <source>Restored the default parameters</source>
         <translation>Восстановлены параметры по умолчанию</translation>
-    </message>
-    <message>
-        <source>Uses the Glass Lab JSON format: copy parameters in the lab (复制参数), then paste them here.</source>
-        <translation>Использует формат Glass Lab JSON: скопируйте параметры из лаборатории (复制参数), затем вставьте их сюда.</translation>
     </message>
     <message>
         <source>Search </source>

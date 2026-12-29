@@ -641,12 +641,15 @@ public:
     // As appRoot.darkMode in Main.qml: the logo and icon the animation uses.
     void readStartupAppearance(){
         const QString group=QStringLiteral("ProjectGlassPrototype091/");
+        // New here: black or white, as the system is. Whoever updates keeps the background they know.
+        if(auto &settings=SettingsStore::instance();settings.untouched(QStringLiteral("ProjectGlassPrototype091")))
+            settings.write(group+QStringLiteral("backgroundMode"),QStringLiteral("Auto"));
         const QString background=SettingsStore::value(group+QStringLiteral("backgroundMode"),QStringLiteral("Gray")).toString();
         const QString appearance=SettingsStore::value(group+QStringLiteral("appearanceMode"),QStringLiteral("Auto")).toString();
         const bool systemDark=QGuiApplication::styleHints()->colorScheme()==Qt::ColorScheme::Dark;
         darkMode=appearance==QLatin1String("Dark") ? true : appearance==QLatin1String("Light") ? false
                  : appearance==QLatin1String("System") ? systemDark : background==QLatin1String("White") ? false
-                 : background==QLatin1String("Custom") || background==QLatin1String("Slideshow") ? systemDark : true;
+                 : background==QLatin1String("Auto") || background==QLatin1String("Custom") || background==QLatin1String("Slideshow") ? systemDark : true;
     }
     bool openSplash(){
 #ifdef Q_OS_WIN

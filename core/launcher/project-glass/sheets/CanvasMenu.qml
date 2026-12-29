@@ -63,7 +63,7 @@ GlassMenu {
     GlassMenu {
         id: canvasBackgroundMenu; title: appRoot.tr("Background")
         Instantiator {
-            model: ["White", "Gray", "Black", "Custom", "Slideshow", "Custom color"]
+            model: ["Auto", "White", "Gray", "Black", "Custom", "Slideshow", "Custom color"]
             delegate: GlassMenuItem {
                 required property string modelData
                 text: modelData === "Custom" ? appRoot.tr("Current custom wallpaper") : modelData === "Custom color" ? appRoot.tr("Current custom color") : appRoot.tr(modelData)

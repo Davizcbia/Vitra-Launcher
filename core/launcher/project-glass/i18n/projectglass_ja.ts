@@ -140,14 +140,6 @@
         <translation>システムメモリが使用できません</translation>
     </message>
     <message>
-        <source>Applied Glass Lab parameters from the clipboard</source>
-        <translation>クリップボードから Glass Lab パラメータを適用しました</translation>
-    </message>
-    <message>
-        <source>Clipboard does not contain Glass Lab parameters: </source>
-        <translation>クリップボードには Glass Lab パラメータが含まれていません: </translation>
-    </message>
-    <message>
         <source>Smart</source>
         <translation>頭いい</translation>
     </message>
@@ -1064,10 +1056,6 @@
         <translation>グロー彩度</translation>
     </message>
     <message>
-        <source>Paste from Glass Lab</source>
-        <translation>Glass Labから貼り付け</translation>
-    </message>
-    <message>
         <source>Copy parameters</source>
         <translation>パラメータのコピー</translation>
     </message>
@@ -1086,10 +1074,6 @@
     <message>
         <source>Restored the default parameters</source>
         <translation>デフォルトパラメータを復元しました</translation>
-    </message>
-    <message>
-        <source>Uses the Glass Lab JSON format: copy parameters in the lab (复制参数), then paste them here.</source>
-        <translation>Glass Lab JSON 形式を使用します。ラボのパラメータ (复制パラメータ) をコピーして、ここに貼り付けます。</translation>
     </message>
     <message>
         <source>Search </source>

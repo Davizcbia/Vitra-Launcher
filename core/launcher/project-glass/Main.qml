@@ -284,6 +284,8 @@ ApplicationWindow {
         onTriggered:macWindowMetrics.setAccountGlass(prismConnection.item.contentItem,true)
     }
     OnDemand { id: prismConnection; sourceComponent: CoreSheet { } }
+    // "Auto": black or white, whichever the appearance is; what a new installation begins with
+    // (Frontend.cpp). The value here is what those who never chose one have had so far.
     property string backgroundMode: "Gray"
     property string backgroundImage: ""
     property string backgroundPlacement: "Fill"
@@ -344,9 +346,10 @@ ApplicationWindow {
     function measureWallpaper() { if (themeChoice === "Auto" && wallpaper.length && wallpaper !== pictureTintOf) wallpapers.measure(wallpaper) }
     onWallpaperChanged: { syncBackground(); measureWallpaper() }
     onThemeChoiceChanged: measureWallpaper()
-    readonly property color backgroundColor: backgroundMode === "White" ? "#FFFFFF" : backgroundMode === "Black" ? "#000000" : "#1E1E1E"
+    readonly property color backgroundColor: plainMode === "White" ? "#FFFFFF" : plainMode === "Black" ? "#000000" : "#1E1E1E"
+    readonly property string plainMode: backgroundMode === "Auto" ? (darkMode ? "Black" : "White") : backgroundMode
     property string appearanceMode: "Auto"
-    property bool darkMode: appearanceMode === "Dark" ? true : appearanceMode === "Light" ? false : appearanceMode === "System" ? Qt.styleHints.colorScheme === Qt.Dark : backgroundMode === "White" ? false : pictured ? Qt.styleHints.colorScheme === Qt.Dark : true
+    property bool darkMode: appearanceMode === "Dark" ? true : appearanceMode === "Light" ? false : appearanceMode === "System" ? Qt.styleHints.colorScheme === Qt.Dark : backgroundMode === "White" ? false : pictured || backgroundMode === "Auto" ? Qt.styleHints.colorScheme === Qt.Dark : true
     property color customColorStart:"#152238"
     property color customColorEnd:"#7356a6"
     property string gradientStopsJson:'[{"color":"#152238","position":0},{"color":"#7356a6","position":1}]'
@@ -366,12 +369,12 @@ ApplicationWindow {
     onGradientStopsJsonChanged:syncBackground()
     property bool customGradient:false
     property real customGradientAngle:45
-    function syncBackground() { macWindowMetrics.setBackground(pictured?"Custom":backgroundMode, backgroundMode==="Custom color"?JSON.stringify({start:customColorStart.toString(),end:customColorEnd.toString(),gradient:customGradient,stops:gradientStops,angle:customGradientAngle}):wallpaper, backgroundPlacement) }
+    function syncBackground() { macWindowMetrics.setBackground(pictured?"Custom":plainMode, backgroundMode==="Custom color"?JSON.stringify({start:customColorStart.toString(),end:customColorEnd.toString(),gradient:customGradient,stops:gradientStops,angle:customGradientAngle}):wallpaper, backgroundPlacement) }
     onCustomColorStartChanged:syncBackground()
     onCustomColorEndChanged:syncBackground()
     onCustomGradientChanged:syncBackground()
     onCustomGradientAngleChanged:syncBackground()
-    onBackgroundModeChanged: syncBackground()
+    onPlainModeChanged: syncBackground()
     onBackgroundPlacementChanged: syncBackground()
     FileDialog {
         id: backgroundFileDialog
@@ -792,20 +795,6 @@ ApplicationWindow {
         { key: "reduceBrightEffects", title: "Reduce bright effects" },
         { key: "increaseContrast", title: "Increase contrast" }
     ]
-    function importGlassTuning() {
-        var choice = glassPresetChoice
-        try {
-            var parameters = JSON.parse(macWindowMetrics.clipboardText())
-            // The accessibility switches belong to this computer, and a chosen preset keeps its own values.
-            if (parameters && typeof parameters === "object") glassAccessibilityKeys.forEach(function(k) { parameters[k] = glassTuning[k] })
-            if (glassPresetIndex(choice) >= 0) glassPresetChoice = "custom"
-            glassTuning.apply(parameters)
-            glassTuningStatus = appRoot.tr("Applied Glass Lab parameters from the clipboard")
-        } catch (e) {
-            glassPresetChoice = choice
-            glassTuningStatus = appRoot.tr("Clipboard does not contain Glass Lab parameters: ") + e.message
-        }
-    }
     onGlassOpacityChanged: macWindowMetrics.setGlassStrength(glassOpacity)
     onDarkModeChanged: { macWindowMetrics.setGlassStrength(glassOpacity); prismBridge.setWidgetStyle(accent.toString(), darkMode); sidebarMaterialSignature = ""; appRoot.queueSidebarMaterials() }
     Connections { target: Qt.styleHints
@@ -3359,7 +3348,7 @@ ApplicationWindow {
     readonly property real glassPixelRatio: performanceMode ? 1 : (Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1)
     // A background of one colour looks the same from a small texture, and blurred: a window full
     // of each came to 23 MB at 2560 x 1440, 42 MB with HDR.
-    readonly property bool plainBackground: !themeCat.length && (["White", "Gray", "Black"].indexOf(backgroundMode) >= 0
+    readonly property bool plainBackground: !themeCat.length && (["White", "Gray", "Black"].indexOf(plainMode) >= 0
                                                                  || (backgroundMode === "Custom color" && !customGradient))
     function wallpaperSize(scale) {
         return plainBackground ? Qt.size(128, 128) : Qt.size(Math.max(1, Math.ceil(backgroundLayer.width * scale)), Math.max(1, Math.ceil(backgroundLayer.height * scale)))
@@ -3739,7 +3728,7 @@ ApplicationWindow {
         onActivated: if(appRoot.searchExpanded)appRoot.searchExpanded=false;else appRoot.selectedCardKeys=[]
     }
     // How long was played (PlayLog.h, PlayStats.h).
-    // Launches are counted from 1.8.0 on: before the first of those there is nothing to say about them.
+    // Launches are counted from 2.0.0 on: before the first of those there is nothing to say about them.
     function playedText(hours, launches) {
         var time = Number(Number(hours || 0).toFixed(2))
         return launches > 0 ? time + tr(" h · ") + launches + tr(launches === 1 ? " run" : " runs") : time + tr(" h")

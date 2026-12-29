@@ -22,7 +22,10 @@ A Minecraft launcher with a Liquid Glass interface, built on [Prism Launcher](ht
 
 - Download Minecraft versions, Fabric, Forge, NeoForge and Quilt
 - Microsoft sign-in and offline play
-- Check for duplicate mods and missing dependencies before launch, and explain the likely cause after a crash
+- Check for duplicate mods and missing dependencies before launch, and after a crash name the mod it came from and offer to switch it off
+- Pin worlds and servers to the Launch page and go straight in. A friend's Essential world can be pinned too (experimental)
+- Play time by week, month and year, kept on your computer only
+- Start games from the launcher's taskbar menu (Windows)
 - Back up worlds before launch
 - Optional memory optimization before the game starts (Windows)
 
@@ -35,7 +38,18 @@ A Minecraft launcher with a Liquid Glass interface, built on [Prism Launcher](ht
 - Update, change or add the mod loader of an instance
 - Drop a local `.mrpack` or `.zip` modpack into the window to create an instance
 - Import instances from the official launcher, HMCL, PCL, MultiMC, Prism Launcher and CurseForge
+- Send an instance to a friend as a small file, which downloads and builds the same instance
 - Translate descriptions into the launcher's language (Google Translate)
+
+**Your things**
+
+- Skins: collect them, turn them in 3D, choose a cape and wear one with a click
+- Album: the screenshots of all instances in one place, by day (optional)
+
+**Controller and touch**
+
+- Xbox, PlayStation and Switch controllers work in the whole launcher, and it can add a controller mod to the game
+- Touch gestures as on an iPad: hold for a menu, swipe back, pull down to close, two fingers to zoom
 
 **Look**
 
@@ -55,6 +69,14 @@ A Minecraft launcher with a Liquid Glass interface, built on [Prism Launcher](ht
 ## Screenshots
 
 <table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/pinned.webp" alt="Worlds and servers" /><br /><b>Worlds and servers</b><br />Pinned to the Launch page. One double-click starts the game and goes straight in.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/play-time.webp" alt="Play time" /><br /><b>Play time</b><br />What you played, by week, month or year.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/album.webp" alt="Album" /><br /><b>Album</b><br />The screenshots of all your instances, by day.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/skins.webp" alt="Skins" /><br /><b>Skins</b><br />Your collection in 3D, with capes. Wear one with a click.</td>
+  </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/select.webp" alt="Several downloads at once" /><br /><b>Several downloads at once</b><br />Pick mods, resource packs and shaders together. They come in versions that work with each other.</td>
     <td width="50%" valign="top"><img src="docs/screenshots/upgrade.webp" alt="Upgrade an instance" /><br /><b>Upgrade an instance</b><br />Moves a copy to a newer Minecraft, and shows first which mods are ready for it.</td>
@@ -101,7 +123,7 @@ This is a portable build: your instances, accounts and settings are stored in th
 
 ### macOS
 
-The latest Mac version is [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/releases/tag/1.4.1). Open the .dmg file and drag the launcher to the Applications folder. The first time, go to System Settings › Privacy & Security and choose **Open Anyway**. The features added in 1.5 and 1.6 are not in the Mac version yet.
+The latest Mac version is [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/releases/tag/1.4.1). Open the .dmg file and drag the launcher to the Applications folder. The first time, go to System Settings › Privacy & Security and choose **Open Anyway**. The features added since 1.5 are not in the Mac version yet.
 
 ## Slow computer or little memory?
 
@@ -140,7 +162,7 @@ brew install cmake ninja pkg-config extra-cmake-modules qt openjdk@17 cmark liba
 bash build_macos.sh
 ```
 
-The source of 1.6.0 has not been built on macOS yet. For a Mac build, start from tag [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/tree/1.4.1).
+Versions after 1.4.1 have not been built on macOS yet. For a Mac build, start from tag [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/tree/1.4.1).
 
 ## Translations
 
@@ -149,6 +171,7 @@ Interface text lives in `translation/Vitra 界面翻译.xlsx`. After editing it,
 ## Known issues
 
 - Not tested on macOS 26 and Windows 10.
+- Touch has been tested with simulated fingers only, not on a real touch screen.
 - With the accent color set to **Auto**, some wallpapers give a dull color that makes the current tab hard to read. Choose another accent color in **Settings › Appearance**.
 - The Windows build follows the macOS design; some materials look different from the native macOS version.
 

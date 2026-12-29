@@ -22,7 +22,10 @@
 
 - 下载 Minecraft 各版本及 Fabric、Forge、NeoForge、Quilt
 - Microsoft 账户登录和离线游玩
-- 启动前检查重复模组和缺少的前置，崩溃后说明可能的原因
+- 启动前检查重复模组和缺少的前置，崩溃后找出是哪个模组引起的，可以一键停用
+- 把世界和服务器固定到启动页，启动后直接进入；朋友用 Essential 托管的世界也能固定（实验性）
+- 按周、月、年统计游玩时间，只保存在你的电脑上
+- 从任务栏的启动器图标直接启动游戏（Windows）
 - 启动前自动备份存档
 - 可选：启动游戏前进行内存优化（Windows）
 
@@ -35,7 +38,18 @@
 - 更新、更换或添加实例的模组加载器
 - 把本地 `.mrpack` 或 `.zip` 整合包拖进窗口即可创建实例
 - 从官方启动器、HMCL、PCL、MultiMC、Prism Launcher 和 CurseForge 导入实例
+- 把实例发给朋友：只需一个很小的文件，对方拖进来就会下载并新建同样的实例
 - 把介绍翻译成启动器的语言（使用 Google 翻译）
+
+**皮肤和截图**
+
+- 皮肤：收集皮肤，3D 转着看，选择披风，点一下就换上
+- 相册：所有实例的截图放在一起，按日期排列（可选）
+
+**手柄和触屏**
+
+- Xbox、PlayStation、Switch 手柄可以操作整个启动器，还能给游戏装上手柄模组
+- 和 iPad 一样的触屏手势：按住出菜单、滑动返回、下拉关闭、双指缩放
 
 **外观**
 
@@ -55,6 +69,14 @@
 ## 截图
 
 <table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/pinned.webp" alt="世界和服务器" /><br /><b>世界和服务器</b><br />固定到启动页，双击就启动游戏并直接进入。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/play-time.webp" alt="游玩统计" /><br /><b>游玩统计</b><br />按周、月、年看玩了什么。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/album.webp" alt="相册" /><br /><b>相册</b><br />所有实例的截图，按日期排列。</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/zh/skins.webp" alt="皮肤" /><br /><b>皮肤</b><br />3D 查看收藏的皮肤和披风，点一下就换上。</td>
+  </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/screenshots/zh/select.webp" alt="一次下载多个" /><br /><b>一次下载多个</b><br />模组、资源包和光影包可以一起选，自动选择能一起使用的版本。</td>
     <td width="50%" valign="top"><img src="docs/screenshots/zh/upgrade.webp" alt="升级实例" /><br /><b>升级实例</b><br />复制一份升级到新的 Minecraft，升级前先列出哪些模组已有新版本。</td>
@@ -101,7 +123,7 @@
 
 ### macOS
 
-Mac 最新版本是 [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/releases/tag/1.4.1)。打开 .dmg 文件，把启动器拖进“应用程序”文件夹。第一次打开时，需要到 系统设置 → 隐私与安全性，点 **仍要打开**。1.5 和 1.6 新增的功能，Mac 版暂时还没有。
+Mac 最新版本是 [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/releases/tag/1.4.1)。打开 .dmg 文件，把启动器拖进“应用程序”文件夹。第一次打开时，需要到 系统设置 → 隐私与安全性，点 **仍要打开**。1.5 及以后新增的功能，Mac 版暂时还没有。
 
 ## 电脑较慢或内存较小？
 
@@ -140,7 +162,7 @@ brew install cmake ninja pkg-config extra-cmake-modules qt openjdk@17 cmark liba
 bash build_macos.sh
 ```
 
-1.6.0 的源码还没有在 macOS 上编译过。要编译 Mac 版，请从标签 [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/tree/1.4.1) 开始。
+1.4.1 之后的版本还没有在 macOS 上编译过。要编译 Mac 版，请从标签 [1.4.1](https://github.com/Davizcbia/Vitra-Launcher/tree/1.4.1) 开始。
 
 ## 翻译
 
@@ -149,6 +171,7 @@ bash build_macos.sh
 ## 已知问题
 
 - 尚未在 macOS 26 和 Windows 10 上测试。
+- 触屏操作只用模拟的手指测试过，没有在真的触摸屏上试过。
 - 强调色设为 **自动** 时，有些壁纸会得到偏灰的颜色，使当前标签不容易看清。可以在 **设置 → 外观** 里换一种强调色。
 - Windows 版沿用 macOS 的设计，部分材质效果与 macOS 原生版本不同。
 

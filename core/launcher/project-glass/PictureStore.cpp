@@ -242,7 +242,9 @@ QImage decodeFile(const QString& name, int edge)
 bool keep(const QString& name, const QByteArray& bytes)
 {
     QSaveFile file(name);
-    return QDir().mkpath(QFileInfo(name).absolutePath()) && file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+    const auto folder = QFileInfo(name).absolutePath();
+    // Twice: of two readers that make the same new folder at once, one is told that it failed.
+    return (QDir().mkpath(folder) || QDir().mkpath(folder)) && file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
 }
 
 QString localName(const QString& address)

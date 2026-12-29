@@ -32,8 +32,6 @@ int main(int argc, char *argv[])
 #endif
     });
 
-    // Isolated glass compositor lab. The normal launcher is unchanged.
-    const bool glassLab = app.arguments().contains(QStringLiteral("--glass-lab"));
-    engine.loadFromModule("ProjectGlass", glassLab ? "GlassLab" : "Main");
+    engine.loadFromModule("ProjectGlass", "Main");
     return app.exec();
 }

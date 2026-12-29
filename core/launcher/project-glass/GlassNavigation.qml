@@ -48,7 +48,50 @@ Item {
     // One outline per tab (SVG path in a 24 pt box, stroked): icon above label,
     // placed as in the lab (icon centre 0.384, label baseline 0.782 of the height).
     property var icons: []
-    readonly property bool iconLayout: icons.length === tabs.length
+    readonly property bool iconLayout: icons.length === faces.length
+    // The tabs as drawn: a tab that joins opens from nothing, one that leaves stays until it
+    // has folded, and the lens glides or rides along instead of starting over.
+    property var faces: []
+    property string foldingTab: ""
+    property real fold: 1          // how far that tab is open
+    property bool refolding: false
+    property var lastWidths: []
+    NumberAnimation { id: folding; target: nav; property: "fold"; duration: 320; easing.type: Easing.OutCubic; onFinished: nav.folded() }
+    function share(i) { return faces[i] === foldingTab ? fold : 1 }
+    function folded() { faces = tabs; foldingTab = ""; fold = 1; refolding = false }
+    function takeTabs() {
+        var old = faces, more = tabs.length > old.length ? tabs : old, less = more === tabs ? old : tabs
+        var extra = more.filter(function(name) { return less.indexOf(name) < 0 })
+        if (extra.length === 0 && more.length === less.length && more.every(function(name, i) { return name === less[i] })) {
+            // The tab that was folding away is wanted again.
+            if (refolding) { folding.to = 1; folding.restart() }
+            return
+        }
+        var plain = extra.length === 1 && more.filter(function(name) { return name !== extra[0] }).every(function(name, i) { return name === less[i] })
+        if (!plain || reducedMotion || old.length === 0 || refolding && extra[0] !== foldingTab) { folding.stop(); refolding = false; folded(); return }
+        refolding = true
+        if (foldingTab !== extra[0]) { fold = more === tabs ? 0 : 1; foldingTab = extra[0] }
+        faces = more
+        folding.to = more === tabs ? 1 : 0; folding.restart()
+    }
+    onTabsChanged: takeTabs()
+    // Where a place on the bar is after the tabs changed their widths.
+    function carried(x, from, to) {
+        var a = margin, b = margin
+        for (var i = 0; i < from.length; ++i) {
+            if (x <= a + from[i] || i === from.length - 1) return from[i] > 0 ? b + (x - a) * to[i] / from[i] : b
+            a += from[i]; b += to[i]
+        }
+        return x
+    }
+    function reshape() {
+        var from = lastWidths, to = tabWidths
+        lastWidths = to
+        // Deferred: settling moves the lens, whose width reads the tab widths being built.
+        if (!refolding) { Qt.callLater(settle); return }
+        if (from.length === to.length) lens.centerPosition = carried(lens.centerPosition, from, to)
+        wake()
+    }
     // Proportions; the defaults are the lab's iPhone bar. iPad's top tab bar (user's
     // recording 2026-12-09): pill 36 of 44 pt high (0.818), pressed lens 1.17x the pill
     // wide and 1.06x the bar high, a flying lens hardly taller (1.08x).
@@ -68,7 +111,7 @@ Item {
     FontMetrics { id: labelMetrics; font.pixelSize: nav.labelSize; font.weight: Math.max(nav.labelWeight, nav.selectedLabelWeight) }
     readonly property real labelWidth: {
         var r = prismBridge.languageRevision, mf = labelMetrics.font, w = 0
-        for (var i = 0; i < tabs.length; ++i) w = Math.max(w, labelMetrics.advanceWidth(qsTranslate("ProjectGlass", tabs[i])))
+        for (var i = 0; i < faces.length; ++i) w = Math.max(w, labelMetrics.advanceWidth(qsTranslate("ProjectGlass", faces[i])))
         return Math.ceil(w)
     }
     readonly property alias selectionItem: lens
@@ -80,10 +123,11 @@ Item {
     // tab it is over, blending between neighbours on the way.
     property real tabPadding: 0
     readonly property var tabWidths: {
-        var r = prismBridge.languageRevision, mf = labelMetrics.font, out = []
-        for (var i = 0; i < tabs.length; ++i)
-            out.push(tabPadding > 0 ? Math.round(labelMetrics.tightBoundingRect(qsTranslate("ProjectGlass", tabs[i])).width) + 2 * tabPadding
-                                    : (width - 2 * margin) / tabs.length)
+        var r = prismBridge.languageRevision, mf = labelMetrics.font, out = [], shares = 0
+        for (var k = 0; k < faces.length; ++k) shares += share(k)
+        for (var i = 0; i < faces.length; ++i)
+            out.push(share(i) * (tabPadding > 0 ? Math.round(labelMetrics.tightBoundingRect(qsTranslate("ProjectGlass", faces[i])).width) + 2 * tabPadding
+                                                : (width - 2 * margin) / shares))
         return out
     }
     readonly property real contentWidth: {
@@ -105,14 +149,17 @@ Item {
         return tabWidths[n - 1]
     }
     readonly property real tabWidth: tabWidths.length ? (contentWidth - 2 * margin) / tabWidths.length : 0
-    readonly property int count: tabs.length
+    readonly property int count: faces.length
     readonly property bool pressingSelection: pointer.grabbedLens
-    property int previewIndex: currentIndex
+    property int previewIndex: currentFace
     property bool draggingSelection: false
     signal activated(int index)
     implicitWidth: 310; implicitHeight: 44
 
-    readonly property int slotIndex: pressingSelection ? previewIndex : currentIndex
+    readonly property int currentFace: Math.max(0, faces.indexOf(tabs[currentIndex]))
+    readonly property int slotIndex: pressingSelection ? previewIndex : currentFace
+    // A tab that is folding away takes no more clicks.
+    function choose(face) { var i = tabs.indexOf(faces[face]); if (i >= 0) activated(i) }
     // Functions, not bindings: change handlers run before dependent bindings refresh.
     function slotCenter() { return tabCenter(slotIndex) }
     function firstCenter() { return tabCenter(0) }
@@ -243,10 +290,9 @@ Item {
     onSlotIndexChanged: wake()
     onPressingSelectionChanged: { if (pressingSelection && !reducedMotion) navFlash.restart(); wake() }
     onPointerXChanged: if (pressingSelection) wake()
-    // Deferred: settling moves the lens, whose width reads the tab widths being built.
-    onTabWidthsChanged: Qt.callLater(settle)
+    onTabWidthsChanged: reshape()
     onReducedMotionChanged: settle()
-    Component.onCompleted: settle()
+    Component.onCompleted: { if (faces.length === 0) folded(); settle() }
 
     // The selection: the resting pill and the held / flying lens, one item.
     Item {
@@ -288,6 +334,8 @@ Item {
         property bool selected: false
         property color color: nav.foreground
         readonly property bool hasIcon: nav.iconLayout
+        readonly property real open: nav.share(tabIndex)
+        opacity: Math.max(0, 1.5 * open - 0.5)
         Shape {
             id: tabIcon
             visible: face.hasIcon
@@ -333,18 +381,18 @@ Item {
         x: lens.origin.x; y: lens.origin.y; z: 1
         leftPadding: nav.margin
         Repeater {
-            model: nav.tabs
+            model: nav.faces
             delegate: Item {
                 id: tab
                 required property string modelData
                 required property int index
-                width: nav.tabWidths[index]; height: nav.height
+                width: nav.tabWidths[index] || 0; height: nav.height
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Button; Accessible.name: modelData
-                Keys.onReturnPressed: nav.activated(index)
-                Keys.onSpacePressed: nav.activated(index)
+                Keys.onReturnPressed: nav.choose(index)
+                Keys.onSpacePressed: nav.choose(index)
                 // With a lens material the lens draws the current tab's look itself.
-                readonly property bool marked: !nav.lensMaterial && nav.currentIndex === index
+                readonly property bool marked: !nav.lensMaterial && nav.currentFace === index
                 TabFace {
                     anchors.fill: parent
                     name: tab.modelData; tabIndex: tab.index
@@ -362,12 +410,12 @@ Item {
         width: nav.width; height: nav.height
         leftPadding: nav.margin
         Repeater {
-            model: nav.tabs
+            model: nav.faces
             delegate: Item {
                 id: selectedTab
                 required property string modelData
                 required property int index
-                width: nav.tabWidths[index]; height: nav.height
+                width: nav.tabWidths[index] || 0; height: nav.height
                 TabFace {
                     anchors.fill: parent
                     scale: nav.labelScale
@@ -416,9 +464,9 @@ Item {
         onReleased: function(mouse) {
             // The tab under the finger commits, even if the lens has not caught up yet.
             var index = tabAt(nav.draggingSelection ? restX(mouse) : mouse.x)
-            if (index !== nav.currentIndex && !nav.reducedMotion) nav.linger = 0.17 * Math.max(0, Math.min(1, (nav.size - 0.4) / 0.4))
+            if (index !== nav.currentFace && !nav.reducedMotion) nav.linger = 0.17 * Math.max(0, Math.min(1, (nav.size - 0.4) / 0.4))
             nav.previewIndex = index
-            nav.activated(index)
+            nav.choose(index)
             nav.draggingSelection = false; grabbedLens = false
         }
         onCanceled: { nav.draggingSelection = false; grabbedLens = false }
