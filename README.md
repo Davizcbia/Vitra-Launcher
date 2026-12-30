@@ -11,7 +11,7 @@
 
 A Minecraft launcher with a Liquid Glass interface, built on [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher). Designed on macOS 27; a Windows build is available too. Codes provided by AI like Claude and ChatGPT
 
-**[Download for Windows](https://github.com/Davizcbia/Vitra-Launcher/releases/latest)** · [Screenshots](#screenshots) · [Problems and feedback](#problems-and-feedback) · [简体中文](README_中文.md)
+**[Download for Windows](https://github.com/Davizcbia/Vitra-Launcher/releases/latest)** · [Website, with a version to try](https://vitra-launcher.pages.dev/en/) · [Screenshots](#screenshots) · [Problems and feedback](#problems-and-feedback) · [简体中文](README_中文.md)
 
 <p align="center"><img src="docs/screenshots/launch.webp" alt="Launch page" /></p>
 <p align="center"><img src="docs/screenshots/download.webp" alt="Download page" /></p>

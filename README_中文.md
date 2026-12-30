@@ -11,7 +11,7 @@
 
 一款采用液态玻璃界面的 Minecraft 启动器，基于 [Prism Launcher](https://github.com/PrismLauncher/PrismLauncher) 开发。在 macOS 27 上设计，同时提供 Windows 版本。代码由 Claude、ChatGPT 等 AI 编写。
 
-**[下载 Windows 版](https://github.com/Davizcbia/Vitra-Launcher/releases/latest)** · [截图](#截图) · [问题和反馈](#问题和反馈) · [English](README.md)
+**[下载 Windows 版](https://github.com/Davizcbia/Vitra-Launcher/releases/latest)** · [官网，可以在线试玩](https://vitra-launcher.pages.dev/) · [截图](#截图) · [问题和反馈](#问题和反馈) · [English](README.md)
 
 <p align="center"><img src="docs/screenshots/zh/launch.webp" alt="启动页" /></p>
 <p align="center"><img src="docs/screenshots/zh/download.webp" alt="下载页" /></p>
